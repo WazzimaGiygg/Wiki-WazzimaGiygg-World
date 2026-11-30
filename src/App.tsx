@@ -44,6 +44,7 @@ function WikiMain() {
     settings,
     isExtensionActive,
     navigateToPage,
+    navigateToDiff,
     latestToastAlert,
     dismissToastAlert,
     welcomeBanner,
@@ -489,6 +490,18 @@ function WikiMain() {
             {latestToastAlert.summary}
           </p>
           <div className="flex items-center justify-end gap-2 pt-1">
+            {latestToastAlert.revId && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigateToDiff(latestToastAlert.pageSlug, latestToastAlert.revId!);
+                  dismissToastAlert();
+                }}
+                className="px-2.5 py-1 rounded border border-[#3366cc] text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-50 dark:hover:bg-blue-950/40 font-medium cursor-pointer"
+              >
+                Ver diff
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

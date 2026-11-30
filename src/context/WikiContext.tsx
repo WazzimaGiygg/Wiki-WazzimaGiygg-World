@@ -43,6 +43,12 @@ import { INITIAL_PAGES } from '../core/defaultPages';
 import { setCachedTemplates } from '../core/templateRegistry';
 import { LEGAL_COMPLIANCE_INFO, hasPreferenceStorageConsent } from '../core/compliance';
 
+export interface DiffTarget {
+  slug: string;
+  diffRevId: string;
+  oldRevId?: string;
+}
+
 interface WikiContextType {
   currentUser: WikiUser;
   skin: WikiSkin;
@@ -51,6 +57,8 @@ interface WikiContextType {
   setCurrentSlug: (slug: string) => void;
   activeTab: 'view' | 'edit' | 'history' | 'talk';
   setActiveTab: (tab: 'view' | 'edit' | 'history' | 'talk') => void;
+  diffTarget: DiffTarget | null;
+  clearDiffTarget: () => void;
   settings: WikiSettings;
   updateSettings: (newSettings: Partial<WikiSettings>) => Promise<void>;
   existingPageSlugs: Set<string>;
@@ -58,6 +66,7 @@ interface WikiContextType {
   logout: () => Promise<void>;
   setGuestNickname: (name: string) => void;
   navigateToPage: (target: string, tab?: 'view' | 'edit' | 'history' | 'talk') => void;
+  navigateToDiff: (target: string, diffRevId: string, oldRevId?: string) => void;
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
   isRealtimeConnected: boolean;
@@ -119,6 +128,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
 
   const [currentSlug, setCurrentSlug] = useState<string>('Página_principal');
   const [activeTab, setActiveTab] = useState<'view' | 'edit' | 'history' | 'talk'>('view');
+  const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [existingPageSlugs, setExistingPageSlugs] = useState<Set<string>>(new Set());
   const [isRealtimeConnected, setIsRealtimeConnected] = useState<boolean>(false);
@@ -158,23 +168,70 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
     userPageSlug: string;
   } | null>(null);
 
-  // Sync hash routing e.g. #/wiki/MediaWiki or #/wiki/MediaWiki?action=edit
+  // Sync hash routing e.g. #/wiki/MediaWiki, #/wiki/MediaWiki?action=history&diff=rev2&oldid=rev1, or #/wiki/Especial:Diff/MediaWiki/rev2
   useEffect(() => {
+    const parseSpecialDiffTarget = (decodedPath: string): DiffTarget | null => {
+      const m = decodedPath.match(/^(?:Especial|Special):Diff\/(.+)$/i);
+      if (!m) return null;
+      const parts = m[1].split('/').filter(Boolean);
+      if (parts.length >= 3) {
+        const diffRevId = parts[parts.length - 1];
+        const oldRevId = parts[parts.length - 2];
+        const pagePart = parts.slice(0, -2).join('/');
+        return { slug: slugify(pagePart), oldRevId, diffRevId };
+      }
+      if (parts.length === 2) {
+        return { slug: slugify(parts[0]), diffRevId: parts[1] };
+      }
+      if (parts.length === 1) {
+        return { slug: 'Página_principal', diffRevId: parts[0] };
+      }
+      return null;
+    };
+
     const handleHashChange = () => {
       const hash = window.location.hash;
       if (hash.startsWith('#/wiki/')) {
         const fullPath = hash.replace('#/wiki/', '');
-        const [pageSlug, queryString] = fullPath.split('?');
-        if (pageSlug) {
-          setCurrentSlug(decodeURIComponent(pageSlug));
+        const [rawPageSlug, queryString] = fullPath.split('?');
+        const decodedSlug = rawPageSlug ? decodeURIComponent(rawPageSlug) : '';
+        const specialDiff = decodedSlug ? parseSpecialDiffTarget(decodedSlug) : null;
+
+        if (specialDiff) {
+          setCurrentSlug(specialDiff.slug);
+          setActiveTab('history');
+          setDiffTarget(specialDiff);
+          return;
         }
+
+        const resolvedSlug = decodedSlug || 'Página_principal';
+        if (decodedSlug) {
+          setCurrentSlug(decodedSlug);
+        }
+
         if (queryString) {
           const params = new URLSearchParams(queryString);
           const action = params.get('action');
-          if (action === 'edit') setActiveTab('edit');
-          else if (action === 'history') setActiveTab('history');
-          else if (action === 'talk') setActiveTab('talk');
-          else setActiveTab('view');
+          const diffParam = params.get('diff') || undefined;
+          const oldIdParam = params.get('oldid') || undefined;
+
+          if (diffParam) {
+            setActiveTab('history');
+            setDiffTarget({
+              slug: resolvedSlug,
+              diffRevId: diffParam,
+              oldRevId: oldIdParam,
+            });
+          } else {
+            setDiffTarget(null);
+            if (action === 'edit') setActiveTab('edit');
+            else if (action === 'history') setActiveTab('history');
+            else if (action === 'talk') setActiveTab('talk');
+            else setActiveTab('view');
+          }
+        } else {
+          setDiffTarget(null);
+          setActiveTab('view');
         }
       }
     };
@@ -372,8 +429,46 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const navigateToPage = (target: string, tab: 'view' | 'edit' | 'history' | 'talk' = 'view') => {
+  const clearDiffTarget = useCallback(() => {
+    setDiffTarget(null);
+  }, []);
+
+  const navigateToDiff = useCallback((target: string, diffRevId: string, oldRevId?: string) => {
     const slug = slugify(target);
+    setDiffTarget({ slug, diffRevId, oldRevId });
+    setCurrentSlug(slug);
+    setActiveTab('history');
+    const params = new URLSearchParams({ action: 'history', diff: diffRevId });
+    if (oldRevId) {
+      params.set('oldid', oldRevId);
+    }
+    window.location.hash = `#/wiki/${encodeURIComponent(slug)}?${params.toString()}`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const navigateToPage = (target: string, tab: 'view' | 'edit' | 'history' | 'talk' = 'view') => {
+    const diffMatch = target.trim().match(/^(?:Especial|Special):Diff\/(.+)$/i);
+    if (diffMatch) {
+      const parts = diffMatch[1].split('/').filter(Boolean);
+      if (parts.length >= 3) {
+        const diffRevId = parts[parts.length - 1];
+        const oldRevId = parts[parts.length - 2];
+        const pagePart = parts.slice(0, -2).join('/');
+        navigateToDiff(pagePart, diffRevId, oldRevId);
+        return;
+      }
+      if (parts.length === 2) {
+        navigateToDiff(parts[0], parts[1]);
+        return;
+      }
+      if (parts.length === 1) {
+        navigateToDiff(currentSlug, parts[0]);
+        return;
+      }
+    }
+
+    const slug = slugify(target);
+    setDiffTarget(null);
     setCurrentSlug(slug);
     setActiveTab(tab);
     window.location.hash = `#/wiki/${encodeURIComponent(slug)}${tab !== 'view' ? `?action=${tab}` : ''}`;
@@ -817,6 +912,8 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         setCurrentSlug,
         activeTab,
         setActiveTab,
+        diffTarget,
+        clearDiffTarget,
         settings,
         updateSettings,
         existingPageSlugs,
@@ -824,6 +921,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         logout,
         setGuestNickname,
         navigateToPage,
+        navigateToDiff,
         sidebarOpen,
         setSidebarOpen,
         isRealtimeConnected,

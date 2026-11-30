@@ -5,7 +5,7 @@ import { WikiPage } from '../types/wiki';
 import { subscribeToAllPages } from '../services/wikiService';
 
 export const SpecialAllPages: React.FC = () => {
-  const { navigateToPage } = useWiki();
+  const { navigateToPage, navigateToDiff } = useWiki();
   const [pages, setPages] = useState<WikiPage[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedNamespace, setSelectedNamespace] = useState<string>('all');
@@ -160,9 +160,32 @@ export const SpecialAllPages: React.FC = () => {
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-gray-100 dark:border-gray-800 text-[10px] text-gray-400 flex items-center justify-between">
+              <div className="pt-2 border-t border-gray-100 dark:border-gray-800 text-[10px] text-gray-400 flex items-center justify-between gap-2">
                 <span>{page.revisionCount || 1} revisão(ões)</span>
-                <span className="font-mono">{page.namespace}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-400">
+                    (
+                    <button
+                      type="button"
+                      onClick={() => navigateToDiff(page.slug, page.latestRevisionId)}
+                      className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                      title="Ver diff da última revisão"
+                    >
+                      dif
+                    </button>
+                    {' | '}
+                    <button
+                      type="button"
+                      onClick={() => navigateToPage(page.slug, 'history')}
+                      className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                      title="Ver histórico de revisões"
+                    >
+                      hist
+                    </button>
+                    )
+                  </span>
+                  <span className="font-mono">{page.namespace}</span>
+                </div>
               </div>
             </div>
           ))}

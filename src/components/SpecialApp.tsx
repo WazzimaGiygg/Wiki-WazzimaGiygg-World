@@ -38,6 +38,7 @@ export const SpecialApp: React.FC = () => {
   const isOnline = useOnlineStatus();
   const {
     navigateToPage,
+    navigateToDiff,
     settings,
     currentUser,
     isExtensionActive,
@@ -517,8 +518,19 @@ export const SpecialApp: React.FC = () => {
                             })}
                           </span>
                         </div>
-                        <div className="text-[11px] text-gray-600 dark:text-gray-300">
-                          <span className="font-medium">{alert.author}</span>: {alert.summary}
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-gray-600 dark:text-gray-300">
+                          <span className="truncate">
+                            <span className="font-medium">{alert.author}</span>: {alert.summary}
+                          </span>
+                          {alert.revId && (
+                            <button
+                              type="button"
+                              onClick={() => navigateToDiff(alert.pageSlug, alert.revId!)}
+                              className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline shrink-0 font-medium cursor-pointer"
+                            >
+                              Ver diff
+                            </button>
+                          )}
                         </div>
                       </li>
                     ))}

@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Clock, Filter, Eye, History, RefreshCw } from 'lucide-react';
+import { Clock, Filter, RefreshCw, Link2, Check } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { RecentChange } from '../types/wiki';
 import { getRecentChangesList, subscribeToRecentChanges } from '../services/wikiService';
 
 export const SpecialRecentChanges: React.FC = () => {
-  const { navigateToPage } = useWiki();
+  const { navigateToPage, navigateToDiff } = useWiki();
   const [changes, setChanges] = useState<RecentChange[]>([]);
   const [loading, setLoading] = useState(true);
   const [hideMinor, setHideMinor] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     // Initial fetch
@@ -55,6 +56,18 @@ export const SpecialRecentChanges: React.FC = () => {
     acc[groupKey].push(change);
     return acc;
   }, {} as Record<string, RecentChange[]>);
+
+  const handleCopyDiffLink = async (item: RecentChange, key: string) => {
+    if (!item.revId) return;
+    const url = `${window.location.origin}${window.location.pathname}#/wiki/${encodeURIComponent(item.pageId)}?action=history&diff=${encodeURIComponent(item.revId)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(key);
+      setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   return (
     <div className="py-2">
@@ -119,19 +132,25 @@ export const SpecialRecentChanges: React.FC = () => {
                   const delta = item.newLen - item.oldLen;
                   const isPositive = delta > 0;
                   const isZero = delta === 0;
+                  const rowKey = item.id || `${item.pageId}_${idx}`;
 
                   return (
                     <li
-                      key={item.id || idx}
+                      key={rowKey}
                       className="p-1.5 hover:bg-white dark:hover:bg-gray-800/60 rounded flex flex-wrap items-baseline gap-1.5 leading-normal"
                     >
                       {/* Diff and Hist links */}
-                      <span className="text-gray-500">
+                      <span className="text-gray-500 inline-flex items-center gap-1">
                         (
                         <button
                           type="button"
-                          onClick={() => navigateToPage(item.pageId, 'history')}
-                          className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline"
+                          onClick={() =>
+                            item.revId
+                              ? navigateToDiff(item.pageId, item.revId)
+                              : navigateToPage(item.pageId, 'history')
+                          }
+                          className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                          title="Visualizar comparação (diff) desta edição"
                         >
                           dif
                         </button>
@@ -139,11 +158,26 @@ export const SpecialRecentChanges: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => navigateToPage(item.pageId, 'history')}
-                          className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline"
+                          className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                          title="Abrir histórico completo da página"
                         >
                           hist
                         </button>
                         )
+                        {item.revId && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyDiffLink(item, rowKey)}
+                            className="text-gray-400 hover:text-[#0645ad] dark:hover:text-[#6ba4ff] cursor-pointer ml-0.5"
+                            title="Copiar link direto deste diff"
+                          >
+                            {copiedId === rowKey ? (
+                              <Check className="w-3 h-3 text-emerald-600 inline" />
+                            ) : (
+                              <Link2 className="w-3 h-3 inline" />
+                            )}
+                          </button>
+                        )}
                       </span>
 
                       {/* Flags */}

@@ -60,6 +60,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   const {
     existingPageSlugs,
     navigateToPage,
+    navigateToDiff,
     activeTab,
     setActiveTab,
     currentUser,
@@ -740,8 +741,20 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               {page.author}
             </button>.
           </div>
-          <div className="font-mono text-[10px]">
-            Revisão #{page.revisionCount} ({page.latestRevisionId.slice(0, 10)})
+          <div className="font-mono text-[10px] flex items-center gap-2">
+            <span>
+              Revisão #{page.revisionCount} ({page.latestRevisionId.slice(0, 10)})
+            </span>
+            {extRevisionHistory && (
+              <button
+                type="button"
+                onClick={() => navigateToDiff(page.slug, page.latestRevisionId)}
+                className="font-sans text-[11px] text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                title="Visualizar comparação da última edição"
+              >
+                (último diff)
+              </button>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">

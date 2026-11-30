@@ -1727,6 +1727,20 @@ export const EditView: React.FC<EditViewProps> = ({
                 { label: '{{Resolvido}}', code: '{{Resolvido}}' },
                 { label: '{{Estrela}}', code: '{{Estrela|título=Reconhecimento|texto=Excelente contribuição na wiki!}}\n' },
                 { label: '{{Portal}}', code: '{{Portal|Tecnologia|Privacidade}}\n' },
+                { label: '{{Diff}}', code: '{{Diff|Página_principal|rev_id|ver diferença}}' },
+                { label: '{{Info/Transporte_público}}', code: '{{Info/Transporte_público|nome=|localidade=|operador=|linhas=|estações=}}\n' },
+                { label: '{{Info/Software}}', code: '{{Info/Software|nome=|desenvolvedor=|linguagem=|versão=|licença=|site=}}\n' },
+                { label: '{{Info/Linguagem_de_programação}}', code: '{{Info/Linguagem_de_programação|nome=|paradigma=|criador=|lançamento=|tipagem=|licença=}}\n' },
+                { label: '{{Protegido}}', code: '{{Protegido|nível=semi|motivo=Página protegida pela administração}}\n' },
+                { label: '{{Bloqueado}}', code: '{{Bloqueado|motivo=|prazo=|administrador=}}\n' },
+                { label: '{{Pedido_de_desbloqueio}}', code: '{{Pedido_de_desbloqueio|justificativa=|status=Em análise}}\n' },
+                { label: '{{Aviso_de_vandalismo}}', code: '{{Aviso_de_vandalismo|nível=1|página=}}\n' },
+                { label: '{{Fantoche_confirmado}}', code: '{{Fantoche_confirmado|mestre=|caso=}}\n' },
+                { label: '{{Direitos_concedidos}}', code: '{{Direitos_concedidos|usuário=|grupo=administrador|burocrata=|motivo=}}\n' },
+                { label: '{{Direitos_revogados}}', code: '{{Direitos_revogados|usuário=|grupo=|burocrata=|motivo=}}\n' },
+                { label: '{{Ação_LGPD}}', code: '{{Ação_LGPD|protocolo=|tipo=anonimização|status=Concluído|encarregado=}}\n' },
+                { label: '{{Decisão_ArbCom}}', code: '{{Decisão_ArbCom|caso=|decisão=|relator=}}\n' },
+                { label: '{{Discussão_administrativa}}', code: '{{Discussão_administrativa|assunto=|proponente=|urgência=Normal|status=Em debate}}\n' },
               ].map(item => (
                 <button
                   key={item.label}
