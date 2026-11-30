@@ -23,6 +23,7 @@ import {
   UserSearch,
   FileCheck2,
   MessageSquare,
+  FilePlus2,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { getRandomPageSlug } from '../utils/randomPage';
@@ -33,8 +34,18 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
-  const { currentSlug, navigateToPage, sidebarOpen, setSidebarOpen, settings, isBureaucrat, isAdmin, isExtensionActive } =
-    useWiki();
+  const {
+    currentUser,
+    currentSlug,
+    navigateToPage,
+    sidebarOpen,
+    setSidebarOpen,
+    settings,
+    isBureaucrat,
+    isAdmin,
+    isExtensionActive,
+    openCreateArticleModal,
+  } = useWiki();
 
   const handleRandomPage = async () => {
     const slug = await getRandomPageSlug();
@@ -43,6 +54,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
 
   const navLinks = [
     { label: 'Página principal', slug: 'Página_principal', icon: Home },
+    ...(!currentUser.isAnonymous
+      ? [{ label: 'Novo artigo', action: openCreateArticleModal, icon: FilePlus2 }]
+      : []),
     ...(isExtensionActive('lgpd-privacy-suite')
       ? [{ label: 'Dossiê: Wikipédia vs. LGPD', slug: 'Investigação_LGPD_e_Marco_Civil_sobre_a_Wikipédia', icon: ShieldCheck }]
       : []),

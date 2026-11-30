@@ -103,6 +103,9 @@ interface WikiContextType {
     userPageSlug: string;
   } | null;
   dismissWelcomeBanner: () => void;
+  isCreateArticleModalOpen: boolean;
+  openCreateArticleModal: () => void;
+  closeCreateArticleModal: () => void;
 }
 
 const DEFAULT_SETTINGS: WikiSettings = {
@@ -130,6 +133,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<'view' | 'edit' | 'history' | 'talk'>('view');
   const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [isCreateArticleModalOpen, setIsCreateArticleModalOpen] = useState<boolean>(false);
   const [existingPageSlugs, setExistingPageSlugs] = useState<Set<string>>(new Set());
   const [isRealtimeConnected, setIsRealtimeConnected] = useState<boolean>(false);
 
@@ -957,6 +961,9 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         sendTestPushNotification,
         welcomeBanner,
         dismissWelcomeBanner: () => setWelcomeBanner(null),
+        isCreateArticleModalOpen,
+        openCreateArticleModal: () => setIsCreateArticleModalOpen(true),
+        closeCreateArticleModal: () => setIsCreateArticleModalOpen(false),
       }}
     >
       {children}

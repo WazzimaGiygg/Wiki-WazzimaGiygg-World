@@ -28,6 +28,7 @@ import { ConsentBanner } from './components/ConsentBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Footer } from './components/Footer';
 import { LocalSettingsModal } from './components/LocalSettingsModal';
+import { CreateArticleModal } from './components/CreateArticleModal';
 import { subscribeToPage } from './services/wikiService';
 import { WikiPage } from './types/wiki';
 import { Loader2, Blocks, Lock, BellRing, X, MessageSquare } from 'lucide-react';
@@ -49,6 +50,8 @@ function WikiMain() {
     dismissToastAlert,
     welcomeBanner,
     dismissWelcomeBanner,
+    isCreateArticleModalOpen,
+    closeCreateArticleModal,
   } = useWiki();
 
   const [currentPage, setCurrentPage] = useState<WikiPage | null>(null);
@@ -462,6 +465,10 @@ function WikiMain() {
 
       <Footer onOpenSettings={() => setSettingsOpen(true)} />
       <LocalSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <CreateArticleModal
+        isOpen={isCreateArticleModalOpen}
+        onClose={closeCreateArticleModal}
+      />
       {isExtensionActive('lgpd-privacy-suite') && <ConsentBanner />}
       {isExtensionActive('pwa-app') && <OfflineIndicator />}
 

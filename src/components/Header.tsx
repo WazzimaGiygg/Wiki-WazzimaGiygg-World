@@ -22,6 +22,7 @@ import {
   Bell,
   Scale,
   Flag,
+  FilePlus2,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { subscribeToSearchPageTitles, subscribeToRecentPages, searchWikiPages } from '../services/wikiService';
@@ -49,6 +50,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
     isExtensionActive,
     unreadAlertsCount,
     notificationPermission,
+    openCreateArticleModal,
   } = useWiki();
 
   const extGlobalSearch = isExtensionActive('global-search');
@@ -566,6 +568,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
 
         {/* Right: User personal tools & skin controls */}
         <div className="flex items-center gap-1 sm:gap-2">
+          {/* New Article Button (Authenticated users only) */}
+          {!currentUser.isAnonymous && (
+            <button
+              type="button"
+              onClick={openCreateArticleModal}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-[#3366cc] hover:bg-[#254b99] text-white rounded shadow-2xs cursor-pointer transition-colors shrink-0"
+              title="Inserir novo artigo no wiki"
+            >
+              <FilePlus2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Novo artigo</span>
+            </button>
+          )}
+
           {/* Skin selector */}
           {(extSkinVectorModern || extSkinTimeless || extSkinDark) && (
             <div className="hidden md:flex items-center border border-gray-300 dark:border-gray-700 rounded p-0.5 bg-gray-50 dark:bg-gray-900">
