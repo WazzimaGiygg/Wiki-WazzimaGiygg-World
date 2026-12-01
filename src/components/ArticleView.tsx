@@ -40,6 +40,7 @@ import { getFileDoc } from '../services/extensionService';
 import { WikiFileDoc } from '../extensions/types';
 import { PageProtectionModal } from './PageProtectionModal';
 import { CategoryExplorer } from './CategoryExplorer';
+import { TemplateDirectory } from './TemplateDirectory';
 import { WIKI_SITE_VERSION } from '../core/version';
 
 interface ArticleViewProps {
@@ -689,6 +690,14 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
           />
         </div>
       )}
+
+      {/* Embedded Live Template Directory on Ajuda:Predefinições */}
+      {extTemplates &&
+        (page.slug === 'Ajuda:Predefinições' || page.slug === 'Ajuda:Predefinicoes') && (
+          <div className="my-5 pt-4 border-t border-gray-200 dark:border-gray-800">
+            <TemplateDirectory compactHeader />
+          </div>
+        )}
 
       {/* Categories Box (mw-catlinks) */}
       {extCategories && parseResult.categories.length > 0 && (

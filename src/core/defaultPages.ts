@@ -187,10 +187,10 @@ Você pode alterar estas configurações clicando em '''Ferramentas > Configura�
     author: 'Equipe Editorial WikiWazzimaGiygg',
     authorId: 'system_admin',
     revisionCount: 1,
-    latestRevisionId: 'rev_initial_template_example_article',
+    latestRevisionId: 'rev_initial_template_example_article_v3',
     categories: ['Predefinições', 'Tutoriais', 'Wikitexto', 'WikiWazzimaGiygg'],
     createdAt: '2026-11-22T00:00:00.000Z',
-    updatedAt: '2026-11-22T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
     summary: 'Artigo demonstrativo com exemplos reais de expansão de pré-definições {{Nome|parâmetro}} processadas pelo templateService e renderizadas no ArticleView',
     content: `{{Ver_também|Ajuda:Predefinições|Ajuda:Wikitexto|Ajuda:Infobox}}
 
@@ -288,7 +288,7 @@ Agora o sistema também traz mais de uma centena das predefinições mais utiliz
 * '''Marcações de verificação inline:''' Afirmação sem fonte comprovada{{Sem_fonte|data=Novembro de 2026}} ou data vaga{{Quando}}.
 * '''Discussões e votações:''' {{Apoio|Modelo padronizado aprovado}}, {{Concordo}} e {{Feito|Integrado ao catálogo}}.
 
-{{Resolvido|Mais de 135 pré-definições oficiais e categorias de artigos/páginas integradas ao catálogo.}}
+{{Resolvido|Mais de 540 pré-definições oficiais da Wikipédia, administrativas e de burocratas integradas ao catálogo (confira a lista interativa em [[Especial:Predefinições]]).}}
 
 {{Ocultar|título=Clique para expandir: Exemplo de Citação Web e Navbox da Wikipédia|conteúdo=Exemplo de citação com {{Citar_web|url=https://wikiwazzimagiygg.wazzimagiygg.com|título=Portal Oficial WikiWazzimaGiygg|autor=Equipe Editorial|obra=WikiWazzimaGiygg|data=2026}}}}
 
@@ -940,10 +940,10 @@ Ao publicar textos ou edições no WikiWazzimaGiygg, o colaborador concorda em l
     author: 'Equipe de Documentação',
     authorId: 'system_admin',
     revisionCount: 1,
-    latestRevisionId: 'rev_initial_help_templates',
+    latestRevisionId: 'rev_initial_help_templates_v3',
     categories: ['Ajuda', 'Documentação', 'Predefinições', 'Wikitexto'],
     createdAt: '2026-11-22T00:00:00.000Z',
-    updatedAt: '2026-11-22T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
     summary: 'Guia completo de Predefinições (Templates) no estilo MediaWiki: transclusão, parâmetros, tags de inclusão, subst e ParserFunctions',
     content: `{{Aviso|Este guia explica como criar, documentar e transcluir '''Predefinições''' (espaço nominal <code>Predefinição:</code>) exatamente como no MediaWiki. Veja também o artigo prático [[Exemplo_de_Uso_de_Predefinições]] para conferir todas elas renderizadas ao vivo.}}
 
@@ -1046,29 +1046,37 @@ As predefinições do WikiWazzimaGiygg suportam palavras mágicas e lógica cond
 | [[Predefinição:Portal]] || \`{{Portal|Tecnologia|Privacidade}}\` || Caixa de rodapé indicando portais temáticos relacionados
 |}
 
-== 6. Catálogo Completo de Predefinições da Wikipédia ==
-Além das predefinições básicas acima, o WikiWazzimaGiygg inclui um amplo acervo dos modelos mais populares da Wikipédia Lusófona:
+== 6. Catálogo Atualizado de Predefinições (541+ Modelos da Wikipédia) ==
+Além das predefinições básicas acima, o '''WikiWazzimaGiygg''' disponibiliza um catálogo com mais de '''541 pré-definições oficiais inspiradas na Wikipédia Lusófona''' e fluxos administrativos/burocratas, atualizadas automaticamente no diretório interativo logo abaixo e na página dedicada [[Especial:Predefinições]]:
 
 === Infoboxes Temáticos da Wikipédia (Info/...) ===
-* '''Pessoas e lugares:''' [[Predefinição:Info/Biografia]], [[Predefinição:Info/País]], [[Predefinição:Info/Município]], [[Predefinição:Info/Evento]]
-* '''Organizações e tecnologia:''' [[Predefinição:Info/Empresa]], [[Predefinição:Info/Organização]], [[Predefinição:Info/Jogo]], [[Predefinição:Info/Elemento_químico]], [[Predefinição:Info/Taxonomia]]
-* '''Cultura e obras:''' [[Predefinição:Info/Livro]], [[Predefinição:Info/Filme]], [[Predefinição:Info/Álbum]]
+* '''Pessoas, cargos e biografias:''' [[Predefinição:Info/Biografia]], [[Predefinição:Info/Ator]], [[Predefinição:Info/Futebolista]], [[Predefinição:Info/Cientista]], [[Predefinição:Info/Político]], [[Predefinição:Info/Monarca]], [[Predefinição:Info/Escritor]]
+* '''Geografia, regiões e infraestrutura:''' [[Predefinição:Info/País]], [[Predefinição:Info/Município]], [[Predefinição:Info/Região]], [[Predefinição:Info/Praia]], [[Predefinição:Info/Cachoeira]], [[Predefinição:Info/Barragem]], [[Predefinição:Info/Farol]], [[Predefinição:Info/Estádio]], [[Predefinição:Info/Aeroporto]], [[Predefinição:Info/Transporte_público]]
+* '''Ciência, espaço e tecnologia:''' [[Predefinição:Info/Elemento_químico]], [[Predefinição:Info/Taxonomia]], [[Predefinição:Info/Sistema_operacional]], [[Predefinição:Info/Software]], [[Predefinição:Info/Linguagem_de_programação]], [[Predefinição:Info/Missão_espacial]], [[Predefinição:Info/Satélite_natural]]
+* '''Organizações, imprensa e instituições:''' [[Predefinição:Info/Empresa]], [[Predefinição:Info/Organização]], [[Predefinição:Info/Escola]], [[Predefinição:Info/Biblioteca]], [[Predefinição:Info/Emissora_de_TV]], [[Predefinição:Info/Jornal]], [[Predefinição:Info/Revista]], [[Predefinição:Info/Religião]], [[Predefinição:Info/Mitologia]], [[Predefinição:Info/Escrita]]
+* '''Cultura, artes e eventos:''' [[Predefinição:Info/Livro]], [[Predefinição:Info/Filme]], [[Predefinição:Info/Álbum]], [[Predefinição:Info/Banda]], [[Predefinição:Info/Música]], [[Predefinição:Info/Jogo]], [[Predefinição:Info/Série]], [[Predefinição:Info/Anime]], [[Predefinição:Info/Evento]]
 
-=== Citações e Referências ===
-* '''Bibliográficas e jurídicas:''' [[Predefinição:Citar_web]], [[Predefinição:Citar_livro]], [[Predefinição:Citar_jornal]], [[Predefinição:Citar_periódico]], [[Predefinição:Citar_vídeo]], [[Predefinição:Citar_tese]], [[Predefinição:Citar_enciclopédia]], [[Predefinição:Citar_lei]], [[Predefinição:Citar_comunicado]], [[Predefinição:Citar_mapa]], [[Predefinição:Citar_jogo]]
-* '''Identificadores e lista de notas:''' [[Predefinição:Referências]], [[Predefinição:ISBN]], [[Predefinição:DOI]], [[Predefinição:Wayback]]
-* '''Marcações inline:''' [[Predefinição:Sem_fonte]], [[Predefinição:Carece_de_esclarecimento]], [[Predefinição:Carece_de_página]], [[Predefinição:Fonte_primária]], [[Predefinição:Quando]], [[Predefinição:Quem]], [[Predefinição:Onde]], [[Predefinição:Verificar_credibilidade]], [[Predefinição:Ligação_inativa]], [[Predefinição:Desatualizado]]
+=== Citações, Fontes e Identificadores Externos ===
+* '''Bibliográficas, oficiais e jurídicas:''' [[Predefinição:Citar_web]], [[Predefinição:Citar_livro]], [[Predefinição:Citar_jornal]], [[Predefinição:Citar_periódico]], [[Predefinição:Citar_vídeo]], [[Predefinição:Citar_tese]], [[Predefinição:Citar_enciclopédia]], [[Predefinição:Citar_lei]], [[Predefinição:Citar_diário_oficial]], [[Predefinição:Citar_jurisprudência]], [[Predefinição:Citar_Bíblia]], [[Predefinição:Citar_jogo]]
+* '''Notas, listas e identificadores acadêmicos/culturais:''' [[Predefinição:Referências]], [[Predefinição:Efn]], [[Predefinição:Lista_de_notas]], [[Predefinição:ISBN]], [[Predefinição:DOI]], [[Predefinição:RFC]], [[Predefinição:Wayback]], [[Predefinição:Lattes]], [[Predefinição:IBGE]], [[Predefinição:Google_Livros]], [[Predefinição:Google_Acadêmico]], [[Predefinição:Internet_Archive]], [[Predefinição:Itaú_Cultural]], [[Predefinição:ABL]], [[Predefinição:Rotten_Tomatoes]], [[Predefinição:Metacritic]], [[Predefinição:Spotify]]
+* '''Marcações inline de verificação:''' [[Predefinição:Sem_fonte]], [[Predefinição:Fonte_não_fiável]], [[Predefinição:Melhorar_fonte]], [[Predefinição:Carece_de_esclarecimento]], [[Predefinição:Carece_de_página]], [[Predefinição:Fonte_primária]], [[Predefinição:Quando]], [[Predefinição:Quem]], [[Predefinição:Onde]], [[Predefinição:Vago]], [[Predefinição:Anacronismo]], [[Predefinição:Ligação_inativa]]
 
-=== Manutenção, Qualidade e Avisos ===
-* '''Manutenção editorial:''' [[Predefinição:Wikificar]], [[Predefinição:Formatar_referências]], [[Predefinição:Poucas_referências]], [[Predefinição:Fontes_primárias]], [[Predefinição:Reciclagem]], [[Predefinição:Contextualizar]], [[Predefinição:Falta_de_contexto]], [[Predefinição:Estilo_inadequado]], [[Predefinição:Expandir]], [[Predefinição:Lista_incompleta]], [[Predefinição:Prosa]], [[Predefinição:Dividir]], [[Predefinição:Dicionário]], [[Predefinição:Parcialidade]], [[Predefinição:Contraditório]], [[Predefinição:Globalizar]], [[Predefinição:Publicidade]], [[Predefinição:Falta_de_notoriedade]], [[Predefinição:Conflito_de_interesses]], [[Predefinição:Autobiografia]], [[Predefinição:Fusão]], [[Predefinição:Órfão]], [[Predefinição:Sem_categoria]], [[Predefinição:Sem_imagem]]
-* '''Tradução, tempo e proteção:''' [[Predefinição:Traduzir]], [[Predefinição:Revisão_de_tradução]], [[Predefinição:Futuro]], [[Predefinição:Ficção]], [[Predefinição:Protegido]], [[Predefinição:Eliminação_rápida]], [[Predefinição:Páginas_para_eliminar]], [[Predefinição:Direitos_autorais]]
-* '''Avisos temáticos e selos:''' [[Predefinição:Spoiler]], [[Predefinição:Médico]], [[Predefinição:Aviso_legal]], [[Predefinição:Nota_histórica]], [[Predefinição:Artigo_destacado]], [[Predefinição:Artigo_bom]]
+=== Manutenção, Qualidade e Classificação ===
+* '''Manutenção e estilo editorial:''' [[Predefinição:Wikificar]], [[Predefinição:Formatar_referências]], [[Predefinição:Poucas_referências]], [[Predefinição:Mais_notas_biográficas]], [[Predefinição:Reciclagem]], [[Predefinição:Contextualizar]], [[Predefinição:Estilo_inadequado]], [[Predefinição:Prosa_para_lista]], [[Predefinição:Expandir]], [[Predefinição:Dividir]], [[Predefinição:Parcialidade]], [[Predefinição:Globalizar]], [[Predefinição:Publicidade]], [[Predefinição:Falta_de_notoriedade]], [[Predefinição:Conflito_de_interesses]], [[Predefinição:Fusão]], [[Predefinição:Órfão]], [[Predefinição:Sem_categoria]]
+* '''Tradução, ficção, tempo e eliminação:''' [[Predefinição:Traduzir]], [[Predefinição:Revisão_de_tradução]], [[Predefinição:Má_tradução]], [[Predefinição:Não_verificável]], [[Predefinição:Em_exibição]], [[Predefinição:Universo_fictício]], [[Predefinição:Spoiler]], [[Predefinição:Spoiler_fim]], [[Predefinição:Futuro]], [[Predefinição:Eliminação_rápida]], [[Predefinição:Eliminação_semiconsensual]], [[Predefinição:Páginas_para_eliminar]]
 
-=== Formatação, Navegação e Comunidade ===
-* '''Notas de topo (Hatnotes):''' [[Predefinição:Não_confundir]], [[Predefinição:Redirecionamento]], [[Predefinição:Redireciona_aqui]], [[Predefinição:Homônimos]], [[Predefinição:Mais_detalhes]], [[Predefinição:Sobre]], [[Predefinição:Minidesambiguação]], [[Predefinição:Ver_desambiguação]]
-* '''Tipografia, datas e moedas:''' [[Predefinição:Lang]], [[Predefinição:Pronúncia]], [[Predefinição:Etimologia]], [[Predefinição:Epígrafe]], [[Predefinição:Destaque]], [[Predefinição:Pequeno]], [[Predefinição:Grande]], [[Predefinição:Sublinhado]], [[Predefinição:Sem_quebra]], [[Predefinição:Tooltip]], [[Predefinição:Abreviatura]], [[Predefinição:Tecla]], [[Predefinição:Código]], [[Predefinição:Cor]], [[Predefinição:Data]], [[Predefinição:Data_de_nascimento]], [[Predefinição:Idade]], [[Predefinição:Moeda]], [[Predefinição:Bandeira]], [[Predefinição:Fórmula]], [[Predefinição:Unidade]], [[Predefinição:Centrar]], [[Predefinição:Âncora]], [[Predefinição:Lista_horizontal]], [[Predefinição:Ocultar]], [[Predefinição:Limpar]]
-* '''Navegação e rodapé:''' [[Predefinição:Navbox]], [[Predefinição:Sucessão]], [[Predefinição:Projetos_irmãos]], [[Predefinição:Controle_de_autoridade]], [[Predefinição:Coordenadas]], [[Predefinição:Versão_estável]]
-* '''Discussões, votações e prêmios:''' [[Predefinição:Boas-vindas]], [[Predefinição:Ping]], [[Predefinição:Resposta]], [[Predefinição:Assinado]], [[Predefinição:Apoio]], [[Predefinição:Contra]], [[Predefinição:Abstenção]], [[Predefinição:Concordo]], [[Predefinição:Discordo]], [[Predefinição:Neutro]], [[Predefinição:Pergunta]], [[Predefinição:Sugestão]], [[Predefinição:Comentário]], [[Predefinição:Feito]], [[Predefinição:Em_andamento]], [[Predefinição:Em_análise]], [[Predefinição:Não_feito]], [[Predefinição:Resolvido]], [[Predefinição:Estrela]], [[Predefinição:Traduzido_de]], [[Predefinição:Arquivo_de_discussão]]
+=== Formatação, Matemática, Esportes e Navegação ===
+* '''Tipografia, listas e utilidades:''' [[Predefinição:Lang]], [[Predefinição:Hlist]], [[Predefinição:Ubl]], [[Predefinição:Lista_horizontal]], [[Predefinição:Classificação_indicativa]], [[Predefinição:Barra_de_progresso]], [[Predefinição:Caixa_colorida]], [[Predefinição:Tecla]], [[Predefinição:Cor]], [[Predefinição:Moeda]], [[Predefinição:Bandeira]], [[Predefinição:Data]], [[Predefinição:Data_de_nascimento]], [[Predefinição:Idade]], [[Predefinição:Ocultar]]
+* '''Matemática e unidades:''' [[Predefinição:Fórmula]], [[Predefinição:Fração]], [[Predefinição:Raiz]], [[Predefinição:Ângulo]], [[Predefinição:Temperatura]], [[Predefinição:Unidade]]
+* '''Esportes e cronologia:''' [[Predefinição:Seleção]], [[Predefinição:Placar_de_tênis]], [[Predefinição:Artilheiro]], [[Predefinição:Capitão]], [[Predefinição:Linha_do_tempo_item]]
+* '''Navegação e hatnotes:''' [[Predefinição:Não_confundir]], [[Predefinição:Sobre]], [[Predefinição:Redireciona_aqui]], [[Predefinição:Homônimos]], [[Predefinição:Navbox]], [[Predefinição:Sucessão]], [[Predefinição:Controle_de_autoridade]], [[Predefinição:Coordenadas]]
+
+=== Comunidade, Administração, CheckUser e Burocratas ===
+* '''Discussões e votações (PE / Esplanada):''' [[Predefinição:Boas-vindas]], [[Predefinição:Ping]], [[Predefinição:Apoio]], [[Predefinição:Contra]], [[Predefinição:Abstenção]], [[Predefinição:Concordo]], [[Predefinição:Discordo]], [[Predefinição:Opinião]], [[Predefinição:Manter]], [[Predefinição:Manter_por_consenso]], [[Predefinição:Eliminar]], [[Predefinição:Eliminar_por_consenso]], [[Predefinição:Feito]], [[Predefinição:Resolvido]], [[Predefinição:Fechar_discussão]], [[Predefinição:Estrela]]
+* '''Estatutos e despachos de Burocratas:''' [[Predefinição:Administrador]], [[Predefinição:Burocrata]], [[Predefinição:CheckUser]], [[Predefinição:Supervisor]], [[Predefinição:Administrador_de_interface]], [[Predefinição:Eliminador]], [[Predefinição:Reversor]], [[Predefinição:Autorrevisor]], [[Predefinição:Bot]], [[Predefinição:Isento_de_bloqueio_de_IP]], [[Predefinição:Pedido_de_burocrata]], [[Predefinição:Pedido_de_estatuto]], [[Predefinição:Em_análise_burocrata]], [[Predefinição:Pedido_aprovado]], [[Predefinição:Pedido_recusado]], [[Predefinição:Pedido_em_espera]], [[Predefinição:Direitos_concedidos]], [[Predefinição:Direitos_revogados]], [[Predefinição:Desnomeação]], [[Predefinição:Bot_aprovado]], [[Predefinição:Bot_em_testes]], [[Predefinição:Bot_negado]], [[Predefinição:Renomeação_concluída]], [[Predefinição:USURP]]
+* '''Proteção, bloqueios, CheckUser, supervisão e LGPD:''' [[Predefinição:Protegido]], [[Predefinição:Proteção_parcial]], [[Predefinição:Proteção_permanente]], [[Predefinição:Proteção_de_movimentação]], [[Predefinição:Proteção_de_criação]], [[Predefinição:Proteção_em_cascata]], [[Predefinição:Filtro_de_edições]], [[Predefinição:Bloqueado]], [[Predefinição:Bloqueio_de_IP]], [[Predefinição:Bloqueio_de_conta_exclusiva]], [[Predefinição:Bloqueio_indefinido]], [[Predefinição:Usuário_banido]], [[Predefinição:Conta_global_bloqueada]], [[Predefinição:Conta_alternativa]], [[Predefinição:Pedido_de_desbloqueio]], [[Predefinição:Desbloqueio_aceito]], [[Predefinição:Desbloqueio_negado]], [[Predefinição:Restauro]], [[Predefinição:Ocultação_de_revisão]], [[Predefinição:Aviso_de_vandalismo]], [[Predefinição:Aviso_de_spam]], [[Predefinição:Aviso_de_remoção]], [[Predefinição:Aviso_de_biografia]], [[Predefinição:Aviso_de_direitos_autorais]], [[Predefinição:Aviso_de_conflito_de_interesses]], [[Predefinição:Pedido_de_verificação]], [[Predefinição:CheckUser_positivo]], [[Predefinição:CheckUser_negativo]], [[Predefinição:CheckUser_inconclusivo]], [[Predefinição:CheckUser_sem_relação]], [[Predefinição:Fantoche_suspeito]], [[Predefinição:Fantoche_confirmado]], [[Predefinição:Ação_LGPD]], [[Predefinição:Decisão_ArbCom]], [[Predefinição:Consenso_administrativo]], [[Predefinição:Discussão_administrativa]]
+
+{{Nota|tipo=dica|título=Catálogo Interativo ao Vivo|texto=Role até o final desta página ou acesse [[Especial:Predefinições]] para pesquisar em tempo real todas as 541+ pré-definições do sistema e copiar a sintaxe pronta com um clique.}}
 
 [[Categoria:Ajuda]]
 [[Categoria:Documentação]]

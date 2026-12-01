@@ -24,6 +24,7 @@ import { SpecialPagesHub } from './components/SpecialPagesHub';
 import { SpecialArbCom } from './components/SpecialArbCom';
 import { SpecialReports } from './components/SpecialReports';
 import { CategoryExplorer } from './components/CategoryExplorer';
+import { TemplateDirectory } from './components/TemplateDirectory';
 import { ConsentBanner } from './components/ConsentBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Footer } from './components/Footer';
@@ -168,6 +169,27 @@ function WikiMain() {
       return isExtensionActive('all-pages-index')
         ? <SpecialAllPages />
         : renderDisabledExtensionNotice('Índice de Todas as Páginas', 'all-pages-index');
+    }
+    if (
+      currentSlug === 'Especial:Predefinições' ||
+      currentSlug === 'Especial:Predefinicoes' ||
+      currentSlug === 'Special:Templates'
+    ) {
+      return isExtensionActive('templates-transclusion')
+        ? (
+          <div className="py-2 space-y-4">
+            <div className="border-b border-[#a2a9b1] dark:border-gray-700 pb-2">
+              <h1 className="text-2xl font-serif text-gray-900 dark:text-gray-100">
+                Especial:Predefinições
+              </h1>
+              <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                Lista completa de modelos reutilizáveis da Wikipédia e do sistema disponíveis para transclusão.
+              </p>
+            </div>
+            <TemplateDirectory />
+          </div>
+        )
+        : renderDisabledExtensionNotice('Predefinições e Transclusão', 'templates-transclusion');
     }
     if (currentSlug === 'Especial:Versão' || currentSlug === 'Special:Version') {
       return <SpecialVersion />;

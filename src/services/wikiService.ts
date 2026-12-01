@@ -57,17 +57,34 @@ export async function seedInitialPagesIfNeeded(): Promise<void> {
   isSeeding = true;
   try {
     const existingSnap = await getDocs(collection(db, WIKI_PAGES_COLLECTION));
-    const existingSlugs = new Set(existingSnap.docs.map(d => d.id));
+    const existingDocs = new Map(existingSnap.docs.map(d => [d.id, d.data()]));
 
-    const missingEntries = Object.entries(INITIAL_PAGES).filter(
-      ([slug]) => !existingSlugs.has(slug)
-    );
+    const INITIAL_REFRESH_IDS: Record<string, string[]> = {
+      'Ajuda:Predefinições': ['rev_initial_help_templates', 'rev_initial_help_templates_v2'],
+      'Exemplo_de_Uso_de_Predefinições': [
+        'rev_initial_template_example_article',
+        'rev_initial_template_example_article_v2',
+      ],
+    };
+
+    const missingEntries = Object.entries(INITIAL_PAGES).filter(([slug, page]) => {
+      const existing = existingDocs.get(slug);
+      if (!existing) return true;
+      const oldRevIds = INITIAL_REFRESH_IDS[slug];
+      return Boolean(
+        oldRevIds &&
+        existing.revisionCount === 1 &&
+        oldRevIds.includes(existing.latestRevisionId) &&
+        existing.latestRevisionId !== page.latestRevisionId
+      );
+    });
 
     const BATCH_SIZE = 12;
     for (let i = 0; i < missingEntries.length; i += BATCH_SIZE) {
       const chunk = missingEntries.slice(i, i + BATCH_SIZE);
       await Promise.all(
         chunk.map(async ([slug, page]) => {
+          const isNewPage = !existingDocs.has(slug);
           const pageRef = doc(db, WIKI_PAGES_COLLECTION, slug);
           await setDoc(pageRef, {
             ...page,
@@ -85,14 +102,14 @@ export async function seedInitialPagesIfNeeded(): Promise<void> {
             pageTitle: page.title,
             content: page.content,
             summary: page.summary,
-            timestamp: page.createdAt,
+            timestamp: isNewPage ? page.createdAt : page.updatedAt,
             author: page.author,
             authorId: page.authorId,
             byteSize: new Blob([page.content]).size,
             minorEdit: false,
           });
 
-          if (page.namespace !== 'Template' && page.namespace !== 'Category') {
+          if (isNewPage && page.namespace !== 'Template' && page.namespace !== 'Category') {
             await addDoc(collection(db, RECENT_CHANGES_COLLECTION), {
               pageId: slug,
               pageTitle: page.title,

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Blocks,
   BookOpen,
+  Braces,
   Clock,
   Compass,
   Database,
@@ -56,6 +57,14 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
     group: 'indices',
     extensionId: 'dynamic-page-list',
     icon: Tag,
+  },
+  {
+    slug: 'Especial:Predefinições',
+    title: 'Lista de predefinições',
+    description: 'Catálogo completo e pesquisável de todas as predefinições da wiki.',
+    group: 'indices',
+    extensionId: 'templates-transclusion',
+    icon: Braces,
   },
   {
     slug: 'Especial:Mudanças_recentes',
