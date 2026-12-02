@@ -60,10 +60,17 @@ export async function seedInitialPagesIfNeeded(): Promise<void> {
     const existingDocs = new Map(existingSnap.docs.map(d => [d.id, d.data()]));
 
     const INITIAL_REFRESH_IDS: Record<string, string[]> = {
-      'Ajuda:Predefinições': ['rev_initial_help_templates', 'rev_initial_help_templates_v2'],
+      'Ajuda:Predefinições': [
+        'rev_initial_help_templates',
+        'rev_initial_help_templates_v2',
+        'rev_initial_help_templates_v3',
+        'rev_initial_help_templates_v4',
+      ],
       'Exemplo_de_Uso_de_Predefinições': [
         'rev_initial_template_example_article',
         'rev_initial_template_example_article_v2',
+        'rev_initial_template_example_article_v3',
+        'rev_initial_template_example_article_v4',
       ],
     };
 

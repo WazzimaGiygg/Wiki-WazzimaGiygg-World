@@ -11339,6 +11339,2150 @@ Equivalente à \`{{Aviso-COI}}\` / \`{{Uw-coi}}\` utilizada pela moderação e a
 [[Categoria:Predefinições de administração e burocratas]]
 </noinclude>`,
   },
+
+  // =========================================================================
+  // 36. NOVAS PREDEFINIÇÕES DA WIKIPÉDIA (INFOBOXES, CITAÇÕES, MANUTENÇÃO, FORMATAÇÃO E COMUNIDADE - 49 novas)
+  // =========================================================================
+  {
+    slug: 'Predefinição:Info/Artista',
+    title: 'Predefinição:Info/Artista',
+    revId: 'rev_wp_tpl_info_artista',
+    summary: 'Infobox para pintores, escultores, ilustradores e artistas visuais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Artista Visual
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| nascimento_data = {{{nascimento_data|}}}
+| nascimento_local = {{{nascimento_local|}}}
+| falecimento_data = {{{falecimento_data|}}}
+| nacionalidade = {{{nacionalidade|}}}
+| movimento = {{{movimento|}}}
+| obras_notáveis = {{{obras_principais|{{{obras_notáveis|}}}}}}
+| prêmios = {{{prêmios|{{{premios|}}}}}}
+}}</includeonly><noinclude>
+Infobox para biografias de artistas plásticos, pintores, fotógrafos e escultores.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Artista|nome=Tarsila do Amaral|nacionalidade=Brasileira|movimento=Modernismo|obras_principais=Abaporu, Operários}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Igreja',
+    title: 'Predefinição:Info/Igreja',
+    revId: 'rev_wp_tpl_info_igreja',
+    summary: 'Infobox para catedrais, basílicas, igrejas, templos e edifícios religiosos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Templo / Edifício Religioso
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| denominação = {{{denominação|{{{denominacao|}}}}}}
+| diocese = {{{diocese|}}}
+| país = {{{país|{{{pais|}}}}}}
+| local = {{{local|}}}
+| estilo = {{{estilo|}}}
+| arquiteto = {{{arquiteto|}}}
+| inauguração = {{{inauguração|{{{inauguracao|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Igreja}}\` da Wikipédia para arquitetura religiosa.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Igreja|nome=Catedral da Sé|denominação=Católica Romana|diocese=Arquidiocese de São Paulo|estilo=Neogótico|inauguração=1954}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Castelo',
+    title: 'Predefinição:Info/Castelo',
+    revId: 'rev_wp_tpl_info_castelo',
+    summary: 'Infobox para castelos, fortalezas, palácios e cidadelas históricas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Castelo / Fortaleza
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{pais|}}}}}}
+| local = {{{local|}}}
+| estilo = {{{estilo|}}}
+| fundação = {{{construção|{{{fundação|}}}}}}
+| proprietário = {{{proprietário|{{{proprietario|}}}}}}
+| status = {{{estado|{{{status|}}}}}}
+| área = {{{área|{{{area|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Castelo}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Castelo|nome=Castelo de São Jorge|país=Portugal|local=Lisboa|fundação=Século XI|status=Monumento Nacional}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Ferrovia',
+    title: 'Predefinição:Info/Ferrovia',
+    revId: 'rev_wp_tpl_info_ferrovia',
+    summary: 'Infobox para linhas férreas, ferrovias históricas e corredores ferroviários',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Ferrovia
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{pais|}}}}}}
+| operador = {{{operador|}}}
+| extensão = {{{extensão|{{{extensao|}}}}}}
+| bitola = {{{bitola|}}}
+| eletrificação = {{{eletrificação|{{{eletrificacao|}}}}}}
+| estações = {{{estações|{{{estacoes|}}}}}}
+| inauguração = {{{inauguração|{{{inauguracao|}}}}}}
+| status = {{{status|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Ferrovia}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Ferrovia|nome=Estrada de Ferro Santos-Jundiaí|país=Brasil|extensão=139 km|bitola=1.600 mm|eletrificação=3.000 V CC|inauguração=1867}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Porto',
+    title: 'Predefinição:Info/Porto',
+    revId: 'rev_wp_tpl_info_porto',
+    summary: 'Infobox para portos marítimos, fluviais e terminais portuários',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Porto Marítimo / Fluvial
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{pais|}}}}}}
+| local = {{{cidade|{{{local|}}}}}}
+| tipo = {{{tipo|}}}
+| profundidade = {{{profundidade|}}}
+| movimentação = {{{movimentação|{{{movimentacao|}}}}}}
+| administrador = {{{administrador|}}}
+| inauguração = {{{inauguração|{{{inauguracao|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Porto}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Porto|nome=Porto de Santos|país=Brasil|cidade=Santos (SP)|tipo=Marítimo|movimentação=173 milhões de toneladas/ano|inauguração=1892}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Telescópio',
+    title: 'Predefinição:Info/Telescópio',
+    revId: 'rev_wp_tpl_info_telescopio',
+    summary: 'Infobox para observatórios astronômicos e telescópios terrestres ou espaciais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Telescópio / Observatório
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| localização = {{{localização|{{{local|}}}}}}
+| tipo = {{{tipo|}}}
+| diâmetro = {{{diâmetro|{{{diametro|}}}}}}
+| comprimento_focal = {{{comprimento_focal|}}}
+| altitude = {{{altitude|}}}
+| inauguração = {{{inauguração|{{{primeira_luz|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Telescópio}}\` da Wikipédia para astronomia e observatórios.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Telescópio|nome=Telescópio Espacial James Webb|tipo=Infravermelho espacial|diâmetro=6,5 m|inauguração=2021}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Cratera',
+    title: 'Predefinição:Info/Cratera',
+    revId: 'rev_wp_tpl_info_cratera',
+    summary: 'Infobox para crateras de impacto em planetas, luas ou na Terra',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Cratera Astronômica / Geológica
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| planeta = {{{planeta|{{{corpo|}}}}}}
+| diâmetro = {{{diâmetro|{{{diametro|}}}}}}
+| profundidade = {{{profundidade|}}}
+| coordenadas = {{{coordenadas|}}}
+| epônimo = {{{epônimo|{{{eponimo|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Cratera}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Cratera|nome=Cratera Tycho|planeta=Lua|diâmetro=85 km|profundidade=4,8 km|epônimo=Tycho Brahe}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Terremoto',
+    title: 'Predefinição:Info/Terremoto',
+    revId: 'rev_wp_tpl_info_terremoto',
+    summary: 'Infobox para sismos e terremotos históricos com magnitude, epicentro e impacto',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Terremoto / Sismo
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| data = {{{data|}}}
+| magnitude = {{{magnitude|}}}
+| profundidade = {{{profundidade|}}}
+| epicentro = {{{epicentro|}}}
+| país = {{{países|{{{país|}}}}}}
+| vítimas = {{{vítimas|{{{vitimas|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Terremoto}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Terremoto|nome=Sismo de Lisboa de 1755|data=1 de novembro de 1755|magnitude=8,5–9,0 Mw|epicentro=Oceano Atlântico|países=Portugal, Espanha, Marrocos}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Furacão',
+    title: 'Predefinição:Info/Furacão',
+    revId: 'rev_wp_tpl_info_furacao',
+    summary: 'Infobox meteorológico para ciclones tropicais, furacões e tufões',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Ciclone Tropical / Furacão
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| temporada = {{{temporada|}}}
+| categoria = {{{categoria|}}}
+| vento_máximo = {{{vento_máximo|{{{vento maximo|}}}}}}
+| pressão_mínima = {{{pressão_mínima|{{{pressao minima|}}}}}}
+| danos = {{{danos|}}}
+| vítimas = {{{vítimas|{{{vitimas|}}}}}}
+| local = {{{áreas|{{{local|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Furacão}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Furacão|nome=Furacão Katrina|temporada=2005|categoria=Categoria 5 (Saffir-Simpson)|vento_máximo=280 km/h|pressão_mínima=902 hPa}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Raça_de_cão',
+    title: 'Predefinição:Info/Raça de cão',
+    revId: 'rev_wp_tpl_info_raca_cao',
+    summary: 'Infobox para raças caninas com origem, porte, pelagem e classificação FCI',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Raça Canina
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| origem = {{{origem|{{{país|}}}}}}
+| altura = {{{altura|}}}
+| peso = {{{peso|}}}
+| pelagem = {{{pelagem|}}}
+| expectativa_vida = {{{expectativa_vida|}}}
+| fci = {{{fci|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Raça de cão}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Raça_de_cão|nome=Fila Brasileiro|origem=Brasil|altura=60–75 cm|pelagem=Curta e densa|fci=Grupo 2, Seção 2.1}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Unidade',
+    title: 'Predefinição:Info/Unidade',
+    revId: 'rev_wp_tpl_info_unidade',
+    summary: 'Infobox para unidades de medida físicas, métricas ou históricas e equivalência no SI',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Unidade de Medida
+| nome = {{{nome|{{PAGENAME}}}}}
+| símbolo = {{{símbolo|{{{simbolo|}}}}}}
+| grandeza = {{{grandeza|}}}
+| sistema = {{{sistema|}}}
+| equivalente = {{{equivalente|}}}
+| epônimo = {{{epônimo|{{{eponimo|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Unidade}}\` da Wikipédia para metrologia e física.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Unidade|nome=Newton|símbolo=N|grandeza=Força|sistema=Sistema Internacional (SI)|equivalente=1 kg·m/s²|epônimo=Isaac Newton}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Protocolo_de_rede',
+    title: 'Predefinição:Info/Protocolo de rede',
+    revId: 'rev_wp_tpl_info_protocolo_rede',
+    summary: 'Infobox técnico para protocolos de comunicação e redes de computadores (TCP/IP, HTTP, DNS, etc.)',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Protocolo de Rede
+| nome = {{{nome|{{PAGENAME}}}}}
+| sigla = {{{sigla|}}}
+| camada = {{{camada|}}}
+| porta = {{{porta|}}}
+| rfc = {{{rfc|}}}
+| desenvolvedor = {{{desenvolvedor|}}}
+| lançamento = {{{ano|{{{lançamento|}}}}}}
+| padrão = {{{padrão|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Protocolo de rede}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Protocolo_de_rede|nome=Hypertext Transfer Protocol|sigla=HTTP|camada=Aplicação|porta=80 (HTTP) / 443 (HTTPS)|rfc=RFC 9110|desenvolvedor=IETF / W3C}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Extensão_de_arquivo',
+    title: 'Predefinição:Info/Extensão de arquivo',
+    revId: 'rev_wp_tpl_info_extensao_arquivo',
+    summary: 'Infobox técnico para formatos e extensões de arquivo digitais (PNG, JSON, PDF, etc.)',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Formato de Arquivo
+| nome = {{{nome|{{PAGENAME}}}}}
+| logotipo = {{{logotipo|{{{imagem|}}}}}}
+| extensão = {{{extensão|{{{extensao|}}}}}}
+| mime = {{{mime|}}}
+| desenvolvedor = {{{desenvolvedor|}}}
+| lançamento = {{{lançamento|{{{ano|}}}}}}
+| tipo = {{{tipo|}}}
+| licença = {{{padrão|{{{licença|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Formato de ficheiro}}\` / \`{{Info/Extensão de arquivo}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Extensão_de_arquivo|nome=Portable Network Graphics|extensão=.png|mime=image/png|tipo=Imagem raster sem perdas|lançamento=1996|licença=ISO/IEC 15948}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Moeda',
+    title: 'Predefinição:Info/Moeda',
+    revId: 'rev_wp_tpl_info_moeda',
+    summary: 'Infobox econômico para moedas nacionais e internacionais com código ISO 4217 e banco emissor',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Moeda / Divisa
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| iso4217 = {{{iso4217|{{{código|}}}}}}
+| símbolo = {{{símbolo|{{{simbolo|}}}}}}
+| fração = {{{fração|{{{fracao|}}}}}}
+| país = {{{país|{{{usuários|}}}}}}
+| banco_central = {{{banco_central|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Moeda}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Moeda|nome=Real brasileiro|iso4217=BRL|símbolo=R$|fração=1/100 (Centavo)|país=Brasil|banco_central=Banco Central do Brasil}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Feriado',
+    title: 'Predefinição:Info/Feriado',
+    revId: 'rev_wp_tpl_info_feriado',
+    summary: 'Infobox para feriados, datas comemorativas, festividades civis ou religiosas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Feriado / Data Comemorativa
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| tipo = {{{tipo|}}}
+| data = {{{data|}}}
+| país = {{{país|{{{observado_por|}}}}}}
+| significado = {{{significado|}}}
+| duração = {{{duração|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Feriado}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Feriado|nome=Dia da Independência do Brasil|tipo=Feriado nacional|data=7 de setembro|país=Brasil|significado=Proclamação da Independência (1822)}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Citar_carta',
+    title: 'Predefinição:Citar carta',
+    revId: 'rev_wp_tpl_citar_carta',
+    summary: 'Formata referências a correspondências, cartas manuscritas e arquivos epistolares históricos',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="mw-citation text-xs">{{#if:{{{autor|}}}|{{{autor}}}. |}}''Carta{{#if:{{{destinatário|}}}| a {{{destinatário}}}|}}''{{#if:{{{título|}}}| ({{{título}}})|}}{{#if:{{{data|}}}|, {{{data}}}|}}{{#if:{{{local|}}}|, {{{local}}}|}}{{#if:{{{acervo|}}}|. Acervo: {{{acervo}}}|}}.</span></includeonly><noinclude>
+Equivalente à \`{{Citar carta}}\` para referenciar acervos históricos e correspondências.
+
+== Uso ==
+<syntaxhighlight lang="text">
+<ref>{{Citar_carta|autor=Machado de Assis|destinatário=Joaquim Nabuco|data=19 de agosto de 1906|acervo=Arquivo ABL}}</ref>
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Citar_dissertação',
+    title: 'Predefinição:Citar dissertação',
+    revId: 'rev_wp_tpl_citar_dissertacao',
+    summary: 'Formata referências acadêmicas de dissertações de mestrado e trabalhos de conclusão de curso',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="mw-citation text-xs">{{#if:{{{autor|}}}|{{{autor}}}. |}}{{#if:{{{url|}}}|''[{{{url}}} {{{título|Dissertação}}}]''|''{{{título|Dissertação}}}''}}{{#if:{{{grau|}}}| ({{{grau}}})| (Dissertação de Mestrado)}}{{#if:{{{instituição|}}}|. {{{instituição}}}|}}{{#if:{{{orientador|}}}|. Orientação: {{{orientador}}}|}}{{#if:{{{ano|}}}|, {{{ano}}}|}}.</span></includeonly><noinclude>
+Complemento à \`{{Citar tese}}\` para dissertações e monografias acadêmicas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+<ref>{{Citar_dissertação|autor=Silva, João|título=Mobilidade Urbana na Grande São Paulo|grau=Mestrado|instituição=USP|ano=2025}}</ref>
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Citar_anais',
+    title: 'Predefinição:Citar anais',
+    revId: 'rev_wp_tpl_citar_anais',
+    summary: 'Formata citações de artigos publicados em anais de congressos, simpósios e eventos científicos',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="mw-citation text-xs">{{#if:{{{autor|}}}|{{{autor}}}. |}}"{{{título|Artigo em Anais}}}". In: ''{{{evento|Anais do Congresso}}}''{{#if:{{{local|}}}|, {{{local}}}|}}{{#if:{{{editora|}}}|, {{{editora}}}|}}{{#if:{{{ano|}}}|, {{{ano}}}|}}{{#if:{{{páginas|}}}|, pp. {{{páginas}}}|}}.</span></includeonly><noinclude>
+Equivalente às citações de *proceedings* / anais científicos na Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+<ref>{{Citar_anais|autor=Souza, M.|título=Parsers Wiki em TypeScript|evento=Anais do Simpósio Brasileiro de Engenharia de Software|ano=2026|páginas=45–54}}</ref>
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Genius',
+    title: 'Predefinição:Genius',
+    revId: 'rev_wp_tpl_genius',
+    summary: 'Ligação externa padronizada para letras e fichas musicais no portal Genius',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🎵 [https://genius.com/{{{1|}}} {{{2|{{PAGENAME}}}}}] no [[Genius (site)|Genius]]</span></includeonly><noinclude>
+Equivalente à \`{{Genius}}\` em seções de ligações externas musicais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{Genius|artists/Legiao-urbana|Legião Urbana}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Steam',
+    title: 'Predefinição:Steam',
+    revId: 'rev_wp_tpl_steam',
+    summary: 'Ligação externa padronizada para catálogo oficial de jogos eletrônicos na plataforma Steam',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🎮 [https://store.steampowered.com/app/{{{1|}}} {{{2|{{PAGENAME}}}}}] na plataforma [[Steam]]</span></includeonly><noinclude>
+Equivalente à \`{{Steam}}\` da Wikipédia para artigos de jogos eletrônicos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{Steam|620|Portal 2}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:TSE',
+    title: 'Predefinição:TSE',
+    revId: 'rev_wp_tpl_tse',
+    summary: 'Referência e ligação oficial para dados eleitorais e candidaturas do Tribunal Superior Eleitoral (TSE)',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🗳️ [https://www.tse.jus.br/ {{{1|Dados Oficiais do Tribunal Superior Eleitoral (TSE)}}}]{{#if:{{{ano|}}}| — Eleições {{{ano}}}|}}</span></includeonly><noinclude>
+Equivalente às predefinições de fonte eleitoral oficial brasileira (\`{{TSE}}\` / DivulgaCand).
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{TSE|Estatísticas Eleitorais Oficiais|ano=2026}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Câmara_dos_Deputados',
+    title: 'Predefinição:Câmara dos Deputados',
+    revId: 'rev_wp_tpl_camara_deputados',
+    summary: 'Ligação oficial para ficha parlamentar ou proposição legislativa na Câmara dos Deputados do Brasil',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🏛️ [https://www.camara.leg.br/deputados/{{{1|}}} {{{2|Perfil oficial na Câmara dos Deputados}}}]</span></includeonly><noinclude>
+Equivalente à \`{{Câmara dos Deputados}}\` para biografias de parlamentares e projetos de lei brasileiros.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{Câmara_dos_Deputados|204554|Perfil parlamentar oficial}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Senado_Federal',
+    title: 'Predefinição:Senado Federal',
+    revId: 'rev_wp_tpl_senado_federal',
+    summary: 'Ligação oficial para ficha senatorial ou tramitação legislativa no Senado Federal do Brasil',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🏛️ [https://www25.senado.leg.br/web/senadores/senador/-/perfil/{{{1|}}} {{{2|Perfil oficial no Senado Federal}}}]</span></includeonly><noinclude>
+Equivalente à \`{{Senado Federal}}\` em artigos biográficos e legislativos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{Senado_Federal|5000|Ficha oficial no Senado Federal}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:BVS',
+    title: 'Predefinição:BVS',
+    revId: 'rev_wp_tpl_bvs',
+    summary: 'Identificador e ligação para artigos médicos e científicos indexados na Biblioteca Virtual em Saúde (BVS / BIREME)',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs font-mono">BVS: [https://pesquisa.bvsalud.org/portal/resource/pt/lil-{{{1|0}}} {{{1|0}}}]</span></includeonly><noinclude>
+Equivalente à ligação externa para a Biblioteca Virtual em Saúde (BIREME/OPAS/OMS).
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{BVS|789456}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Europeana',
+    title: 'Predefinição:Europeana',
+    revId: 'rev_wp_tpl_europeana',
+    summary: 'Ligação externa para acervos históricos e obras digitalizadas na biblioteca digital Europeana',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🖼️ [https://www.europeana.eu/pt/item/{{{1|}}} {{{2|Acervo digital na Europeana}}}]</span></includeonly><noinclude>
+Equivalente à \`{{Europeana}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{Europeana|9200579/sample|Manuscrito digitalizado}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Artigo_em_desenvolvimento',
+    title: 'Predefinição:Artigo em desenvolvimento',
+    revId: 'rev_wp_tpl_artigo_em_desenvolvimento',
+    summary: 'Aviso editorial informando que o artigo está em fase de desenvolvimento cooperativo ativo',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-sky-600 bg-sky-50 dark:bg-sky-950/35 text-xs text-sky-950 dark:text-sky-200"><div class="font-bold">🛠️ Artigo em desenvolvimento ativo</div><div>Este artigo encontra-se em ampliação gradual{{#if:{{{editor|}}}| por '''{{{editor}}}'''|}}. Novas seções, tabelas e referências estão sendo incorporadas progressivamente.</div></div></includeonly><noinclude>
+Equivalente à \`{{Em desenvolvimento}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Artigo_em_desenvolvimento|editor=Equipe Editorial}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Má_formatação',
+    title: 'Predefinição:Má formatação',
+    revId: 'rev_wp_tpl_ma_formatacao',
+    summary: 'Banner sinalizando problemas de formatação visual, quebras de linha ou sintaxe wikitexto irregular',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/35 text-xs text-amber-950 dark:text-amber-200"><div class="font-bold">📐 Esta página apresenta problemas de formatação</div><div>O texto ou as tabelas necessitam de ajustes de wikitexto, hierarquia de títulos ou alinhamento conforme o manual de estilo{{#if:{{{data|}}}| (desde {{{data}}})|}}.</div></div></includeonly><noinclude>
+Equivalente à \`{{Má formatação}}\` / \`{{Formatação}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Má_formatação|data=Dezembro de 2026}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Tradução_incompleta',
+    title: 'Predefinição:Tradução incompleta',
+    revId: 'rev_wp_tpl_traducao_incompleta',
+    summary: 'Banner avisando que o artigo foi traduzido apenas parcialmente de outro idioma',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-indigo-500 bg-indigo-50 dark:bg-indigo-950/35 text-xs text-indigo-950 dark:text-indigo-200"><div class="font-bold">🌐 Tradução incompleta</div><div>Este artigo contém trechos ainda não traduzidos{{#if:{{{idioma|}}}| do idioma '''{{{idioma}}}'''| de outra edição linguística}}. Você pode ajudar concluindo a tradução e verificando as referências.</div></div></includeonly><noinclude>
+Equivalente à \`{{Tradução incompleta}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Tradução_incompleta|idioma=inglês}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Excesso_de_citações',
+    title: 'Predefinição:Excesso de citações',
+    revId: 'rev_wp_tpl_excesso_citacoes',
+    summary: 'Aviso editorial para artigos com número excessivo de transcrições literais no lugar de prosa enciclopédica',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/35 text-xs text-amber-950 dark:text-amber-200"><div class="font-bold">❝ Excesso de citações diretas</div><div>Este artigo contém quantidade excessiva de citações literais. Considere sintetizá-las em prosa enciclopédica neutra ou transferir trechos extensos para o [[Wikiquote]].</div></div></includeonly><noinclude>
+Equivalente à \`{{Excesso de citações}}\` / \`{{Too many quotes}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Excesso_de_citações}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Tom_publicitário',
+    title: 'Predefinição:Tom publicitário',
+    revId: 'rev_wp_tpl_tom_publicitario',
+    summary: 'Banner sinalizando adjetivação promocional, ufanismo ou linguagem mercadológica que viola a imparcialidade',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-orange-600 bg-orange-50 dark:bg-orange-950/35 text-xs text-orange-950 dark:text-orange-200"><div class="font-bold">📣 Tom promocional ou não enciclopédico</div><div>Este artigo apresenta redação com tom publicitário, elogioso ou subjetivo{{#if:{{{data|}}}| (marcado em {{{data}}})|}}. Reescreva o texto mantendo ponto de vista neutro e fontes independentes.</div></div></includeonly><noinclude>
+Equivalente à \`{{Tom publicitário}}\` / \`{{Advert}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Tom_publicitário|data=Dezembro de 2026}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Notoriedade_duvidosa',
+    title: 'Predefinição:Notoriedade duvidosa',
+    revId: 'rev_wp_tpl_notoriedade_duvidosa',
+    summary: 'Banner editorial questionando se o assunto atende aos critérios de relevância enciclopédica',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-orange-600 bg-orange-50 dark:bg-orange-950/35 text-xs text-orange-950 dark:text-orange-200"><div class="font-bold">❓ Notoriedade enciclopédica questionada</div><div>O tema deste artigo pode não atender aos critérios gerais de notoriedade{{#if:{{{data|}}}| (desde {{{data}}})|}}. Adicione fontes secundárias independentes e fiáveis que demonstrem cobertura significativa.</div></div></includeonly><noinclude>
+Equivalente à \`{{Notoriedade}}\` / \`{{Notability}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Notoriedade_duvidosa|data=Dezembro de 2026}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Falta_resumo',
+    title: 'Predefinição:Falta resumo',
+    revId: 'rev_wp_tpl_falta_resumo',
+    summary: 'Aviso de manutenção indicando ausência de introdução resumida antes do índice do artigo',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-sky-500 bg-sky-50 dark:bg-sky-950/35 text-xs text-sky-950 dark:text-sky-200"><div class="font-bold">📝 Introdução ausente</div><div>Este artigo carece de uma seção introdutória que defina e resuma claramente os pontos principais do tema antes das seções detalhadas.</div></div></includeonly><noinclude>
+Equivalente à \`{{Falta introdução}}\` / \`{{Lead missing}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Falta_resumo}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Desambiguação_necessária',
+    title: 'Predefinição:Desambiguação necessária',
+    revId: 'rev_wp_tpl_desambiguacao_necessaria',
+    summary: 'Marcação inline indicando ligação interna que aponta para uma página de desambiguação e precisa de link específico',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><sup class="text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="Ligação ambígua: direciona para desambiguação">[<i>desambiguação necessária</i>]</sup></includeonly><noinclude>
+Equivalente à \`{{Dn}}\` / \`{{Disambiguation needed}}\` usada inline após ligações internas ambíguas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+O termo refere-se à [[São Paulo]]{{Desambiguação_necessária}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Afirmação_duvidosa',
+    title: 'Predefinição:Afirmação duvidosa',
+    revId: 'rev_wp_tpl_afirmacao_duvidosa',
+    summary: 'Marcação inline sinalizando afirmação factual controversa ou potencialmente incorreta que exige verificação',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><sup class="text-[10px] font-semibold text-rose-700 dark:text-rose-300" title="Afirmação questionada quanto à exatidão">[<i>duvidoso – discutir</i>]</sup></includeonly><noinclude>
+Equivalente à \`{{Duvidoso}}\` / \`{{Dubious}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+O recorde teria ocorrido em 1910{{Afirmação_duvidosa}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Atualizar_dados',
+    title: 'Predefinição:Atualizar dados',
+    revId: 'rev_wp_tpl_atualizar_dados',
+    summary: 'Marcação inline ou discreta indicando estatísticas, censos ou números que precisam de atualização recente',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><sup class="text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="Dados estatísticos potencialmente defasados">[<i>atualizar dados{{#if:{{{ano|}}}| (ref. {{{ano}}})|}}</i>]</sup></includeonly><noinclude>
+Equivalente à \`{{Atualizar dados}}\` para tabelas econômicas, demográficas e rankings.
+
+== Uso ==
+<syntaxhighlight lang="text">
+A frota contava com 120 unidades{{Atualizar_dados|ano=2020}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Acorde',
+    title: 'Predefinição:Acorde',
+    revId: 'rev_wp_tpl_acorde_musical',
+    summary: 'Formata notação de acorde musical com notas componentes em tooltip',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="inline-block px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 font-mono text-[11px] font-semibold text-indigo-800 dark:text-indigo-200" title="{{{notas|Acorde musical}}}">{{{1|C}}}</span></includeonly><noinclude>
+Predefinição de teoria musical para exibir cifras e acordes destacados.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Acorde|Cmaj7|notas=Dó–Mi–Sol–Si}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Compasso',
+    title: 'Predefinição:Compasso',
+    revId: 'rev_wp_tpl_compasso_musical',
+    summary: 'Formata fórmula de compasso musical em fração vertical estilizada (ex: 4/4, 3/4, 6/8)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="inline-flex flex-col items-center justify-center leading-none align-middle mx-0.5 px-1 font-serif font-bold text-[11px] text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900"><span>{{{1|4}}}</span><span class="border-t border-gray-400 dark:border-gray-600 w-full text-center">{{{2|4}}}</span></span></includeonly><noinclude>
+Equivalente à \`{{Compasso}}\` / \`{{Time signature}}\` para artigos sobre música.
+
+== Uso ==
+<syntaxhighlight lang="text">
+A valsa utiliza fórmula de compasso {{Compasso|3|4}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Escala',
+    title: 'Predefinição:Escala',
+    revId: 'rev_wp_tpl_escala_cartografica',
+    summary: 'Exibe escala cartográfica ou de modelismo formatada (ex: 1:50.000)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="font-mono text-xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">{{{1|1:50.000}}}</span></includeonly><noinclude>
+Predefinição utilitária para exibir escalas geográficas, arquitetônicas e de mapas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+Carta topográfica na escala {{Escala|1:25.000}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Densidade',
+    title: 'Predefinição:Densidade',
+    revId: 'rev_wp_tpl_densidade_demografica',
+    summary: 'Formata ou calcula densidade demográfica em habitantes por quilômetro quadrado (hab./km²)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="text-xs font-medium">{{#if:{{{2|}}}|{{#expr: ({{{1|0}}} / {{{2|1}}}) }}|{{{1|0}}}}} hab./km²</span></includeonly><noinclude>
+Calcula automaticamente ou exibe a densidade populacional a partir de população e área.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Densidade|12000000|1521}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Cartão_azul',
+    title: 'Predefinição:Cartão azul',
+    revId: 'rev_wp_tpl_cartao_azul',
+    summary: 'Ícone esportivo de cartão azul aplicado em modalidades como hóquei em patins, futsal ou handebol',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="inline-flex items-center gap-1 text-xs" title="Cartão azul{{#if:{{{minuto|}}}| aos {{{minuto}}}'|}}"><span class="inline-block w-2.5 h-3.5 rounded-[2px] bg-blue-600 border border-blue-800 align-middle"></span>{{#if:{{{minuto|}}}|<span class="text-[11px] font-mono">{{{minuto}}}'</span>|}}</span></includeonly><noinclude>
+Complementa \`{{Cartão amarelo}}\` e \`{{Cartão vermelho}}\` em tabelas esportivas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Cartão_azul|minuto=34}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Substituição_esportiva',
+    title: 'Predefinição:Substituição esportiva',
+    revId: 'rev_wp_tpl_substituicao_esportiva',
+    summary: 'Sinaliza entrada e saída de atletas em súmulas de partidas esportivas',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="inline-flex items-center gap-1 text-xs font-mono"><span class="text-emerald-600 dark:text-emerald-400">▲ {{{entra|Jogador A}}}</span><span class="text-gray-400">/</span><span class="text-rose-600 dark:text-rose-400">▼ {{{sai|Jogador B}}}</span>{{#if:{{{minuto|}}}| <span class="text-gray-500">({{{minuto}}}')</span>|}}</span></includeonly><noinclude>
+Equivalente às predefinições \`{{Subon}}\` / \`{{Suboff}}\` em artigos de partidas esportivas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Substituição_esportiva|entra=Lucas|sai=Rafael|minuto=72}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Posição_futebol',
+    title: 'Predefinição:Posição futebol',
+    revId: 'rev_wp_tpl_posicao_futebol',
+    summary: 'Etiqueta padronizada para posição tática de jogadores em elencos (GOL, ZAG, LAT, MEI, ATA)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="inline-block px-1.5 py-0.5 rounded font-mono text-[10px] font-bold uppercase bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200">{{{1|MEI}}}</span></includeonly><noinclude>
+Equivalente às siglas padronizadas de posição em tabelas de elencos de clubes e seleções.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Posição_futebol|GOL}} · {{Posição_futebol|ATA}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Nomenclatura_binomial',
+    title: 'Predefinição:Nomenclatura binomial',
+    revId: 'rev_wp_tpl_nomenclatura_binomial',
+    summary: 'Formata nomes científicos de espécies biológicas em itálico seguidos por autoridade taxonômica e ano',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span>''{{{1|Homo sapiens}}}''{{#if:{{{2|}}}| <span class="text-xs text-gray-700 dark:text-gray-300">{{{2}}}{{#if:{{{3|}}}|, {{{3}}}|}}</span>|}}</span></includeonly><noinclude>
+Padroniza a grafia taxonômica científica em artigos de biologia, botânica e zoologia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Nomenclatura_binomial|Panthera onca|Linnaeus|1758}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Convite_tutoria',
+    title: 'Predefinição:Convite tutoria',
+    revId: 'rev_wp_tpl_convite_tutoria',
+    summary: 'Convite amigável enviado na página de discussão de novos colaboradores oferecendo acompanhamento de tutoria',
+    extraCategories: ['Predefinições de comunidade'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border border-emerald-300 dark:border-emerald-800 bg-emerald-50/75 dark:bg-emerald-950/30 text-xs text-emerald-950 dark:text-emerald-200"><div class="font-bold mb-1">🎓 Convite para o Programa de Tutoria</div><div>Olá! Caso tenha dúvidas sobre formatação wikitexto, citação de fontes ou criação de seus primeiros artigos, visite [[Ajuda:Wikitexto]] e [[Ajuda:Predefinições]] ou peça orientação direta a um tutor{{#if:{{{tutor|}}}| (como '''{{{tutor}}}''')|}}.</div></div></includeonly><noinclude>
+Equivalente ao convite comunitário do Programa de Tutoria da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Convite_tutoria|tutor=EditorVeterano}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de comunidade]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Agradecimento',
+    title: 'Predefinição:Agradecimento',
+    revId: 'rev_wp_tpl_agradecimento_wikilove',
+    summary: 'Mensagem afetuosa de agradecimento comunitário (WikiLove) por edições construtivas',
+    extraCategories: ['Predefinições de comunidade'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border border-pink-300 dark:border-pink-800 bg-pink-50/75 dark:bg-pink-950/30 text-xs text-pink-950 dark:text-pink-200"><div class="font-bold">💐 Muito obrigado pela sua contribuição!</div><div>{{{1|Suas edições recentes ajudaram a melhorar a qualidade e a verificabilidade do WikiWazzimaGiygg. Continue colaborando!}}}{{#if:{{{autor|}}}| — '''{{{autor}}}'''|}}</div></div></includeonly><noinclude>
+Equivalente à \`{{Obrigado}}\` / \`{{WikiLove}}\` usada para reconhecer boas contribuições na comunidade.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Agradecimento|Excelente revisão das referências no artigo!|autor=EditorSP}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de comunidade]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Mediação_em_curso',
+    title: 'Predefinição:Mediação em curso',
+    revId: 'rev_wp_tpl_mediacao_em_curso',
+    summary: 'Aviso em página de discussão informando que uma disputa editorial encontra-se em processo de mediação voluntária',
+    extraCategories: ['Predefinições de comunidade', 'Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-teal-600 bg-teal-50 dark:bg-teal-950/35 text-xs text-teal-950 dark:text-teal-200"><div class="font-bold">🕊️ Disputa em Mediação Editorial</div><div>As divergências sobre este artigo estão sob mediação construtiva{{#if:{{{mediador|}}}| conduzida por '''{{{mediador}}}'''|}}. Enquanto o diálogo estiver em curso, evite reversões unilaterais e apresente argumentos baseados em fontes.</div></div></includeonly><noinclude>
+Equivalente à \`{{Mediação}}\` usada na resolução pacífica de conflitos editoriais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Mediação_em_curso|mediador=MediadorExemplo}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de comunidade]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Votação_prorrogada',
+    title: 'Predefinição:Votação prorrogada',
+    revId: 'rev_wp_tpl_votacao_prorrogada',
+    summary: 'Aviso formal indicando prorrogação do prazo de uma consulta comunitária ou eliminação por consenso',
+    extraCategories: ['Predefinições de comunidade', 'Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-2 p-2.5 rounded border-l-4 border-indigo-500 bg-indigo-50 dark:bg-indigo-950/35 text-xs text-indigo-950 dark:text-indigo-200"><div class="font-bold">⏱️ Prazo de deliberação prorrogado</div><div>Esta discussão foi prorrogada por mais '''{{{dias|7}}} dias'''{{#if:{{{motivo|}}}| devido a: {{{motivo}}}| para ampliar a participação da comunidade e alcançar consenso claro}}.</div></div></includeonly><noinclude>
+Equivalente à \`{{Prorrogada}}\` utilizada em PE e votações comunitárias.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Votação_prorrogada|dias=7|motivo=Baixo quórum de participantes na primeira semana}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de comunidade]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Conta_verificada',
+    title: 'Predefinição:Conta verificada',
+    revId: 'rev_wp_tpl_conta_verificada',
+    summary: 'Selo formal atestando identidade confirmada de instituição ou personalidade oficial na wiki',
+    extraCategories: ['Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-2 p-2.5 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50/80 dark:bg-emerald-950/35 text-xs text-emerald-950 dark:text-emerald-200"><div class="font-bold">☑️ Identidade de Conta Verificada</div><div>A equipe de governança confirmou a autenticidade desta conta oficial pertencente a '''{{{titular|Entidade/Pessoa}}}'''{{#if:{{{burocrata|}}}| (verificação validada por '''{{{burocrata}}}''')|}}.</div></div></includeonly><noinclude>
+Equivalente às notificações de contas oficiais verificadas (VRT / Burocratas).
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Conta_verificada|titular=Assessoria Cultural SP|burocrata=BurocrataSP}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Pedido_arquivado',
+    title: 'Predefinição:Pedido arquivado',
+    revId: 'rev_wp_tpl_pedido_arquivado',
+    summary: 'Etiqueta formal de arquivamento de pedido administrativo ou burocrata concluído ou expirado',
+    extraCategories: ['Predefinições de administração e burocratas'],
+    content: `<includeonly><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-200">📦 Pedido arquivado{{#if:{{{motivo|}}}| ({{{motivo}}})|}}</span></includeonly><noinclude>
+Equivalente à \`{{Arquivado}}\` em quadros de pedidos aos administradores e burocratas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Pedido_arquivado|motivo=Concluído sem pendências}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
+
+  // =========================================================================
+  // 37. MAIS PREDEFINIÇÕES DA WIKIPÉDIA (CULTURA, CIÊNCIA, CITAÇÕES, MANUTENÇÃO E ADMIN - 50 novas)
+  // =========================================================================
+  {
+    slug: 'Predefinição:Info/Programa_de_televisão',
+    title: 'Predefinição:Info/Programa de televisão',
+    revId: 'rev_wp_tpl_info_programa_tv',
+    summary: 'Infobox para programas televisivos de auditório, jornalismo, entretenimento e variedades',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Programa de Televisão
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| gênero = {{{gênero|{{{genero|}}}}}}
+| apresentador = {{{apresentador|}}}
+| emissora = {{{emissora|}}}
+| país = {{{país|{{{pais|}}}}}}
+| duração = {{{duração|{{{duracao|}}}}}}
+| episódios = {{{episódios|{{{episodios|}}}}}}
+| exibição = {{{início|{{{exibição|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Programa de televisão}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Programa_de_televisão|nome=Jornal Nacional|gênero=Telejornal|emissora=TV Globo|país=Brasil|exibição=1969–presente}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Rádio',
+    title: 'Predefinição:Info/Rádio',
+    revId: 'rev_wp_tpl_info_radio',
+    summary: 'Infobox para emissoras e estações de rádio AM, FM e web rádios',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Emissora de Rádio
+| nome = {{{nome|{{PAGENAME}}}}}
+| logotipo = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| frequência = {{{frequência|{{{frequencia|}}}}}}
+| cidade = {{{cidade|{{{local|}}}}}}
+| país = {{{país|{{{pais|}}}}}}
+| fundação = {{{fundação|{{{fundacao|}}}}}}
+| slogan = {{{slogan|}}}
+| potência = {{{potência|{{{potencia|}}}}}}
+| proprietário = {{{proprietário|{{{proprietario|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Emissora de rádio}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Rádio|nome=Rádio Nacional|frequência=96,1 MHz FM|cidade=Rio de Janeiro|país=Brasil|fundação=1936}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Festival',
+    title: 'Predefinição:Info/Festival',
+    revId: 'rev_wp_tpl_info_festival',
+    summary: 'Infobox para festivais musicais, cinematográficos, culturais e gastronômicos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Festival / Evento Cultural
+| nome = {{{nome|{{PAGENAME}}}}}
+| logotipo = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| gênero = {{{gênero|{{{genero|}}}}}}
+| local = {{{local|}}}
+| país = {{{país|{{{pais|}}}}}}
+| fundação = {{{fundação|{{{fundacao|}}}}}}
+| edição = {{{edição|{{{edicao|}}}}}}
+| data = {{{data|}}}
+| público = {{{público|{{{publico|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Festival}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Festival|nome=Festival de Gramado|gênero=Cinema|local=Gramado (RS)|país=Brasil|fundação=1973}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Turnê',
+    title: 'Predefinição:Info/Turnê',
+    revId: 'rev_wp_tpl_info_turne',
+    summary: 'Infobox para turnês e digressões musicais nacionais ou mundiais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Turnê Musical
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| artista = {{{artista|}}}
+| álbum = {{{álbum|{{{album|}}}}}}
+| início = {{{início|{{{inicio|}}}}}}
+| fim = {{{fim|}}}
+| shows = {{{shows|}}}
+| arrecadação = {{{arrecadação|{{{arrecadacao|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Turnê}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Turnê|nome=Turnê Acústica|artista=Banda Exemplo|álbum=Ao Vivo|início=2025|fim=2026|shows=48}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Pintura',
+    title: 'Predefinição:Info/Pintura',
+    revId: 'rev_wp_tpl_info_pintura',
+    summary: 'Infobox para quadros, afrescos e pinturas famosas das artes plásticas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Pintura / Obra de Arte
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| artista = {{{artista|{{{autor|}}}}}}
+| ano = {{{ano|{{{data|}}}}}}
+| técnica = {{{técnica|{{{tecnica|}}}}}}
+| dimensões = {{{dimensões|{{{dimensoes|}}}}}}
+| movimento = {{{movimento|}}}
+| museu = {{{museu|{{{acervo|}}}}}}
+| local = {{{local|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Pintura}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Pintura|nome=Abaporu|artista=Tarsila do Amaral|ano=1928|técnica=Óleo sobre tela|dimensões=85 × 73 cm|museu=MALBA|local=Buenos Aires}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Escultura',
+    title: 'Predefinição:Info/Escultura',
+    revId: 'rev_wp_tpl_info_escultura',
+    summary: 'Infobox para esculturas, estátuas e monumentos escultóricos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Escultura / Monumento
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| artista = {{{artista|{{{escultor|}}}}}}
+| ano = {{{ano|{{{data|}}}}}}
+| materiais = {{{material|{{{materiais|}}}}}}
+| altura = {{{altura|}}}
+| museu = {{{museu|}}}
+| local = {{{local|}}}
+| país = {{{país|{{{pais|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Escultura}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Escultura|nome=Cristo Redentor|artista=Paul Landowski|ano=1931|materiais=Concreto armado e pedra-sabão|altura=38 m|local=Rio de Janeiro|país=Brasil}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Ópera',
+    title: 'Predefinição:Info/Ópera',
+    revId: 'rev_wp_tpl_info_opera',
+    summary: 'Infobox para óperas, operetas e obras líricas teatrais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Ópera
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| compositor = {{{compositor|}}}
+| libretista = {{{libretista|}}}
+| idioma = {{{idioma|}}}
+| atos = {{{atos|}}}
+| estreia = {{{estreia|}}}
+| local = {{{local|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Ópera}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Ópera|nome=O Guarani|compositor=Antônio Carlos Gomes|libretista=Antonio Scalvini|idioma=Italiano|atos=4 atos|estreia=19 de março de 1870|local=Teatro alla Scala, Milão}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Divindade',
+    title: 'Predefinição:Info/Divindade',
+    revId: 'rev_wp_tpl_info_divindade',
+    summary: 'Infobox para divindades, deuses e entidades mitológicas de diversas culturas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Divindade Mitológica
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| panteão = {{{mitologia|{{{panteão|}}}}}}
+| domínio = {{{domínio|{{{dominio|}}}}}}
+| símbolos = {{{símbolos|{{{simbolos|}}}}}}
+| cônjuge = {{{cônjuge|{{{conjuge|}}}}}}
+| equivalentes = {{{equivalentes|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Divindade}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Divindade|nome=Atena|mitologia=Grega|domínio=Sabedoria, estratégia e justiça|símbolos=Coruja, oliveira, égide|equivalentes=Minerva (romana)}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Sítio_arqueológico',
+    title: 'Predefinição:Info/Sítio arqueológico',
+    revId: 'rev_wp_tpl_info_sitio_arqueologico',
+    summary: 'Infobox para sítios arqueológicos, ruínas antigas e achados pré-históricos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Sítio Arqueológico
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{pais|}}}}}}
+| local = {{{local|}}}
+| cultura = {{{cultura|}}}
+| época = {{{época|{{{epoca|}}}}}}
+| área = {{{área|{{{area|}}}}}}
+| escavações = {{{escavações|{{{escavacoes|}}}}}}
+| coordenadas = {{{coordenadas|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Sítio arqueológico}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Sítio_arqueológico|nome=Serra da Capivara|país=Brasil|local=Piauí|época=Pleistoceno / Holoceno|cultura=Pinturas rupestres pré-históricas}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Patrimônio_Mundial',
+    title: 'Predefinição:Info/Patrimônio Mundial',
+    revId: 'rev_wp_tpl_info_patrimonio_mundial',
+    summary: 'Infobox específico para bens inscritos como Patrimônio Mundial da UNESCO',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Patrimônio Mundial (UNESCO)
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{pais|}}}}}}
+| tipo = {{{tipo|Cultural / Natural}}}
+| critérios = {{{critérios|{{{criterios|}}}}}}
+| inscrição = {{{inscrição|{{{inscricao|}}}}}}
+| área = {{{área|{{{area|}}}}}}
+| região = {{{região|{{{regiao|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Património Mundial}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Patrimônio_Mundial|nome=Cidade Histórica de Ouro Preto|país=Brasil|tipo=Cultural|critérios=(i)(iii)|inscrição=1980}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Unidade_de_conservação',
+    title: 'Predefinição:Info/Unidade de conservação',
+    revId: 'rev_wp_tpl_info_unidade_conservacao',
+    summary: 'Infobox para parques nacionais, reservas ecológicas, APAs e áreas de proteção ambiental',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Unidade de Conservação
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| iucn = {{{iucn|}}}
+| país = {{{país|{{{pais|}}}}}}
+| estado = {{{estado|}}}
+| bioma = {{{bioma|}}}
+| área = {{{área|{{{area|}}}}}}
+| fundação = {{{criação|{{{fundação|}}}}}}
+| órgão_gestor = {{{órgão_gestor|{{{orgao gestor|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Área protegida}}\` / \`{{Info/Unidade de conservação}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Unidade_de_conservação|nome=Parque Nacional do Iguaçu|iucn=Categoria II|país=Brasil|estado=Paraná|bioma=Mata Atlântica|órgão_gestor=ICMBio}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Geleira',
+    title: 'Predefinição:Info/Geleira',
+    revId: 'rev_wp_tpl_info_geleira',
+    summary: 'Infobox geográfico para glaciares, geleiras e calotas polares',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Geleira / Glaciar
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{pais|}}}}}}
+| cordilheira = {{{cordilheira|{{{local|}}}}}}
+| extensão = {{{extensão|{{{comprimento|}}}}}}
+| área = {{{área|{{{area|}}}}}}
+| espessura = {{{espessura|}}}
+| altitude = {{{altitude|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Glaciar}}\` / \`{{Info/Geleira}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Geleira|nome=Geleira Perito Moreno|país=Argentina|cordilheira=Andes Patagônicos|extensão=30 km|área=250 km²}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Cânion',
+    title: 'Predefinição:Info/Cânion',
+    revId: 'rev_wp_tpl_info_canion',
+    summary: 'Infobox geográfico para desfiladeiros, gargantas e cânions naturais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Cânion / Desfiladeiro
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{pais|}}}}}}
+| local = {{{local|}}}
+| rio = {{{rio|}}}
+| comprimento = {{{comprimento|}}}
+| profundidade = {{{profundidade|}}}
+| largura = {{{largura|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Cânion}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Cânion|nome=Cânion do Itaimbezinho|país=Brasil|local=Rio Grande do Sul / Santa Catarina|comprimento=5,8 km|profundidade=720 m}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Metrô',
+    title: 'Predefinição:Info/Metrô',
+    revId: 'rev_wp_tpl_info_metro',
+    summary: 'Infobox para sistemas metroviários e redes de metrô urbanas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Sistema de Metrô
+| nome = {{{nome|{{PAGENAME}}}}}
+| logotipo = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| local = {{{cidade|{{{local|}}}}}}
+| país = {{{país|{{{pais|}}}}}}
+| linhas = {{{linhas|}}}
+| estações = {{{estações|{{{estacoes|}}}}}}
+| extensão = {{{extensão|{{{extensao|}}}}}}
+| passageiros = {{{passageiros|}}}
+| operador = {{{operador|}}}
+| inauguração = {{{inauguração|{{{inauguracao|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Metrô}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Metrô|nome=Metrô de São Paulo|cidade=São Paulo|país=Brasil|linhas=6|estações=91|extensão=104,4 km|inauguração=1974}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Arma',
+    title: 'Predefinição:Info/Arma',
+    revId: 'rev_wp_tpl_info_arma',
+    summary: 'Infobox histórico/técnico para armamentos, espadas históricas, fuzis ou peças de artilharia',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Armamento Histórico / Militar
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| tipo = {{{tipo|}}}
+| origem = {{{origem|{{{país|}}}}}}
+| serviço = {{{serviço|{{{servico|}}}}}}
+| fabricante = {{{fabricante|}}}
+| calibre = {{{calibre|}}}
+| comprimento = {{{comprimento|}}}
+| massa = {{{peso|{{{massa|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Arma}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Arma|nome=Mosquetão M1908|tipo=Fuzil de ferrolho|origem=Alemanha / Brasil|calibre=7×57mm Mauser}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Satélite_artificial',
+    title: 'Predefinição:Info/Satélite artificial',
+    revId: 'rev_wp_tpl_info_satelite_artificial',
+    summary: 'Infobox aeroespacial para satélites artificiais de observação, comunicação ou navegação',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox_generico
+| tipo_infobox = Satélite Artificial
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| operador = {{{operador|{{{agência|}}}}}}
+| tipo = {{{tipo|}}}
+| lançamento = {{{lançamento|{{{lancamento|}}}}}}
+| veículo = {{{veículo|{{{veiculo|}}}}}}
+| órbita = {{{órbita|{{{orbita|}}}}}}
+| massa = {{{massa|}}}
+| status = {{{status|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Satélite artificial}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Satélite_artificial|nome=Amazônia-1|operador=INPE|tipo=Observação da Terra|lançamento=28 de fevereiro de 2021|órbita=Heliossíncrona|status=Operacional}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Citar_boletim',
+    title: 'Predefinição:Citar boletim',
+    revId: 'rev_wp_tpl_citar_boletim',
+    summary: 'Formata referências a boletins técnicos, epidemiológicos, econômicos ou informativos oficiais',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="mw-citation text-xs">{{#if:{{{órgão|}}}|{{{órgão}}}. |}}{{#if:{{{url|}}}|''[{{{url}}} {{{título|Boletim Técnico}}}]''|''{{{título|Boletim Técnico}}}''}}{{#if:{{{número|}}}|, nº {{{número}}}|}}{{#if:{{{data|}}}| ({{{data}}})|}}.</span></includeonly><noinclude>
+Predefinição de citação para boletins oficiais e séries informativas institucionais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+<ref>{{Citar_boletim|órgão=Ministério da Saúde|título=Boletim Epidemiológico|número=14|data=2026}}</ref>
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Citar_resolução',
+    title: 'Predefinição:Citar resolução',
+    revId: 'rev_wp_tpl_citar_resolucao',
+    summary: 'Formata citações de resoluções administrativas, normativas ou da ONU (ex: Resoluções ANPD, CONAMA, ONU)',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="mw-citation text-xs">{{#if:{{{órgão|}}}|{{{órgão}}}. |}}{{#if:{{{url|}}}|''[{{{url}}} Resolução nº {{{número|0}}}]''|''Resolução nº {{{número|0}}}''}}{{#if:{{{data|}}}|, de {{{data}}}|}}{{#if:{{{ementa|}}}| — {{{ementa}}}|}}.</span></includeonly><noinclude>
+Predefinição jurídica para citar resoluções normativas e internacionais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+<ref>{{Citar_resolução|órgão=ANPD|número=19/2024|data=23 de agosto de 2024|ementa=Regulamento de Transferência Internacional de Dados}}</ref>
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Citar_documentário',
+    title: 'Predefinição:Citar documentário',
+    revId: 'rev_wp_tpl_citar_documentario',
+    summary: 'Formata referências bibliográficas de documentários cinematográficos, televisivos ou digitais',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="mw-citation text-xs">{{#if:{{{diretor|}}}|{{{diretor}}} (dir.). |}}''{{{título|Documentário}}}'' (Documentário){{#if:{{{distribuidora|}}}|. {{{distribuidora}}}|}}{{#if:{{{ano|}}}|, {{{ano}}}|}}{{#if:{{{duração|}}}| ({{{duração}}})|}}.</span></includeonly><noinclude>
+Predefinição de citação audiovisual específica para documentários.
+
+== Uso ==
+<syntaxhighlight lang="text">
+<ref>{{Citar_documentário|diretor=Coutinho, Eduardo|título=Edifício Master|ano=2002|duração=110 min}}</ref>
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Citar_música',
+    title: 'Predefinição:Citar música',
+    revId: 'rev_wp_tpl_citar_musica',
+    summary: 'Formata referências a faixas musicais, singles e gravações fonográficas específicas',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="mw-citation text-xs">{{#if:{{{artista|}}}|{{{artista}}}. |}}"{{{título|Faixa}}}". {{#if:{{{álbum|}}}|In: ''{{{álbum}}}''|Single}}{{#if:{{{gravadora|}}}|. {{{gravadora}}}|}}{{#if:{{{ano|}}}|, {{{ano}}}|}}{{#if:{{{faixa|}}}| (faixa {{{faixa}}})|}}.</span></includeonly><noinclude>
+Predefinição para citar faixas musicais e encartes de gravações.
+
+== Uso ==
+<syntaxhighlight lang="text">
+<ref>{{Citar_música|artista=Tom Jobim|título=Águas de Março|álbum=Matita Perê|ano=1973}}</ref>
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:SciELO',
+    title: 'Predefinição:SciELO',
+    revId: 'rev_wp_tpl_scielo',
+    summary: 'Identificador e ligação direta para artigos científicos de acesso aberto na plataforma SciELO',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs font-mono">SciELO: [https://www.scielo.br/scielo.php?script=sci_arttext&pid={{{1|}}} {{{2|{{{1|Artigo}}}}}}]</span></includeonly><noinclude>
+Equivalente à ligação externa científica para a Scientific Electronic Library Online (SciELO).
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{SciELO|S0102-311X2020000100001|Texto completo no SciELO}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:CAPES',
+    title: 'Predefinição:CAPES',
+    revId: 'rev_wp_tpl_capes',
+    summary: 'Referência e ligação para o Catálogo de Teses e Dissertações ou Portal de Periódicos da CAPES',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🎓 [https://catalogodeteses.capes.gov.br/ {{{1|Catálogo de Teses e Dissertações (CAPES)}}}]</span></includeonly><noinclude>
+Ligação acadêmica para registros científicos brasileiros indexados pela CAPES.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{CAPES|Registro no Catálogo de Teses da CAPES}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:DOAJ',
+    title: 'Predefinição:DOAJ',
+    revId: 'rev_wp_tpl_doaj',
+    summary: 'Identificador para periódicos científicos indexados no Directory of Open Access Journals (DOAJ)',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs font-mono">DOAJ: [https://doaj.org/toc/{{{1|}}} {{{1|Periódico}}}]</span></includeonly><noinclude>
+Equivalente à ligação de periódicos de acesso aberto no DOAJ.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{DOAJ|1234-5678}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Discogs',
+    title: 'Predefinição:Discogs',
+    revId: 'rev_wp_tpl_discogs',
+    summary: 'Ligação externa padronizada para artistas, álbuns e lançamentos no banco de dados Discogs',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">💿 [https://www.discogs.com/{{{1|artist/0}}} {{{2|{{PAGENAME}}}}}] no [[Discogs]]</span></includeonly><noinclude>
+Equivalente à \`{{Discogs}}\` usada em artigos musicais e discografias.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{Discogs|artist/12345|Discografia no Discogs}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:AllMusic',
+    title: 'Predefinição:AllMusic',
+    revId: 'rev_wp_tpl_allmusic',
+    summary: 'Ligação externa padronizada para fichas de artistas e críticas musicais no portal AllMusic',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🎼 [https://www.allmusic.com/{{{1|artist/mn0000000000}}} {{{2|{{PAGENAME}}}}}] no [[AllMusic]]</span></includeonly><noinclude>
+Equivalente à \`{{AllMusic}}\` em ligações externas de álbuns e músicos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{AllMusic|artist/mn0000789|Ficha no AllMusic}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Box_Office_Mojo',
+    title: 'Predefinição:Box Office Mojo',
+    revId: 'rev_wp_tpl_box_office_mojo',
+    summary: 'Ligação externa para estatísticas oficiais de bilheteria cinematográfica no Box Office Mojo',
+    extraCategories: ['Predefinições de citação'],
+    content: `<includeonly><span class="text-xs">🎬 [https://www.boxofficemojo.com/title/{{{1|tt0000000}}}/ {{{2|{{PAGENAME}}}}}] no [[Box Office Mojo]]</span></includeonly><noinclude>
+Equivalente à \`{{Mojo title}}\` / \`{{Box Office Mojo}}\` em artigos de cinema.
+
+== Uso ==
+<syntaxhighlight lang="text">
+* {{Box_Office_Mojo|tt0133093|The Matrix}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de citação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Artigo_recente',
+    title: 'Predefinição:Artigo recente',
+    revId: 'rev_wp_tpl_artigo_recente',
+    summary: 'Aviso editorial para temas recentes cujos fatos ou repercussões ainda estão se consolidando',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-sky-500 bg-sky-50 dark:bg-sky-950/35 text-xs text-sky-950 dark:text-sky-200"><div class="font-bold">🗞️ Tema recente em evolução</div><div>Este artigo aborda um assunto recente{{#if:{{{assunto|}}}| ({{{assunto}}})|}}. As informações podem mudar rapidamente conforme novas fontes fiáveis forem publicadas.</div></div></includeonly><noinclude>
+Equivalente à \`{{Recente}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Artigo_recente|assunto=Descoberta científica de 2026}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Sem_referências_biográficas',
+    title: 'Predefinição:Sem referências biográficas',
+    revId: 'rev_wp_tpl_sem_refs_bpv',
+    summary: 'Banner rígido para biografias de pessoas vivas sem quaisquer fontes citadas (política BPV)',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-red-600 bg-red-50 dark:bg-red-950/35 text-xs text-red-950 dark:text-red-200"><div class="font-bold">⚖️ Biografia de pessoa viva sem fontes citadas</div><div>Esta biografia de pessoa viva não cita nenhuma fonte verificável{{#if:{{{data|}}}| (desde {{{data}}})|}}. Afirmações controversas ou sem respaldo em fontes fiáveis podem ser removidas imediatamente.</div></div>[[Categoria:Artigos que carecem de fontes]]</includeonly><noinclude>
+Equivalente à \`{{Sem fontes-bpv}}\` / \`{{BLP unsourced}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Sem_referências_biográficas|data=Dezembro de 2026}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Texto_obscuro',
+    title: 'Predefinição:Texto obscuro',
+    revId: 'rev_wp_tpl_texto_obscuro',
+    summary: 'Banner editorial sinalizando trechos confusos, ambíguos ou incompreensíveis ao leitor leigo',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/35 text-xs text-amber-950 dark:text-amber-200"><div class="font-bold">🔍 Texto pouco claro ou confuso</div><div>Partes deste artigo ou seção{{#if:{{{seção|}}}| (seção '''{{{seção}}}''')|}} apresentam redação obscura ou técnica demais sem explicação contextual. Ajude a reescrevê-lo com maior clareza.</div></div></includeonly><noinclude>
+Equivalente à \`{{Obscuro}}\` / \`{{Confuse}}\` de estilo editorial na Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Texto_obscuro|seção=Metodologia}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Falta_transcrição',
+    title: 'Predefinição:Falta transcrição',
+    revId: 'rev_wp_tpl_falta_transcricao',
+    summary: 'Aviso solicitando transcrição textual acessível para áudios, documentos digitalizados ou imagens com texto',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-sky-500 bg-sky-50 dark:bg-sky-950/35 text-xs text-sky-950 dark:text-sky-200"><div class="font-bold">♿ Acessibilidade: Transcrição recomendada</div><div>Esta seção ou ficheiro beneficiar-se-ia de uma transcrição textual completa ou descrição alternativa detalhada para leitores de tela.</div></div></includeonly><noinclude>
+Predefinição de acessibilidade e manutenção editorial.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Falta_transcrição}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Ligação_spam',
+    title: 'Predefinição:Ligação spam',
+    revId: 'rev_wp_tpl_ligacao_spam',
+    summary: 'Banner sinalizando presença excessiva de links externos promocionais ou de afiliados na seção de ligações externas',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-orange-600 bg-orange-50 dark:bg-orange-950/35 text-xs text-orange-950 dark:text-orange-200"><div class="font-bold">🔗 Ligações externas promocionais ou excessivas</div><div>A seção de ligações externas contém links que podem violar as diretrizes de conteúdo por caráter comercial, promocional ou redundante. Remova links que não agreguem informação enciclopédica.</div></div></includeonly><noinclude>
+Equivalente à \`{{Links externos}}\` / \`{{External links}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Ligação_spam}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Atualizar_seção_esportiva',
+    title: 'Predefinição:Atualizar seção esportiva',
+    revId: 'rev_wp_tpl_atualizar_esporte',
+    summary: 'Aviso para tabelas de títulos, estatísticas de carreira ou elencos esportivos que precisam de atualização',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2 p-2.5 rounded border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/35 text-xs text-amber-950 dark:text-amber-200"><div class="font-bold">⚽ Estatísticas esportivas desatualizadas</div><div>Os números de jogos, gols, títulos ou elenco desta seção podem não refletir a temporada atual{{#if:{{{temporada|}}}| (última atualização conhecida: {{{temporada}}})|}}.</div></div></includeonly><noinclude>
+Equivalente à \`{{Atualizar esporte}}\` usada em artigos de clubes e atletas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Atualizar_seção_esportiva|temporada=2025}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Esboço_geográfico',
+    title: 'Predefinição:Esboço geográfico',
+    revId: 'rev_wp_tpl_esboco_geografico',
+    summary: 'Banner temático de esboço indicando artigo curto sobre geografia, relevo, cidades ou regiões',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-2.5 rounded border border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/25 text-xs text-emerald-950 dark:text-emerald-200">🗺️ ''Este artigo sobre '''{{{1|geografia}}}''' é um esboço. Você pode ajudar a enciclopédia expandindo-o com dados demográficos, relevo, clima e referências.''</div>[[Categoria:Esboços]]</includeonly><noinclude>
+Equivalente à \`{{Esboço-geo}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Esboço_geográfico|geografia do Brasil}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Esboço_biográfico',
+    title: 'Predefinição:Esboço biográfico',
+    revId: 'rev_wp_tpl_esboco_biografico',
+    summary: 'Banner temático de esboço para biografias curtas que necessitam de ampliação com fontes',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><div class="my-2.5 p-2.5 rounded border border-sky-300 dark:border-sky-800 bg-sky-50/60 dark:bg-sky-950/25 text-xs text-sky-950 dark:text-sky-200">👤 ''Esta biografia sobre '''{{{1|uma personalidade}}}''' é um esboço. Você pode ajudar expandindo-a com trajetória profissional, obras e fontes fiáveis.''</div>[[Categoria:Esboços]]</includeonly><noinclude>
+Equivalente à \`{{Esboço-biografia}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Esboço_biográfico|cientista brasileiro}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Verificar_tradução',
+    title: 'Predefinição:Verificar tradução',
+    revId: 'rev_wp_tpl_verificar_traducao',
+    summary: 'Marcação inline indicando termo ou expressão traduzida que necessita conferência terminológica',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><sup class="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300" title="Termo traduzido sob revisão">[<i>verificar tradução</i>]</sup></includeonly><noinclude>
+Marcação inline utilizada em artigos traduzidos para revisão terminológica.
+
+== Uso ==
+<syntaxhighlight lang="text">
+O componente atua como interface de acoplamento{{Verificar_tradução}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Ano_necessário',
+    title: 'Predefinição:Ano necessário',
+    revId: 'rev_wp_tpl_ano_necessario',
+    summary: 'Marcação inline indicando ausência de ano preciso para fato histórico ou publicação mencionada',
+    extraCategories: ['Predefinições de manutenção'],
+    content: `<includeonly><sup class="text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="Ano exato não informado">[<i>ano necessário</i>]</sup></includeonly><noinclude>
+Equivalente à \`{{Ano?}}\` / \`{{Year needed}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+A primeira edição da obra circulou em abril{{Ano_necessário}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Graus',
+    title: 'Predefinição:Graus',
+    revId: 'rev_wp_tpl_graus_dms',
+    summary: 'Formata coordenadas geográficas em graus, minutos, segundos e hemisfério (ex: 23° 33′ 00″ S)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="font-mono text-xs whitespace-nowrap">{{{1|0}}}°{{#if:{{{2|}}}| {{{2}}}′|}}{{#if:{{{3|}}}| {{{3}}}″|}}{{#if:{{{4|}}}| {{{4}}}|}}</span></includeonly><noinclude>
+Formata medidas angulares e coordenadas geográficas no padrão DMS.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Graus|23|33|01|S}} {{Graus|46|38|02|O}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Século',
+    title: 'Predefinição:Século',
+    revId: 'rev_wp_tpl_seculo',
+    summary: 'Padroniza a grafia de séculos em algarismos romanos em versalete (ex: Século XXI)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="text-xs">[[Século {{{1|XXI}}}|século <span class="uppercase font-serif">{{{1|XXI}}}</span>]]</span></includeonly><noinclude>
+Equivalente à \`{{Século}}\` / \`{{Séc}}\` da Wikipédia Lusófona.
+
+== Uso ==
+<syntaxhighlight lang="text">
+Construído no {{Século|XIX}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Década',
+    title: 'Predefinição:Década',
+    revId: 'rev_wp_tpl_decada',
+    summary: 'Padroniza referência e ligação interna a uma década histórica (ex: década de 1990)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="text-xs">[[Década de {{{1|1990}}}|década de {{{1|1990}}}]]</span></includeonly><noinclude>
+Padroniza ligações cronológicas de décadas históricas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+Popularizou-se na {{Década|1980}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:População',
+    title: 'Predefinição:População',
+    revId: 'rev_wp_tpl_populacao_habitantes',
+    summary: 'Formata número populacional com ano censitário e fonte institucional opcional',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="text-xs">{{{1|0}}} habitantes{{#if:{{{2|}}}| <span class="text-gray-500">({{#if:{{{3|}}}|{{{3}}}/|}}{{{2}}})</span>|}}</span></includeonly><noinclude>
+Formata populações em artigos e infoboxes geográficos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{População|11 451 245|2022|IBGE}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Área_km2',
+    title: 'Predefinição:Área km2',
+    revId: 'rev_wp_tpl_area_km2',
+    summary: 'Formata valores de área territorial em quilômetros quadrados (km²) com separação limpa',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="text-xs whitespace-nowrap">{{{1|0}}} km²</span></includeonly><noinclude>
+Formata superfícies territoriais no padrão métrico lusófono.
+
+== Uso ==
+<syntaxhighlight lang="text">
+Área total: {{Área_km2|1 521,11}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Velocidade',
+    title: 'Predefinição:Velocidade',
+    revId: 'rev_wp_tpl_velocidade',
+    summary: 'Formata medidas de velocidade sem quebra de linha (km/h, m/s, nós)',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="text-xs whitespace-nowrap font-medium">{{{1|0}}} {{{2|km/h}}}</span></includeonly><noinclude>
+Predefinição utilitária para velocidades máximas e operacionais em artigos técnicos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+Velocidade máxima operacional: {{Velocidade|320|km/h}}.
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Pódio',
+    title: 'Predefinição:Pódio',
+    revId: 'rev_wp_tpl_podio_classificacao',
+    summary: 'Exibe medalha/posição de pódio (1º Ouro, 2º Prata, 3º Bronze) para rankings e competições',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold {{#ifeq:{{{1|1}}}|1|bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200|{{#ifeq:{{{1|1}}}|2|bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-200|bg-orange-100 text-orange-900 dark:bg-orange-950/50 dark:text-orange-200}}}}">{{#ifeq:{{{1|1}}}|1|🥇 1º lugar|{{#ifeq:{{{1|1}}}|2|🥈 2º lugar|{{#ifeq:{{{1|1}}}|3|🥉 3º lugar|🏅 {{{1}}}º lugar}}}}}</span></includeonly><noinclude>
+Formata posições de pódio em tabelas esportivas e premiações.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Pódio|1}} · {{Pódio|2}} · {{Pódio|3}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Golo_contra',
+    title: 'Predefinição:Golo contra',
+    revId: 'rev_wp_tpl_golo_contra',
+    summary: 'Ícone esportivo indicando gol contra em súmulas e estatísticas de partidas de futebol',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><span class="inline-flex items-center gap-1 text-xs font-mono text-rose-700 dark:text-rose-400" title="Gol contra">⚽ (g.c.){{#if:{{{1|}}}| {{{1}}}'|}}</span></includeonly><noinclude>
+Complementa \`{{Gol}}\` e \`{{Pênalti}}\` em artigos de partidas esportivas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+Jogador X {{Golo_contra|58}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Treinador_futebol',
+    title: 'Predefinição:Treinador futebol',
+    revId: 'rev_wp_tpl_treinador_futebol',
+    summary: 'Linha padronizada exibindo o técnico/treinador principal abaixo de escalações esportivas',
+    extraCategories: ['Predefinições de formatação'],
+    content: `<includeonly><div class="my-1 text-xs text-gray-800 dark:text-gray-200"><span class="font-semibold">📋 Técnico(a):</span> {{{1|Nome do Treinador}}}{{#if:{{{2|}}}| <span class="text-gray-500">({{{2}}})</span>|}}</div></includeonly><noinclude>
+Predefinição complementar para escalações táticas e fichas de partidas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Treinador_futebol|Nome Exemplo|Brasil}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de formatação]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Resumo_de_edição',
+    title: 'Predefinição:Resumo de edição',
+    revId: 'rev_wp_tpl_resumo_de_edicao',
+    summary: 'Lembrete amigável na página de discussão incentivando o colaborador a preencher o sumário de edição',
+    extraCategories: ['Predefinições de comunidade'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-sky-500 bg-sky-50 dark:bg-sky-950/35 text-xs text-sky-950 dark:text-sky-200"><div class="font-bold">✍️ Dica: Utilize sempre o Sumário de Edição</div><div>Ao publicar alterações em artigos, preencha brevemente o campo '''Resumo da edição''' explicando o que foi alterado ou corrigido. Isso ajuda os demais editores e revisores a acompanhar o histórico com facilidade!</div></div></includeonly><noinclude>
+Equivalente à \`{{Sumário}}\` / \`{{Uw-editsummary}}\` da Wikipédia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Resumo_de_edição}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de comunidade]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Guerra_de_edições_aviso',
+    title: 'Predefinição:Guerra de edições aviso',
+    revId: 'rev_wp_tpl_r3r_aviso',
+    summary: 'Aviso formal sobre a regra das três reversões (R3R) em disputas editoriais em páginas de discussão',
+    extraCategories: ['Predefinições de comunidade', 'Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-orange-600 bg-orange-50 dark:bg-orange-950/35 text-xs text-orange-950 dark:text-orange-200"><div class="font-bold">⚔️ Aviso: Regra das Três Reversões (R3R)</div><div>Evite reverter edições repetidamente{{#if:{{{página|}}}| em [[{{{página}}}]]| nesta página}}. Guerras de edições são proibidas e podem levar à proteção do artigo e ao bloqueio das contas envolvidas. Busque consenso na página de discussão.</div></div></includeonly><noinclude>
+Equivalente à \`{{R3R}}\` / \`{{Aviso-GE}}\` usada na prevenção de guerras de edições.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Guerra_de_edições_aviso|página=Artigo_Exemplo}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Consenso_obtido',
+    title: 'Predefinição:Consenso obtido',
+    revId: 'rev_wp_tpl_consenso_obtido',
+    summary: 'Selo formal destacando que um debate editorial alcançou consenso comunitário claro',
+    extraCategories: ['Predefinições de comunidade'],
+    content: `<includeonly><div class="my-2 p-2.5 rounded border-l-4 border-emerald-600 bg-emerald-50 dark:bg-emerald-950/35 text-xs text-emerald-950 dark:text-emerald-200"><div class="font-bold">🤝 Consenso Comunitário Alcançado</div><div>{{{1|Os participantes da discussão chegaram a um acordo editorial sobre a proposta apresentada.}}}</div></div></includeonly><noinclude>
+Equivalente ao selo de fechamento consensual de propostas editoriais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Consenso_obtido|Aprovada a fusão das duas seções introdutórias.}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de comunidade]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Aviso_de_vandalismo_4im',
+    title: 'Predefinição:Aviso de vandalismo 4im',
+    revId: 'rev_wp_tpl_aviso_vandalismo_4im',
+    summary: 'Aviso final imediato sem gradação prévia por vandalismo severo ou ataque grave (nível 4im)',
+    extraCategories: ['Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-red-700 bg-red-50 dark:bg-red-950/45 text-xs text-red-950 dark:text-red-200"><div class="font-bold">🚨 Única advertência: Vandalismo grave</div><div>Este é o '''único aviso''' antes de bloqueio imediato devido à gravidade da alteração realizada{{#if:{{{página|}}}| em [[{{{página}}}]]|}}. Qualquer nova edição destrutiva resultará em bloqueio direto pela administração.</div></div></includeonly><noinclude>
+Equivalente à \`{{Uw-vandalism4im}}\` da Wikipédia para vandalismo severo.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Aviso_de_vandalismo_4im|página=Página_principal}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Bloqueio_parcial',
+    title: 'Predefinição:Bloqueio parcial',
+    revId: 'rev_wp_tpl_bloqueio_parcial',
+    summary: 'Notificação administrativa de bloqueio parcial restringindo edição apenas em páginas ou espaços específicos',
+    extraCategories: ['Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-2.5 p-3 rounded border-l-4 border-amber-700 bg-amber-50 dark:bg-amber-950/35 text-xs text-amber-950 dark:text-amber-200"><div class="font-bold">🚧 Bloqueio parcial aplicado</div><div>Esta conta foi impedida de editar especificamente {{{escopo|determinadas páginas ou espaços nominais}}} pelo prazo de '''{{{prazo|14 dias}}}'''{{#if:{{{administrador|}}}| (por '''{{{administrador}}}''')|}}.{{#if:{{{motivo|}}}| Motivo: {{{motivo}}}.|}} O restante da enciclopédia permanece acessível para edições construtivas.</div></div></includeonly><noinclude>
+Equivalente à \`{{Bloqueio parcial}}\` / \`{{Partial block}}\` do MediaWiki.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Bloqueio_parcial|escopo=artigos sobre transportes|prazo=30 dias|administrador=AdminSP|motivo=Guerra de edições recorrente no tema}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
 ];
 
 export const WIKIPEDIA_DEFAULT_TEMPLATES: Record<string, WikiPage> = Object.fromEntries(

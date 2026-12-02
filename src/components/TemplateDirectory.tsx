@@ -33,7 +33,7 @@ function classifyTemplateGroup(entry: TemplateCatalogEntry): Exclude<TemplateGro
   }
   if (
     contentLower.includes('categoria:predefinições de administração e burocratas') ||
-    /^(administrador|burocrata|supervisor|bloqueado|bloqueio_|desbloqueado|desbloqueio_|protegido|proteção_|usuário_banido|fantoche|investigação_de_fantoche|checkuser|pedido_de_verificação|pedido_de_burocrata|pedido_de_desbloqueio|pedido_de_estatuto|pedido_em_espera|direitos_|ação_lgpd|decisão_arbcom|discussão_administrativa|consenso_administrativo|aviso_de_|último_aviso|conta_|renomeação_|revisão_eliminada|ocultação_de_revisão|restauro|página_restaurada|eliminador|reversor|autorrevisor|bot|isento_de_bloqueio|desnomeação|usurp|filtro_de_edições|eliminação_semiconsensual|manter_por_consenso|eliminar_por_consenso|medida_ucoc|em_análise_burocrata|pedido_aprovado|pedido_recusado)/.test(
+    /^(administrador|burocrata|supervisor|bloqueado|bloqueio_|desbloqueado|desbloqueio_|protegido|proteção_|usuário_banido|fantoche|investigação_de_fantoche|checkuser|pedido_de_verificação|pedido_de_burocrata|pedido_de_desbloqueio|pedido_de_estatuto|pedido_em_espera|pedido_arquivado|direitos_|ação_lgpd|decisão_arbcom|discussão_administrativa|consenso_administrativo|aviso_de_|último_aviso|guerra_de_edições_aviso|conta_|renomeação_|revisão_eliminada|ocultação_de_revisão|restauro|página_restaurada|eliminador|reversor|autorrevisor|bot|isento_de_bloqueio|desnomeação|usurp|filtro_de_edições|eliminação_semiconsensual|manter_por_consenso|eliminar_por_consenso|medida_ucoc|em_análise_burocrata|pedido_aprovado|pedido_recusado)/.test(
       nameLower
     )
   ) {
@@ -41,7 +41,7 @@ function classifyTemplateGroup(entry: TemplateCatalogEntry): Exclude<TemplateGro
   }
   if (
     contentLower.includes('categoria:predefinições de citação') ||
-    /^(citar|fonte|referências|lista_de_notas|efn|isbn|issn|doi|pmid|pmc|pubmed|arxiv|bibcode|jstor|s2cid|lccn|oclc|orcid|viaf|isni|wayback|archive_|webcite|rfc|imdb|musicbrainz|openlibrary|lattes|ibge|google_|internet_archive|rotten_tomatoes|metacritic|itaú_cultural|abl|domínio_público|\bq\b)/.test(
+    /^(citar|fonte|referências|lista_de_notas|efn|isbn|issn|doi|pmid|pmc|pubmed|arxiv|bibcode|jstor|s2cid|lccn|oclc|orcid|viaf|isni|wayback|archive_|webcite|rfc|imdb|musicbrainz|openlibrary|lattes|ibge|google_|internet_archive|rotten_tomatoes|metacritic|itaú_cultural|abl|domínio_público|genius|steam|tse|câmara_dos_deputados|senado_federal|bvs|europeana|scielo|capes|doaj|discogs|allmusic|box_office_mojo|\bq\b)/.test(
       nameLower
     )
   ) {
@@ -49,7 +49,7 @@ function classifyTemplateGroup(entry: TemplateCatalogEntry): Exclude<TemplateGro
   }
   if (
     contentLower.includes('categoria:predefinições de manutenção') ||
-    /^(esboço|carece_|sem_|poucas_|mais_notas|wikificar|reciclagem|contextualizar|falta_|estilo_|expandir|lista_incompleta|lista_dinâmica|prosa|dividir|desmembrar|dicionário|parcialidade|contraditório|controvérsia|globalizar|publicidade|autobiografia|conflito_|fusão|órfão|traduzir|tradução_|revisão|atualizar|desatualizado|evento_|futuro|ficção|universo_fictício|eliminação_rápida|páginas_para_eliminar|direitos_autorais|spoiler|médico|aviso_legal|não_enciclopédico|não_verificável|sinopse_longa|trivialidade|formatar_|introdução_|currículo|má_tradução|em_construção|em_uso|em_exibição|em_revisão|morte_recente|múltiplos_problemas|texto_em_excesso|seção_vazia|verificar_|quando|quem|onde|vago|anacronismo|ligação_|melhorar_fonte|exemplo_necessário|segundo_quem|substituir_predefinição|renomear_página|corrigir|curiosidades|ambox)/.test(
+    /^(esboço|carece_|sem_|poucas_|mais_notas|wikificar|reciclagem|contextualizar|falta_|estilo_|expandir|lista_incompleta|lista_dinâmica|prosa|dividir|desmembrar|dicionário|parcialidade|contraditório|controvérsia|globalizar|publicidade|tom_publicitário|notoriedade_duvidosa|autobiografia|conflito_|fusão|órfão|traduzir|tradução_|revisão|atualizar|desatualizado|evento_|futuro|ficção|universo_fictício|eliminação_rápida|páginas_para_eliminar|direitos_autorais|spoiler|médico|aviso_legal|não_enciclopédico|não_verificável|sinopse_longa|trivialidade|formatar_|má_formatação|introdução_|currículo|má_tradução|em_construção|em_uso|em_exibição|em_revisão|artigo_em_desenvolvimento|artigo_recente|texto_obscuro|ligação_spam|morte_recente|múltiplos_problemas|texto_em_excesso|seção_vazia|excesso_de_citações|desambiguação_necessária|afirmação_duvidosa|verificar_|ano_necessário|quando|quem|onde|vago|anacronismo|ligação_|melhorar_fonte|exemplo_necessário|segundo_quem|substituir_predefinição|renomear_página|corrigir|curiosidades|ambox)/.test(
       nameLower
     )
   ) {
@@ -65,7 +65,7 @@ function classifyTemplateGroup(entry: TemplateCatalogEntry): Exclude<TemplateGro
   }
   if (
     contentLower.includes('categoria:predefinições de comunidade') ||
-    /^(boas-vindas|ping|resposta|assinado|não_assinado|apoio|contra|abstenção|concordo|discordo|neutro|opinião|manter|mantenha|eliminar|elimine|fundir|mover|pergunta|sugestão|comentário|feito|em_andamento|em_análise|em_votação|votação_encerrada|voto|não_feito|resolvido|consenso|sem_consenso|cancelado|aguardando_resposta|fechar_discussão|discussão_encerrada|estrela|artigo_destacado|artigo_bom|anexo_destacado|portal_destacado|esplanada|tutoria|convite_projeto|wikiprojeto|escala_de_qualidade|arquivo|histórico_unido|página_de_testes|página_de_usuário|traduzido_de|nota_de_tradução)/.test(
+    /^(boas-vindas|ping|resposta|assinado|não_assinado|apoio|contra|abstenção|concordo|discordo|neutro|opinião|manter|mantenha|eliminar|elimine|fundir|mover|pergunta|sugestão|comentário|feito|em_andamento|em_análise|em_votação|votação_|voto|não_feito|resolvido|consenso|sem_consenso|cancelado|aguardando_resposta|fechar_discussão|discussão_encerrada|estrela|artigo_destacado|artigo_bom|anexo_destacado|portal_destacado|esplanada|tutoria|convite_|agradecimento|mediação_em_curso|resumo_de_edição|wikiprojeto|escala_de_qualidade|arquivo|histórico_unido|página_de_testes|página_de_usuário|traduzido_de|nota_de_tradução)/.test(
       nameLower
     )
   ) {
