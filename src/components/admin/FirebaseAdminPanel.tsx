@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Database,
   RefreshCw,
   Download,
+  Upload,
+  FileJson,
   Megaphone,
   Wrench,
   Trash2,
@@ -14,6 +16,7 @@ import {
   ShieldCheck,
   Layers,
   Lock,
+  X,
 } from 'lucide-react';
 import { useWiki } from '../../context/WikiContext';
 import {
@@ -23,8 +26,13 @@ import {
   recordAdminAuditLog,
   deleteWikiPageWithAudit,
   exportFirestoreBackupJson,
+  inspectBackupJsonText,
+  importFirestoreBackupJson,
   resyncCoreSystemData,
   FirestoreCollectionStat,
+  ParsedFirestoreBackup,
+  BackupCollectionKey,
+  BackupOperationProgress,
 } from '../../services/firebaseAdminService';
 import { subscribeToAllPages } from '../../services/wikiService';
 import { AdminAuditAction, AdminAuditLogEntry, WikiPage } from '../../types/wiki';
@@ -33,10 +41,17 @@ const ACTION_LABELS: Record<AdminAuditAction, { label: string; cls: string }> = 
   page_delete: { label: 'Eliminação de Página', cls: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300' },
   site_notice_update: { label: 'Aviso Global', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
   maintenance_toggle: { label: 'Modo Manutenção', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
-  backup_export: { label: 'Backup JSON', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+  backup_export: { label: 'Backup JSON (Download)', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
+  backup_import: { label: 'Restauração JSON (Upload)', cls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' },
   system_resync: { label: 'Ressincronização', cls: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300' },
   settings_update: { label: 'Configurações', cls: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300' },
 };
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export const FirebaseAdminPanel: React.FC = () => {
   const { currentUser, isBureaucrat, settings, updateSettings, navigateToPage } = useWiki();
@@ -62,6 +77,17 @@ export const FirebaseAdminPanel: React.FC = () => {
   // Page delete confirmation state
   const [pendingDeletePage, setPendingDeletePage] = useState<WikiPage | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
+
+  // Backup upload/restore state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string>('');
+  const [uploadedFileSize, setUploadedFileSize] = useState<number>(0);
+  const [parsedBackup, setParsedBackup] = useState<ParsedFirestoreBackup | null>(null);
+  const [selectedBackupKeys, setSelectedBackupKeys] = useState<Set<BackupCollectionKey>>(new Set());
+  const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
+  const [confirmReplaceChecked, setConfirmReplaceChecked] = useState(false);
+  const [backupProgress, setBackupProgress] = useState<BackupOperationProgress | null>(null);
+  const [restoreErrors, setRestoreErrors] = useState<string[]>([]);
 
   // Action busy/feedback state
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -150,23 +176,136 @@ export const FirebaseAdminPanel: React.FC = () => {
     if (!isBureaucrat) return;
     setBusyAction('backup');
     setFeedback(null);
+    setRestoreErrors([]);
+    setBackupProgress({
+      phase: 'reading',
+      currentCollection: 'wiki_pages',
+      completed: 0,
+      total: 18,
+    });
     try {
       const summary = await exportFirestoreBackupJson({
         performedBy: currentUser.username,
         performedByUid: currentUser.uid,
+        onProgress: p => setBackupProgress(p),
       });
+      const warnNote =
+        summary.warnings.length > 0 ? ` (${summary.warnings.length} aviso(s) de leitura parcial)` : '';
       setFeedback({
         type: 'ok',
-        text: `Backup JSON baixado com sucesso (${summary.pagesCount} páginas, ${summary.rolesCount} perfis de direitos, ${summary.extensionsCount} extensões).`,
+        text: `Backup completo JSON baixado com sucesso ("${summary.fileName}"): ${summary.totalDocuments} documentos em ${summary.collectionsCount} coleções (${summary.pagesCount} páginas, ${summary.revisionsCount} revisões, ${summary.talksCount} discussões, ${summary.rolesCount} perfis, ${summary.extensionsCount} extensões)${warnNote}.`,
+      });
+      if (summary.warnings.length > 0) {
+        setRestoreErrors(summary.warnings);
+      }
+      loadStats();
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Falha ao exportar backup completo do Firestore.',
+      });
+    } finally {
+      setBusyAction(null);
+      setBackupProgress(null);
+    }
+  };
+
+  const clearSelectedBackupFile = () => {
+    setParsedBackup(null);
+    setUploadedFileName('');
+    setUploadedFileSize(0);
+    setSelectedBackupKeys(new Set());
+    setRestoreMode('merge');
+    setConfirmReplaceChecked(false);
+    setRestoreErrors([]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFeedback(null);
+    setRestoreErrors([]);
+    try {
+      const text = await file.text();
+      const parsed = inspectBackupJsonText(text);
+      setParsedBackup(parsed);
+      setUploadedFileName(file.name);
+      setUploadedFileSize(file.size);
+      setSelectedBackupKeys(new Set(parsed.collectionSummaries.map(c => c.key)));
+      setRestoreMode('merge');
+      setConfirmReplaceChecked(false);
+    } catch (err: unknown) {
+      clearSelectedBackupFile();
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Erro ao ler o arquivo JSON de backup.',
+      });
+    }
+  };
+
+  const toggleBackupCollectionKey = (key: BackupCollectionKey) => {
+    setSelectedBackupKeys(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const selectedDocsCount = useMemo(() => {
+    if (!parsedBackup) return 0;
+    return parsedBackup.collectionSummaries
+      .filter(c => selectedBackupKeys.has(c.key))
+      .reduce((acc, c) => acc + c.count, 0);
+  }, [parsedBackup, selectedBackupKeys]);
+
+  const handleImportBackup = async () => {
+    if (!isBureaucrat || !parsedBackup || selectedBackupKeys.size === 0) return;
+    if (restoreMode === 'replace' && !confirmReplaceChecked) return;
+
+    setBusyAction('restore');
+    setFeedback(null);
+    setRestoreErrors([]);
+    setBackupProgress({
+      phase: restoreMode === 'replace' ? 'clearing' : 'writing',
+      currentCollection: 'Preparando...',
+      completed: 0,
+      total: selectedDocsCount || 1,
+    });
+
+    try {
+      const result = await importFirestoreBackupJson({
+        parsed: parsedBackup,
+        selectedCollectionKeys: Array.from(selectedBackupKeys),
+        mode: restoreMode,
+        performedBy: currentUser.username,
+        performedByUid: currentUser.uid,
+        onProgress: p => setBackupProgress(p),
+      });
+
+      if (result.errors.length > 0) {
+        setRestoreErrors(result.errors.slice(0, 30));
+      }
+
+      setFeedback({
+        type: result.errorCount === 0 ? 'ok' : 'err',
+        text:
+          result.errorCount === 0
+            ? `Backup JSON restaurado com sucesso! ${result.importedCount} documento(s) gravado(s) em ${result.collectionsProcessed} coleção(ões)${result.skippedExistingCount > 0 ? `, ${result.skippedExistingCount} log(s) imutáveis preservado(s)` : ''}${result.deletedCount > 0 ? `, ${result.deletedCount} registro(s) anterior(es) substituído(s)` : ''}.`
+            : `Restauração concluída com ${result.errorCount} aviso(s)/erro(s): ${result.importedCount} gravado(s), ${result.skippedExistingCount} preservado(s). Verifique os detalhes abaixo.`,
       });
       loadStats();
     } catch (err: unknown) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Falha ao exportar backup do Firestore.',
+        text: err instanceof Error ? err.message : 'Falha ao restaurar o backup JSON no Firestore.',
       });
     } finally {
       setBusyAction(null);
+      setBackupProgress(null);
     }
   };
 
@@ -282,7 +421,7 @@ export const FirebaseAdminPanel: React.FC = () => {
               className="px-3 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{busyAction === 'backup' ? 'Exportando...' : 'Exportar Backup JSON'}</span>
+              <span>{busyAction === 'backup' ? 'Exportando...' : 'Download Backup Completo (JSON)'}</span>
             </button>
           </div>
         </div>
@@ -308,7 +447,342 @@ export const FirebaseAdminPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 2: Real-Time SiteNotice & Maintenance Mode */}
+      {/* Section 2: Full Database Backup Download & Upload (JSON) */}
+      <div className="p-4 rounded border border-[#a2a9b1] dark:border-gray-700 bg-white dark:bg-gray-900 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-2.5">
+          <div>
+            <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 flex items-center gap-2">
+              <FileJson className="w-4 h-4 text-emerald-600" />
+              <span>Backup Completo do Banco de Dados em JSON (Download &amp; Upload)</span>
+            </h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+              Exporte todas as 16 coleções e subcoleções (páginas, revisões históricas, discussões, arquivos, permissões, configurações e registros) ou restaure um arquivo JSON salvo anteriormente.
+            </p>
+          </div>
+          {!isBureaucrat && (
+            <span className="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-semibold text-[10px]">
+              Exclusivo para Burocratas
+            </span>
+          )}
+        </div>
+
+        {/* Live progress bar during export/import */}
+        {backupProgress && (
+          <div className="p-3 rounded border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#0645ad] dark:text-[#6ba4ff]">
+              <span>
+                {backupProgress.phase === 'reading' && 'Lendo coleções do Firestore: '}
+                {backupProgress.phase === 'clearing' && 'Limpando coleção para substituição: '}
+                {backupProgress.phase === 'writing' && 'Gravando documentos no Firestore: '}
+                {backupProgress.phase === 'auditing' && 'Registrando ação na auditoria: '}
+                <span className="font-mono">{backupProgress.currentCollection}</span>
+              </span>
+              <span className="font-mono tabular-nums">
+                {backupProgress.completed} / {backupProgress.total}
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-blue-100 dark:bg-gray-800 overflow-hidden">
+              <div
+                className="h-full bg-[#3366cc] transition-all duration-200"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round((backupProgress.completed / Math.max(1, backupProgress.total)) * 100)
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Card A: Download Full JSON Backup */}
+          <div className="p-3.5 rounded border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/15 space-y-3 flex flex-col justify-between">
+            <div className="space-y-2">
+              <div className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
+                <Download className="w-4 h-4 text-emerald-600" />
+                <span>1. Download de Todo o Banco de Dados (JSON)</span>
+              </div>
+              <p className="text-[11px] text-gray-600 dark:text-gray-400 leading-relaxed">
+                Gera um arquivo <code className="font-mono">.json</code> (esquema{' '}
+                <code className="font-mono">WikiWazzimaGiygg-Firestore-Backup-v2</code>) contendo todas as páginas, todas as revisões (<code>revisions</code>), discussões (<code>talks</code>), mudanças recentes, cargos de usuários, extensões, configurações, mídias, solicitações LGPD, casos de governança e logs.
+              </p>
+            </div>
+
+            <div className="pt-1">
+              <button
+                type="button"
+                disabled={!isBureaucrat || busyAction !== null}
+                onClick={handleExportBackup}
+                className="w-full sm:w-auto px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>
+                  {busyAction === 'backup'
+                    ? 'Exportando banco completo...'
+                    : 'Baixar Todo o Banco de Dados (JSON)'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Card B: Upload JSON Backup */}
+          <div className="p-3.5 rounded border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/15 space-y-3 flex flex-col justify-between">
+            <div className="space-y-2">
+              <div className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
+                <Upload className="w-4 h-4 text-indigo-600" />
+                <span>2. Upload de Backup para Restauração (JSON)</span>
+              </div>
+              <p className="text-[11px] text-gray-600 dark:text-gray-400 leading-relaxed">
+                Carregue um arquivo de backup JSON (<code className="font-mono">v1</code> ou <code className="font-mono">v2</code>) para inspecionar seu conteúdo, escolher as coleções desejadas e restaurar os registros no Firestore em lote.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                disabled={!isBureaucrat || busyAction !== null}
+                onChange={handleBackupFileSelected}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={!isBureaucrat || busyAction !== null}
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full sm:w-auto px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Selecionar Arquivo JSON para Upload</span>
+              </button>
+
+              {parsedBackup && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={clearSelectedBackupFile}
+                  className="px-2.5 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Limpar</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Parsed Backup Preview & Restore Controls */}
+        {parsedBackup && (
+          <div className="p-4 rounded border border-indigo-300 dark:border-indigo-800 bg-[#f8f9fa] dark:bg-gray-950 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-3">
+              <div className="space-y-1">
+                <div className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                  <FileJson className="w-4 h-4 text-indigo-600" />
+                  <span>Arquivo carregado: {uploadedFileName}</span>
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300">
+                    {formatByteSize(uploadedFileSize)}
+                  </span>
+                </div>
+                <div className="text-[11px] text-gray-600 dark:text-gray-400 flex flex-wrap gap-x-3 gap-y-0.5">
+                  <span>
+                    Esquema: <code className="font-mono">{parsedBackup.schema}</code>
+                  </span>
+                  <span>
+                    Versão: <code className="font-mono">{parsedBackup.wikiSiteVersion}</code>
+                  </span>
+                  <span>
+                    Exportado por: <strong>{parsedBackup.exportedBy}</strong>
+                  </span>
+                  {parsedBackup.exportedAt && (
+                    <span>
+                      Data: {new Date(parsedBackup.exportedAt).toLocaleString('pt-BR')}
+                    </span>
+                  )}
+                  <span>
+                    Total de documentos: <strong className="font-mono">{parsedBackup.totalDocuments}</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBackupKeys(new Set(parsedBackup.collectionSummaries.map(c => c.key)))}
+                  className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                >
+                  Selecionar todas
+                </button>
+                <span className="text-gray-400">|</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBackupKeys(new Set())}
+                  className="text-gray-600 dark:text-gray-400 hover:underline cursor-pointer"
+                >
+                  Desmarcar todas
+                </button>
+              </div>
+            </div>
+
+            {/* Collections checklist */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {parsedBackup.collectionSummaries.map(col => {
+                const checked = selectedBackupKeys.has(col.key);
+                return (
+                  <label
+                    key={col.key}
+                    className={`p-2.5 rounded border flex items-start gap-2 cursor-pointer transition-colors ${
+                      checked
+                        ? 'bg-white dark:bg-gray-900 border-indigo-400 dark:border-indigo-700'
+                        : 'bg-gray-50 dark:bg-gray-900/40 border-gray-200 dark:border-gray-800 opacity-70'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleBackupCollectionKey(col.key)}
+                      className="mt-0.5 rounded text-indigo-600"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-gray-800 dark:text-gray-200 truncate">
+                          {col.label}
+                        </span>
+                        <span className="font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff] shrink-0">
+                          {col.count}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                        {col.isAppendOnly ? 'Append-only (preserva logs existentes)' : col.description}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            {/* Restore Mode */}
+            <div className="p-3 rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-2.5">
+              <div className="font-semibold text-gray-800 dark:text-gray-200">Modo de Restauração:</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <label
+                  className={`p-2.5 rounded border flex items-start gap-2 cursor-pointer ${
+                    restoreMode === 'merge'
+                      ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20'
+                      : 'border-gray-200 dark:border-gray-800'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="restoreMode"
+                    checked={restoreMode === 'merge'}
+                    onChange={() => {
+                      setRestoreMode('merge');
+                      setConfirmReplaceChecked(false);
+                    }}
+                    className="mt-0.5 text-emerald-600"
+                  />
+                  <div>
+                    <div className="font-semibold text-gray-900 dark:text-gray-100">
+                      Mesclar e Atualizar (Recomendado)
+                    </div>
+                    <div className="text-[11px] text-gray-600 dark:text-gray-400">
+                      Grava e atualiza os documentos do backup mantendo outros registros já existentes no Firestore.
+                    </div>
+                  </div>
+                </label>
+
+                <label
+                  className={`p-2.5 rounded border flex items-start gap-2 cursor-pointer ${
+                    restoreMode === 'replace'
+                      ? 'border-red-500 bg-red-50/50 dark:bg-red-950/20'
+                      : 'border-gray-200 dark:border-gray-800'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="restoreMode"
+                    checked={restoreMode === 'replace'}
+                    onChange={() => setRestoreMode('replace')}
+                    className="mt-0.5 text-red-600"
+                  />
+                  <div>
+                    <div className="font-semibold text-red-800 dark:text-red-300">
+                      Substituir Coleções Selecionadas
+                    </div>
+                    <div className="text-[11px] text-gray-600 dark:text-gray-400">
+                      Apaga os documentos atuais das coleções selecionadas (exceto logs imutáveis e LGPD) antes de restaurar exatamente este backup.
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              {restoreMode === 'replace' && (
+                <label className="flex items-center gap-2 p-2.5 rounded bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-900 dark:text-red-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmReplaceChecked}
+                    onChange={e => setConfirmReplaceChecked(e.target.checked)}
+                    className="rounded text-red-600"
+                  />
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                  <span className="font-medium">
+                    Confirmo que desejo substituir os dados atuais das coleções selecionadas pelo conteúdo deste arquivo JSON.
+                  </span>
+                </label>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="text-[11px] text-gray-600 dark:text-gray-400">
+                Selecionado para envio: <strong className="font-mono">{selectedDocsCount}</strong> documento(s) em{' '}
+                <strong className="font-mono">{selectedBackupKeys.size}</strong> coleção(ões).
+              </div>
+              <button
+                type="button"
+                disabled={
+                  !isBureaucrat ||
+                  busyAction !== null ||
+                  selectedBackupKeys.size === 0 ||
+                  (restoreMode === 'replace' && !confirmReplaceChecked)
+                }
+                onClick={handleImportBackup}
+                className={`px-4 py-2 rounded font-semibold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 ${
+                  restoreMode === 'replace'
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : 'bg-indigo-600 hover:bg-indigo-700'
+                }`}
+              >
+                <Upload className="w-4 h-4" />
+                <span>
+                  {busyAction === 'restore'
+                    ? 'Restaurando no Firestore...'
+                    : restoreMode === 'replace'
+                    ? 'Substituir e Restaurar Backup JSON'
+                    : 'Importar e Mesclar Backup JSON'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Partial warnings / error log */}
+        {restoreErrors.length > 0 && (
+          <div className="p-3 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 space-y-1">
+            <div className="font-semibold flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <span>Avisos / Ocorrências da operação ({restoreErrors.length}):</span>
+            </div>
+            <ul className="list-disc pl-5 space-y-0.5 text-[11px] max-h-40 overflow-y-auto font-mono">
+              {restoreErrors.map((errMsg, i) => (
+                <li key={i}>{errMsg}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* Section 3: Real-Time SiteNotice & Maintenance Mode */}
       <form
         onSubmit={handleSaveGlobalControls}
         className="p-4 rounded border border-[#a2a9b1] dark:border-gray-700 bg-white dark:bg-gray-900 space-y-4"
@@ -394,7 +868,7 @@ export const FirebaseAdminPanel: React.FC = () => {
         </div>
       </form>
 
-      {/* Section 3: Firestore Page Manager (wiki_pages) */}
+      {/* Section 4: Firestore Page Manager (wiki_pages) */}
       <div className="p-4 rounded border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-900 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100">
@@ -517,7 +991,7 @@ export const FirebaseAdminPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 4: Centralized Admin Audit Logs */}
+      {/* Section 5: Centralized Admin Audit Logs */}
       <div className="p-4 rounded border border-[#a2a9b1] dark:border-gray-700 bg-white dark:bg-gray-900 space-y-3">
         <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 flex items-center gap-2">
           <History className="w-4 h-4 text-purple-600" />

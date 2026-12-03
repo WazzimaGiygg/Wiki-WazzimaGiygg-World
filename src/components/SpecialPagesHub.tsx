@@ -196,8 +196,8 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
   },
   {
     slug: 'Especial:Banco_de_Dados',
-    title: 'Banco de Dados (Firestore)',
-    description: 'Diagnóstico e ferramentas administrativas da base de dados.',
+    title: 'Banco de Dados & Backup JSON',
+    description: 'Download e upload de backup completo do banco de dados em JSON, diagnóstico e auditoria.',
     group: 'system',
     icon: Database,
   },

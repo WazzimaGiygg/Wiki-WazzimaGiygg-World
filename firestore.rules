@@ -9,16 +9,17 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
+    function isFounderBureaucrat() {
+      return isSignedIn()
+        && request.auth.token.email == 'pedrohenriquecardonaperes@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
     function isBureaucrat() {
-      return isSignedIn() && (
-        (
-          request.auth.token.email == 'pedrohenriquecardonaperes@gmail.com'
-          && request.auth.token.email_verified == true
-        )
-        || (
-          exists(/databases/$(database)/documents/user_roles/$(request.auth.uid))
-          && get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.groups.hasAny(['burocrata'])
-        )
+      return isFounderBureaucrat() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/user_roles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.groups.hasAny(['burocrata'])
       );
     }
 
@@ -85,35 +86,45 @@ service cloud.firestore {
     // Wiki Pages collection — strictly authenticated, non-blocked users only (bureaucrats bypass maintenance)
     match /wiki_pages/{pageId} {
       allow read: if true;
-      allow create, update: if isNotBlocked()
+      allow create, update: if (isBureaucrat() || isNotBlocked())
         && isValidPage(request.resource.data)
         && (isBureaucrat() || !isMaintenanceMode());
       allow delete: if isBureaucrat();
 
-      // Revisions subcollection (immutable, authenticated non-blocked only)
+      // Revisions subcollection (immutable for regular users; bureaucrat may restore backup)
       match /revisions/{revId} {
         allow read: if true;
-        allow create: if isNotBlocked()
+        allow create: if (isBureaucrat() || isNotBlocked())
           && isValidRevision(request.resource.data)
           && (isBureaucrat() || !isMaintenanceMode());
-        allow update: if false; // Revisions are immutable
+        allow update: if isBureaucrat() && isValidRevision(request.resource.data);
         allow delete: if isBureaucrat();
       }
 
       // Talks subcollection (discussion comments, authenticated non-blocked only)
       match /talks/{talkId} {
         allow read: if true;
-        allow create: if isNotBlocked() && isValidTalk(request.resource.data);
-        allow update: if isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid && isValidTalk(request.resource.data));
+        allow create: if (isBureaucrat() || isNotBlocked()) && isValidTalk(request.resource.data);
+        allow update: if (isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid))
+          && isValidTalk(request.resource.data);
         allow delete: if isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid);
       }
     }
 
-    // Recent changes log (authenticated non-blocked only, append-only)
+    // CollectionGroup read rules for full database backup export of revisions & talks
+    match /{path=**}/revisions/{revId} {
+      allow read: if true;
+    }
+
+    match /{path=**}/talks/{talkId} {
+      allow read: if true;
+    }
+
+    // Recent changes log (authenticated non-blocked only; bureaucrat may restore backup)
     match /recent_changes/{changeId} {
       allow read: if true;
-      allow create: if isNotBlocked() && isValidRecentChange(request.resource.data);
-      allow update: if false;
+      allow create: if (isBureaucrat() || isNotBlocked()) && isValidRecentChange(request.resource.data);
+      allow update: if isBureaucrat() && isValidRecentChange(request.resource.data);
       allow delete: if isBureaucrat();
     }
 
@@ -210,14 +221,12 @@ service cloud.firestore {
         && (!('height' in data) || (data.height is number && data.height > 0));
     }
 
-    // Wiki files and uploaded images (requires authenticated non-blocked user)
+    // Wiki files and uploaded images (requires authenticated non-blocked user; bureaucrat may restore backup)
     match /wiki_files/{fileId} {
       allow read: if true;
-      allow create: if isNotBlocked()
-        && request.resource.data.uploadedByUid == request.auth.uid
+      allow create: if (isBureaucrat() || (isNotBlocked() && request.resource.data.uploadedByUid == request.auth.uid))
         && isValidWikiFile(request.resource.data);
       allow update: if isBureaucrat()
-        && request.resource.data.uploadedByUid == resource.data.uploadedByUid
         && isValidWikiFile(request.resource.data);
       allow delete: if isBureaucrat();
     }
@@ -263,26 +272,37 @@ service cloud.firestore {
         resource.data.requesterUid == request.auth.uid
         || isAdminOrBureaucrat()
       );
-      allow create: if isSignedIn()
+      allow create: if (
+        isBureaucrat()
+        && isValidPrivacyRequest(request.resource.data)
+      ) || (
+        isSignedIn()
         && request.resource.data.requesterUid == request.auth.uid
         && request.resource.data.status == 'recebida'
-        && isValidPrivacyRequest(request.resource.data);
-      allow update: if isAdminOrBureaucrat()
+        && isValidPrivacyRequest(request.resource.data)
+      );
+      allow update: if (
+        isBureaucrat()
+        && isValidPrivacyRequest(request.resource.data)
+      ) || (
+        isAdminOrBureaucrat()
         && request.resource.data.requesterUid == resource.data.requesterUid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'responseNote', 'handledBy', 'updatedAt'])
-        && isValidPrivacyRequest(request.resource.data);
+        && isValidPrivacyRequest(request.resource.data)
+      );
       allow delete: if false;
     }
 
     function isValidAdminAuditLog(data) {
       return data.keys().hasAll(['action', 'target', 'details', 'performedBy', 'performedByUid', 'timestamp'])
         && data.keys().hasOnly(['action', 'target', 'details', 'performedBy', 'performedByUid', 'timestamp'])
-        && data.action in ['page_delete', 'site_notice_update', 'maintenance_toggle', 'backup_export', 'system_resync', 'settings_update']
+        && data.action in ['page_delete', 'site_notice_update', 'maintenance_toggle', 'backup_export', 'backup_import', 'system_resync', 'settings_update']
         && data.target is string && data.target.size() > 0 && data.target.size() <= 200
         && data.details is string && data.details.size() > 0 && data.details.size() <= 2000
         && data.performedBy is string && data.performedBy.size() > 0 && data.performedBy.size() <= 100
-        && data.performedByUid is string && data.performedByUid == request.auth.uid
+        && data.performedByUid is string && data.performedByUid.size() > 0 && data.performedByUid.size() <= 128
+        && (isBureaucrat() || data.performedByUid == request.auth.uid)
         && data.timestamp is string;
     }
 
@@ -308,21 +328,25 @@ service cloud.firestore {
         && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
     }
 
-    // Per-user monitored pages watchlist and push notification preferences (strict owner isolation)
+    // Per-user monitored pages watchlist and push notification preferences (strict owner isolation; founder bureaucrat backup)
     match /user_watchlists/{userId} {
-      allow get: if isSignedIn() && isValidUserWatchlistId(userId) && request.auth.uid == userId;
-      allow list: if false;
-      allow create: if isSignedIn()
-        && isValidUserWatchlistId(userId)
-        && request.auth.uid == userId
-        && isValidUserWatchlist(request.resource.data, userId);
-      allow update: if isSignedIn()
-        && isValidUserWatchlistId(userId)
-        && request.auth.uid == userId
-        && request.resource.data.userId == resource.data.userId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slugs', 'notifyEnabled', 'notifyOwnEdits', 'updatedAt'])
-        && isValidUserWatchlist(request.resource.data, userId);
-      allow delete: if isSignedIn() && isValidUserWatchlistId(userId) && request.auth.uid == userId;
+      allow get: if (isSignedIn() && isValidUserWatchlistId(userId) && request.auth.uid == userId) || isBureaucrat();
+      allow list: if isFounderBureaucrat();
+      allow create: if isValidUserWatchlistId(userId)
+        && isValidUserWatchlist(request.resource.data, userId)
+        && ((isSignedIn() && request.auth.uid == userId) || isBureaucrat());
+      allow update: if isValidUserWatchlistId(userId)
+        && isValidUserWatchlist(request.resource.data, userId)
+        && (
+          isBureaucrat()
+          || (
+            isSignedIn()
+            && request.auth.uid == userId
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slugs', 'notifyEnabled', 'notifyOwnEdits', 'updatedAt'])
+          )
+        );
+      allow delete: if (isSignedIn() && isValidUserWatchlistId(userId) && request.auth.uid == userId) || isBureaucrat();
     }
 
     function isValidAdminDiscussionId(id) {
@@ -344,19 +368,24 @@ service cloud.firestore {
         && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
     }
 
-    // Internal Administrator & Bureaucrat Discussion Area (strictly staff-only)
+    // Internal Administrator & Bureaucrat Discussion Area (strictly staff-only; bureaucrat may restore backup)
     match /admin_discussions/{topicId} {
       allow get, list: if isAdminOrBureaucrat();
       allow create: if isAdminOrBureaucrat()
         && isValidAdminDiscussionId(topicId)
         && isValidAdminDiscussion(request.resource.data)
-        && request.resource.data.authorUid == request.auth.uid;
+        && (isBureaucrat() || request.resource.data.authorUid == request.auth.uid);
       allow update: if isAdminOrBureaucrat()
         && isValidAdminDiscussionId(topicId)
-        && request.resource.data.authorUid == resource.data.authorUid
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies', 'status', 'updatedAt'])
-        && isValidAdminDiscussion(request.resource.data);
+        && isValidAdminDiscussion(request.resource.data)
+        && (
+          isBureaucrat()
+          || (
+            request.resource.data.authorUid == resource.data.authorUid
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies', 'status', 'updatedAt'])
+          )
+        );
       allow delete: if isBureaucrat() && isValidAdminDiscussionId(topicId);
     }
 

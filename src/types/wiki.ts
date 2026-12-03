@@ -350,6 +350,7 @@ export type AdminAuditAction =
   | 'site_notice_update'
   | 'maintenance_toggle'
   | 'backup_export'
+  | 'backup_import'
   | 'system_resync'
   | 'settings_update';
 

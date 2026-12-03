@@ -24,6 +24,7 @@ import {
   FileCheck2,
   MessageSquare,
   FilePlus2,
+  Database,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { getRandomPageSlug } from '../utils/randomPage';
@@ -378,6 +379,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
                     <span>Discussão de admins</span>
                   </button>
                 </li>
+                {isBureaucrat && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => navigateToPage('Especial:Banco_de_Dados')}
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded transition-colors text-left cursor-pointer ${
+                        ['Especial:Banco_de_Dados', 'Especial:Firebase', 'Special:Database'].includes(
+                          currentSlug
+                        )
+                          ? 'bg-[#3366cc]/10 text-[#0645ad] dark:text-[#6ba4ff] font-semibold border-l-3 border-[#3366cc]'
+                          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+                      }`}
+                    >
+                      <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>Banco de Dados &amp; Backup</span>
+                    </button>
+                  </li>
+                )}
               </>
             )}
           </ul>
