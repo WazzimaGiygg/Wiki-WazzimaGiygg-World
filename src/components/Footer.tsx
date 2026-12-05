@@ -215,6 +215,18 @@ export const Footer: React.FC<FooterProps> = ({ onOpenSettings }) => {
               </span>{' '}
               © {currentYear}
             </p>
+            <p className="text-slate-700 dark:text-slate-300 font-medium">
+              Este Wiki-site é um projeto do ecossitema WazzimaGiygg,{' '}
+              <a
+                href="https://wazzimagiygg.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-700 dark:text-blue-400 hover:underline font-semibold"
+              >
+                wazzimagiygg.com
+              </a>
+              . Don&apos;t play fool, Chronus!
+            </p>
             <p>
               Conteúdo disponibilizado sob licença{' '}
               <a

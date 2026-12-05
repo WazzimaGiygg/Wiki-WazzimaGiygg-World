@@ -188,6 +188,13 @@ export type CheckUserStatus =
   | 'inconclusivo'
   | 'encerrado';
 
+export type CheckUserCategory =
+  | 'evasao_bloqueio'
+  | 'manipulacao_votacao'
+  | 'guerra_edicoes'
+  | 'edicao_nao_declarada'
+  | 'analise_comportamental';
+
 export interface CheckUserCase {
   id: string;
   title?: string;
@@ -195,6 +202,10 @@ export interface CheckUserCase {
   primarySuspect?: string;
   suspectedPuppets: string[];
   status: CheckUserStatus;
+  checkType?: CheckUserCategory;
+  confidenceLevel?: 'deterministica' | 'alta' | 'media' | 'baixa' | 'insuficiente';
+  correlationScore?: number;
+  forensicSnapshot?: string;
   evidence: string;
   reason?: string;
   requestedBy?: string;
