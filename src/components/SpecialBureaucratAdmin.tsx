@@ -22,6 +22,8 @@ import {
   Database,
   FileCheck2,
   MessageSquare,
+  DownloadCloud,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import {
@@ -378,6 +380,27 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
             Especial:Administração
           </span>
         </div>
+
+        {isStaff && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => navigateToPage('Especial:Importar_artigos')}
+              className="px-2.5 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-100 dark:hover:bg-blue-900/40 inline-flex items-center gap-1.5 font-medium cursor-pointer"
+            >
+              <DownloadCloud className="w-3.5 h-3.5" />
+              <span>Importar artigos da web</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToPage('Especial:Importar_dados')}
+              className="px-2.5 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-100 dark:hover:bg-blue-900/40 inline-flex items-center gap-1.5 font-medium cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Importar dados gerais (CSV / JSON / XML / MD)</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Access Control Notice */}

@@ -17,6 +17,8 @@ import {
   uploadWizardExtension,
   liveDiffExtension,
   googleSearchGroundingExtension,
+  articleImporterExtension,
+  generalDataImporterExtension,
 } from './mediaExtensions';
 import { echoExtension, checkUserExtension, abuseFilterExtension } from './adminExtensions';
 import {
@@ -70,6 +72,8 @@ export const CODEBASE_EXTENSIONS: ExtensionDefinition[] = [
   uploadWizardExtension,
   liveDiffExtension,
   googleSearchGroundingExtension,
+  articleImporterExtension,
+  generalDataImporterExtension,
 
   // Administração, Colaboração e Segurança
   echoExtension,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FilePlus2, X, AlertCircle, Edit3, Eye, ArrowRight } from 'lucide-react';
+import { FilePlus2, X, AlertCircle, Edit3, Eye, ArrowRight, DownloadCloud, FileSpreadsheet } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { slugify } from '../core/parser';
 
@@ -18,7 +18,8 @@ const NAMESPACE_OPTIONS = [
 ];
 
 export const CreateArticleModal: React.FC<CreateArticleModalProps> = ({ isOpen, onClose }) => {
-  const { currentUser, existingPageSlugs, navigateToPage } = useWiki();
+  const { currentUser, isAdmin, isBureaucrat, existingPageSlugs, navigateToPage } = useWiki();
+  const canImport = !currentUser.isAnonymous && !currentUser.isBlocked && (isAdmin || isBureaucrat);
   const [title, setTitle] = useState('');
   const [namespacePrefix, setNamespacePrefix] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -209,22 +210,50 @@ export const CreateArticleModal: React.FC<CreateArticleModalProps> = ({ isOpen, 
             )}
           </div>
 
-          <div className="pt-3 border-t border-gray-200 dark:border-gray-800 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 font-medium cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={!trimmed || alreadyExists}
-              className="px-3.5 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <span>Criar e editar artigo</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="pt-3 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+            {canImport && (
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigateToPage('Especial:Importar_artigos');
+                  }}
+                  className="text-[11px] text-[#0645ad] dark:text-[#6ba4ff] hover:underline inline-flex items-center gap-1 cursor-pointer font-medium"
+                >
+                  <DownloadCloud className="w-3.5 h-3.5 shrink-0" />
+                  <span>Importar artigo da web</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigateToPage('Especial:Importar_dados');
+                  }}
+                  className="text-[11px] text-[#0645ad] dark:text-[#6ba4ff] hover:underline inline-flex items-center gap-1 cursor-pointer font-medium"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                  <span>Importar dados gerais</span>
+                </button>
+              </div>
+            )}
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 font-medium cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={!trimmed || alreadyExists}
+                className="px-3.5 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <span>Criar e editar artigo</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </form>
       </div>

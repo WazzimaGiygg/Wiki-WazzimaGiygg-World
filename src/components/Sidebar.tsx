@@ -25,6 +25,8 @@ import {
   MessageSquare,
   FilePlus2,
   Database,
+  DownloadCloud,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { getRandomPageSlug } from '../utils/randomPage';
@@ -379,6 +381,48 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
                     <span>Discussão de admins</span>
                   </button>
                 </li>
+                {isExtensionActive('article-importer') && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => navigateToPage('Especial:Importar_artigos')}
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded transition-colors text-left cursor-pointer ${
+                        [
+                          'Especial:Importar_artigos',
+                          'Especial:Importar',
+                          'Special:Import',
+                          'Special:ImportArticles',
+                        ].includes(currentSlug)
+                          ? 'bg-[#3366cc]/10 text-[#0645ad] dark:text-[#6ba4ff] font-semibold border-l-3 border-[#3366cc]'
+                          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+                      }`}
+                    >
+                      <DownloadCloud className="w-3.5 h-3.5 text-[#3366cc] dark:text-[#6ba4ff] shrink-0" />
+                      <span>Importar artigos</span>
+                    </button>
+                  </li>
+                )}
+                {isExtensionActive('general-data-importer') && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => navigateToPage('Especial:Importar_dados')}
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded transition-colors text-left cursor-pointer ${
+                        [
+                          'Especial:Importar_dados',
+                          'Especial:Importar_dados_gerais',
+                          'Special:ImportData',
+                          'Special:GeneralImport',
+                        ].includes(currentSlug)
+                          ? 'bg-[#3366cc]/10 text-[#0645ad] dark:text-[#6ba4ff] font-semibold border-l-3 border-[#3366cc]'
+                          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+                      }`}
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#3366cc] dark:text-[#6ba4ff] shrink-0" />
+                      <span>Importar dados gerais</span>
+                    </button>
+                  </li>
+                )}
                 {isBureaucrat && (
                   <li>
                     <button

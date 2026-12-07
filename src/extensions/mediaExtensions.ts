@@ -86,4 +86,36 @@ export const googleSearchGroundingExtension: ExtensionDefinition = {
   installedVia: 'code',
 };
 
+export const articleImporterExtension: ExtensionDefinition = {
+  id: 'article-importer',
+  name: 'Importador de Artigos da Web (Exceto Wikipédia)',
+  category: 'media',
+  version: '1.0.0-ts',
+  authors: ['Equipe WikiWazzimaGiygg'],
+  description:
+    'Importa os artigos mais lidos da internet e URLs externas em versão Wiki completa (Infobox, seções, referências <ref>{{Citar web}}</ref> e categorias) para o banco de dados Firestore, excluindo Wikipédia (restrito a Administradores e Burocratas).',
+  url: 'https://www.mediawiki.org/wiki/Help:Import',
+  gitTag: 'REL1_42-ts',
+  license: 'GPL-2.0-or-later',
+  hooks: ['SpecialPage_initList', 'ImportHandlePageXMLTag'],
+  exampleWikitext: 'Acesse Especial:Importar_artigos para descobrir artigos populares e gravá-los em formato Wiki.',
+  defaultActive: true,
+  installedVia: 'code',
+};
 
+export const generalDataImporterExtension: ExtensionDefinition = {
+  id: 'general-data-importer',
+  name: 'Importador de Dados Gerais (CSV, JSON, XML, Markdown)',
+  category: 'media',
+  version: '1.0.0-ts',
+  authors: ['Equipe WikiWazzimaGiygg'],
+  description:
+    'Converte planilhas CSV/TSV, conjuntos JSON, exportações MediaWiki XML, documentos Markdown e texto estruturado em páginas Wiki com Infobox, tabelas e categorias (restrito a Administradores e Burocratas).',
+  url: 'https://www.mediawiki.org/wiki/Help:Import',
+  gitTag: 'REL1_42-ts',
+  license: 'GPL-2.0-or-later',
+  hooks: ['SpecialPage_initList', 'ImportHandlePageXMLTag'],
+  exampleWikitext: 'Acesse Especial:Importar_dados para converter conjuntos CSV, JSON, XML e Markdown em artigos Wiki.',
+  defaultActive: true,
+  installedVia: 'code',
+};

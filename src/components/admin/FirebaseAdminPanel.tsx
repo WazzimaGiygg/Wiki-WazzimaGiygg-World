@@ -43,6 +43,8 @@ const ACTION_LABELS: Record<AdminAuditAction, { label: string; cls: string }> = 
   maintenance_toggle: { label: 'Modo Manutenção', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
   backup_export: { label: 'Backup JSON (Download)', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
   backup_import: { label: 'Restauração JSON (Upload)', cls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' },
+  article_import: { label: 'Importação de Artigo Web', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
+  general_data_import: { label: 'Importação de Dados Gerais', cls: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300' },
   system_resync: { label: 'Ressincronização', cls: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300' },
   settings_update: { label: 'Configurações', cls: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300' },
 };

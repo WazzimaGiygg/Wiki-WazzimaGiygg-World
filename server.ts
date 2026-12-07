@@ -5,6 +5,14 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import {
+  getPopularNonWikipediaArticles,
+  searchPopularNonWikipediaArticles,
+  extractArticleFromUrl,
+  isWikipediaOrSisterDomain,
+  type PopularFeedCategory,
+  type PopularArticleCandidate,
+} from './server/articleImporter';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,6 +128,166 @@ async function startServer() {
         error instanceof Error ? error.message : 'Erro desconhecido ao consultar Google Search.';
       console.error('Search Grounding error:', message);
       res.status(500).json({ error: message });
+    }
+  });
+
+  app.get('/api/import/popular', async (req: Request, res: Response) => {
+    try {
+      const rawCat = String(req.query.category || 'all');
+      const allowed: PopularFeedCategory[] = ['all', 'news_br', 'tech', 'science', 'world'];
+      const category: PopularFeedCategory = allowed.includes(rawCat as PopularFeedCategory)
+        ? (rawCat as PopularFeedCategory)
+        : 'all';
+
+      const result = await getPopularNonWikipediaArticles(category);
+      res.json(result);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Falha ao buscar artigos populares da internet.';
+      console.error('Popular articles error:', message);
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/import/search-popular', async (req: Request, res: Response) => {
+    try {
+      const { query, includeWebGrounding = true } = req.body as {
+        query?: string;
+        includeWebGrounding?: boolean;
+      };
+      const trimmed = (query || '').trim();
+      if (!trimmed) {
+        const result = await getPopularNonWikipediaArticles('all');
+        res.json(result);
+        return;
+      }
+
+      const baseResult = await searchPopularNonWikipediaArticles(trimmed);
+      const articles: PopularArticleCandidate[] = [...baseResult.articles];
+      const activeSources = [...baseResult.activeSources];
+
+      // Optionally enrich with Google Search Grounding (strictly excluding Wikipedia)
+      if (includeWebGrounding) {
+        const ai = getGeminiClient();
+        if (ai) {
+          try {
+            const response = await ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: `Encontre artigos amplamente lidos, reportagens e estudos de referência na internet sobre "${trimmed}" (EXCETO Wikipédia, Wikimedia ou sites espelho da Wikipédia: -site:wikipedia.org -site:wikimedia.org). Liste apenas fatos reais e fontes confiáveis.`,
+              config: {
+                tools: [{ googleSearch: {} }],
+              },
+            });
+            const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+            const seenUrls = new Set(articles.map(a => a.url.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase()));
+            let addedFromGoogle = 0;
+
+            for (let i = 0; i < chunks.length; i++) {
+              const web = chunks[i]?.web;
+              if (!web?.uri || isWikipediaOrSisterDomain(web.uri)) continue;
+              const norm = web.uri.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
+              if (seenUrls.has(norm)) continue;
+              seenUrls.add(norm);
+
+              let domain = 'web';
+              try {
+                domain = new URL(web.uri).hostname.replace(/^www\./, '').toLowerCase();
+              } catch {
+                continue;
+              }
+
+              articles.push({
+                id: `gs_${Date.now()}_${i}`,
+                title: (web.title || domain).trim(),
+                url: web.uri,
+                domain,
+                sourceName: domain,
+                sourceKind: 'web',
+                author: domain,
+                publishedAt: new Date().toISOString(),
+                language: 'pt',
+                excerpt: `Fonte relevante encontrada na web sobre "${trimmed}" via Google Search (${domain}).`,
+                popularityScore: 750 - i * 25,
+                popularityLabel: `Destaque Web • ${domain}`,
+                tags: [trimmed, 'Referência Web'],
+              });
+              addedFromGoogle++;
+            }
+
+            if (addedFromGoogle > 0) {
+              activeSources.push('Google Search Web (Exceto Wikipédia)');
+              articles.sort((a, b) => b.popularityScore - a.popularityScore);
+            }
+          } catch (groundErr) {
+            console.warn('Optional web grounding search skipped:', groundErr);
+          }
+        }
+      }
+
+      res.json({
+        articles: articles.slice(0, 32),
+        activeSources,
+      });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Falha ao pesquisar artigos populares.';
+      console.error('Search popular error:', message);
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/import/extract-url', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        url?: string;
+        fallbackTitle?: string;
+        fallbackAuthor?: string;
+        fallbackSource?: string;
+        fallbackSourceKind?: 'news' | 'tech' | 'academic' | 'science' | 'web';
+        fallbackExcerpt?: string;
+        fallbackPublishedAt?: string;
+        fallbackLanguage?: 'pt' | 'en' | 'other';
+        fallbackTags?: string[];
+        fallbackDoi?: string;
+        fallbackImageUrl?: string;
+        popularityLabel?: string;
+      };
+
+      if (!body.url || typeof body.url !== 'string') {
+        res.status(400).json({ error: 'Informe a URL do artigo para importação.' });
+        return;
+      }
+
+      if (isWikipediaOrSisterDomain(body.url)) {
+        res.status(400).json({
+          error:
+            'Artigos da Wikipédia e domínios Wikimedia não são aceitos neste importador. Informe uma fonte externa independente.',
+        });
+        return;
+      }
+
+      const extracted = await extractArticleFromUrl({
+        url: body.url,
+        fallbackTitle: body.fallbackTitle,
+        fallbackAuthor: body.fallbackAuthor,
+        fallbackSource: body.fallbackSource,
+        fallbackSourceKind: body.fallbackSourceKind,
+        fallbackExcerpt: body.fallbackExcerpt,
+        fallbackPublishedAt: body.fallbackPublishedAt,
+        fallbackLanguage: body.fallbackLanguage,
+        fallbackTags: body.fallbackTags,
+        fallbackDoi: body.fallbackDoi,
+        fallbackImageUrl: body.fallbackImageUrl,
+        popularityLabel: body.popularityLabel,
+      });
+
+      res.json(extracted);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Erro ao extrair conteúdo do artigo externo.';
+      const status = message.includes('Wikipédia') || message.includes('inválid') || message.includes('permitid') ? 400 : 500;
+      console.error('Extract URL error:', message);
+      res.status(status).json({ error: message });
     }
   });
 

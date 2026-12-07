@@ -6,7 +6,9 @@ import {
   Clock,
   Compass,
   Database,
+  DownloadCloud,
   FileCheck2,
+  FileSpreadsheet,
   Flag,
   Gavel,
   GitBranch,
@@ -82,7 +84,6 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
     extensionId: 'upload-wizard',
     icon: Upload,
   },
-
   // Administração e Governança
   {
     slug: 'Especial:Administração',
@@ -90,6 +91,22 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
     description: 'Gestão de grupos de usuários, sysops e configurações administrativas.',
     group: 'governance',
     icon: ShieldCheck,
+  },
+  {
+    slug: 'Especial:Importar_artigos',
+    title: 'Importar artigos da internet',
+    description: 'Importa artigos populares da web em versão Wiki com fontes, exceto Wikipédia (Admin / Burocrata).',
+    group: 'governance',
+    extensionId: 'article-importer',
+    icon: DownloadCloud,
+  },
+  {
+    slug: 'Especial:Importar_dados',
+    title: 'Importar dados gerais',
+    description: 'Converte CSV/TSV, JSON, MediaWiki XML, Markdown e texto em páginas Wiki no Firestore (Admin / Burocrata).',
+    group: 'governance',
+    extensionId: 'general-data-importer',
+    icon: FileSpreadsheet,
   },
   {
     slug: 'Especial:Páginas_protegidas',

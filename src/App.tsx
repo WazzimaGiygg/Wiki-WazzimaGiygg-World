@@ -23,6 +23,8 @@ import { SpecialApp } from './components/SpecialApp';
 import { SpecialPagesHub } from './components/SpecialPagesHub';
 import { SpecialArbCom } from './components/SpecialArbCom';
 import { SpecialReports } from './components/SpecialReports';
+import { SpecialImportArticles } from './components/SpecialImportArticles';
+import { SpecialImportGeneralData } from './components/SpecialImportGeneralData';
 import { CategoryExplorer } from './components/CategoryExplorer';
 import { TemplateDirectory } from './components/TemplateDirectory';
 import { ConsentBanner } from './components/ConsentBanner';
@@ -316,6 +318,26 @@ function WikiMain() {
       return isExtensionActive('upload-wizard')
         ? <SpecialUpload />
         : renderDisabledExtensionNotice('Assistente de Carregamento (UploadWizard)', 'upload-wizard');
+    }
+    if (
+      currentSlug === 'Especial:Importar_artigos' ||
+      currentSlug === 'Especial:Importar' ||
+      currentSlug === 'Special:Import' ||
+      currentSlug === 'Special:ImportArticles'
+    ) {
+      return isExtensionActive('article-importer')
+        ? <SpecialImportArticles />
+        : renderDisabledExtensionNotice('Importador de Artigos da Web', 'article-importer');
+    }
+    if (
+      currentSlug === 'Especial:Importar_dados' ||
+      currentSlug === 'Especial:Importar_dados_gerais' ||
+      currentSlug === 'Special:ImportData' ||
+      currentSlug === 'Special:GeneralImport'
+    ) {
+      return isExtensionActive('general-data-importer')
+        ? <SpecialImportGeneralData />
+        : renderDisabledExtensionNotice('Importador de Dados Gerais', 'general-data-importer');
     }
     if (
       currentSlug === 'Especial:Privacidade' ||
