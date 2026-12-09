@@ -50,6 +50,8 @@ import { WikiPage } from '../types/wiki';
 import { savePage, canUserEditPage, getEffectiveProtectionLevel } from '../services/wikiService';
 import { saveUploadedFile, subscribeToUploadedFiles } from '../services/extensionService';
 import { queryGoogleSearchGrounding, SearchGroundingResult } from '../services/groundingService';
+import { verifyAndFlagArticleAfterSave } from '../services/botVerificationService';
+import { notifyArticleCreatorOnAction } from '../services/userNotificationService';
 import {
   subscribeToTemplates,
   saveTemplate,
@@ -916,6 +918,7 @@ export const EditView: React.FC<EditViewProps> = ({
 
     try {
       const pageTitle = page?.title || slug.replace(/_/g, ' ');
+      const previousContent = page?.content;
       const expandedContent = expandSubstInWikitext(content, pageTitle);
       if (expandedContent !== content) {
         setContent(expandedContent);
@@ -931,7 +934,39 @@ export const EditView: React.FC<EditViewProps> = ({
         user: currentUser,
       });
 
-      onSaved(saved);
+      // WZM1.9.1RP.42: Notify original creator when another user or admin edits their existing article
+      if (page && saved.namespace !== 'Talk') {
+        await notifyArticleCreatorOnAction({
+          page: saved,
+          category: 'edicao_artigo',
+          topicTitle: `Edição realizada em "${saved.title}"`,
+          details: `O artigo "${saved.title}" criado por você foi editado por "${currentUser.username}".`,
+          reason: saved.summary,
+          performedBy: currentUser.username,
+          performedByUid: currentUser.uid,
+          performedByRole: currentUser.isBureaucrat
+            ? 'Burocrata'
+            : currentUser.isAdmin
+            ? 'Administrador'
+            : 'Editor',
+          skipIfSelf: true,
+        }).catch(() => {});
+      }
+
+      // WZM1.9.1DU.42: Automatic verification bots (Duplicates, Vandalism, Criteria)
+      let finalPage = saved;
+      if (saved.namespace === 'Main' && !currentUser.groups?.includes('bot')) {
+        const botResult = await verifyAndFlagArticleAfterSave({
+          page: saved,
+          actingUser: currentUser,
+          previousContent,
+        }).catch(() => null);
+        if (botResult?.updatedPage) {
+          finalPage = botResult.updatedPage;
+        }
+      }
+
+      onSaved(finalPage);
     } catch (err: any) {
       console.error('Error saving wiki page:', err);
       setErrorMessage('Erro ao salvar no Firestore: ' + (err.message || String(err)));

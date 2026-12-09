@@ -2,8 +2,27 @@ import { WikiPage, WikiUser } from '../types/wiki';
 import { slugify } from '../core/parser';
 import { getPage, savePage } from './wikiService';
 import { recordAdminAuditLog } from './firebaseAdminService';
+import { verifyAndFlagArticleAfterSave } from './botVerificationService';
+import {
+  adaptExternalWikiWikitextToLocalWiki,
+  normalizeTextToWikiMarkdown,
+  sanitizeTemplateValue,
+} from '../utils/wikiMarkdownStandardizer';
+import {
+  buildAllReferenceTypes,
+  buildMultiFormatReferencesWikitextSection,
+  WikiCitationMetadata,
+} from '../utils/wikiCitations';
 
-export type PopularFeedCategory = 'all' | 'news_br' | 'tech' | 'science' | 'world';
+export type PopularFeedCategory = 'all' | 'scielo' | 'news_br' | 'tech' | 'science' | 'world';
+
+export type ArticleSourceKind =
+  | 'news'
+  | 'tech'
+  | 'academic'
+  | 'science'
+  | 'external_wiki'
+  | 'web';
 
 export interface PopularArticleCandidate {
   id: string;
@@ -11,7 +30,7 @@ export interface PopularArticleCandidate {
   url: string;
   domain: string;
   sourceName: string;
-  sourceKind: 'news' | 'tech' | 'academic' | 'science' | 'web';
+  sourceKind: ArticleSourceKind;
   author: string;
   publishedAt: string;
   language: 'pt' | 'en' | 'other';
@@ -21,6 +40,13 @@ export interface PopularArticleCandidate {
   tags: string[];
   imageUrl?: string;
   doi?: string;
+  journal?: string;
+  volume?: string;
+  issue?: string;
+  pages?: string;
+  pmid?: string;
+  sourceRepo?: string;
+  wikiSiteName?: string;
 }
 
 export interface ExtractedArticlePayload {
@@ -29,7 +55,7 @@ export interface ExtractedArticlePayload {
   domain: string;
   title: string;
   sourceName: string;
-  sourceKind: 'news' | 'tech' | 'academic' | 'science' | 'web';
+  sourceKind: ArticleSourceKind;
   author: string;
   publishedAt: string;
   language: 'pt' | 'en' | 'other';
@@ -46,8 +72,17 @@ export interface ExtractedArticlePayload {
   tags: string[];
   imageUrl?: string;
   doi?: string;
+  journal?: string;
+  volume?: string;
+  issue?: string;
+  pages?: string;
+  pmid?: string;
+  sourceRepo?: string;
+  wikiSiteName?: string;
+  wikiCategories?: string[];
+  rawWikitext?: string;
   popularityLabel?: string;
-  extractionMode: 'full-html' | 'feed-metadata';
+  extractionMode: 'full-html' | 'mediawiki-api' | 'feed-metadata';
   extractionNote?: string;
 }
 
@@ -59,7 +94,7 @@ export interface WikiImportDraft {
   categories: string[];
   sourceUrl: string;
   sourceName: string;
-  extractionMode: 'full-html' | 'feed-metadata';
+  extractionMode: 'full-html' | 'mediawiki-api' | 'feed-metadata';
   extractionNote?: string;
 }
 
@@ -126,6 +161,25 @@ export async function searchPopularInternetArticles(params: {
   };
 }
 
+export async function searchExternalWikiArticles(params: {
+  query: string;
+  includeWebGrounding?: boolean;
+}): Promise<{ articles: PopularArticleCandidate[]; activeSources: string[] }> {
+  const res = await fetch('/api/import/search-external-wikis', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || 'Falha ao pesquisar wikis externos.');
+  }
+  return {
+    articles: Array.isArray(data.articles) ? data.articles : [],
+    activeSources: Array.isArray(data.activeSources) ? data.activeSources : [],
+  };
+}
+
 export async function extractExternalArticle(
   candidateOrUrl: string | PopularArticleCandidate
 ): Promise<ExtractedArticlePayload> {
@@ -144,6 +198,13 @@ export async function extractExternalArticle(
           fallbackTags: candidateOrUrl.tags,
           fallbackDoi: candidateOrUrl.doi,
           fallbackImageUrl: candidateOrUrl.imageUrl,
+          fallbackJournal: candidateOrUrl.journal,
+          fallbackVolume: candidateOrUrl.volume,
+          fallbackIssue: candidateOrUrl.issue,
+          fallbackPages: candidateOrUrl.pages,
+          fallbackPmid: candidateOrUrl.pmid,
+          fallbackSourceRepo: candidateOrUrl.sourceRepo,
+          fallbackWikiSiteName: candidateOrUrl.wikiSiteName,
           popularityLabel: candidateOrUrl.popularityLabel,
         };
 
@@ -153,7 +214,12 @@ export async function extractExternalArticle(
     );
   }
 
-  const res = await fetch('/api/import/extract-url', {
+  const endpoint =
+    typeof candidateOrUrl !== 'string' && candidateOrUrl.sourceKind === 'external_wiki'
+      ? '/api/import/extract-wiki'
+      : '/api/import/extract-url';
+
+  const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -165,13 +231,35 @@ export async function extractExternalArticle(
   return data as ExtractedArticlePayload;
 }
 
-function sanitizeTemplateValue(raw: string): string {
-  return raw
-    .replace(/\|/g, '—')
-    .replace(/\{\{/g, '(')
-    .replace(/\}\}/g, ')')
-    .replace(/\r?\n/g, ' ')
-    .trim();
+export async function extractExternalWikiFromUrl(
+  candidateOrUrl: string | PopularArticleCandidate
+): Promise<ExtractedArticlePayload> {
+  const url = typeof candidateOrUrl === 'string' ? candidateOrUrl.trim() : candidateOrUrl.url;
+  if (isWikipediaOrSisterUrl(url)) {
+    throw new Error(
+      'Páginas da Wikipédia e projetos Wikimedia estão bloqueadas neste importador de wikis externos.'
+    );
+  }
+
+  const body =
+    typeof candidateOrUrl === 'string'
+      ? { url }
+      : {
+          url: candidateOrUrl.url,
+          fallbackTitle: candidateOrUrl.title,
+          fallbackSiteName: candidateOrUrl.wikiSiteName || candidateOrUrl.sourceName,
+        };
+
+  const res = await fetch('/api/import/extract-wiki', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || 'Erro ao extrair conteúdo do wiki externo.');
+  }
+  return data as ExtractedArticlePayload;
 }
 
 function sanitizeWikiTitle(rawTitle: string): string {
@@ -193,7 +281,18 @@ function formatPtDate(isoOrRaw: string): string {
   });
 }
 
-function mapTagsToWikiCategories(extracted: ExtractedArticlePayload): string[] {
+function extractYearString(isoOrRaw: string): string {
+  const match = String(isoOrRaw || '').match(/\b(19\d{2}|20\d{2})\b/);
+  if (match) return match[1];
+  const parsed = Date.parse(isoOrRaw);
+  if (!Number.isNaN(parsed)) return String(new Date(parsed).getUTCFullYear());
+  return String(new Date().getFullYear());
+}
+
+function mapTagsToWikiCategories(
+  extracted: ExtractedArticlePayload,
+  extraWikiCats: string[] = []
+): string[] {
   const cats = new Set<string>(['Artigos Importados']);
 
   if (extracted.sourceKind === 'tech') {
@@ -201,49 +300,69 @@ function mapTagsToWikiCategories(extracted: ExtractedArticlePayload): string[] {
     cats.add('Computação e Programação');
   } else if (extracted.sourceKind === 'academic' || extracted.sourceKind === 'science') {
     cats.add('Ciência e Tecnologia');
+    cats.add('Artigos Científicos');
+    if (extracted.sourceRepo?.toLowerCase().includes('scielo')) {
+      cats.add('SciELO');
+    }
   } else if (extracted.sourceKind === 'news') {
     cats.add('Sociedade e Política');
+  } else if (extracted.sourceKind === 'external_wiki') {
+    cats.add('Wikis Externos Adaptados');
   }
 
-  for (const tag of extracted.tags || []) {
+  for (const tag of [...extraWikiCats, ...(extracted.tags || [])]) {
     const clean = tag
       .replace(/[#<>[\]|{}]/g, '')
       .replace(/_/g, ' ')
       .trim();
-    if (!clean || clean.length < 3 || clean.length > 45) continue;
+    if (!clean || clean.length < 3 || clean.length > 48) continue;
     const normalized = clean.charAt(0).toUpperCase() + clean.slice(1);
     cats.add(normalized);
-    if (cats.size >= 5) break;
+    if (cats.size >= 7) break;
   }
 
   return Array.from(cats);
 }
 
-function buildPrimaryCitationTag(extracted: ExtractedArticlePayload, accessDate: string): string {
-  const safeUrl = extracted.finalUrl || extracted.url;
-  const safeTitle = sanitizeTemplateValue(extracted.title);
-  const safeAuthor = sanitizeTemplateValue(extracted.author || extracted.sourceName);
-  const safeSite = sanitizeTemplateValue(extracted.sourceName || extracted.domain);
-  const pubDate = formatPtDate(extracted.publishedAt);
-  const langLabel =
-    extracted.language === 'pt' ? 'pt' : extracted.language === 'en' ? 'en' : 'outro';
+function buildCitationMetadataFromExtracted(
+  extracted: ExtractedArticlePayload,
+  title: string,
+  accessDatePt: string
+): WikiCitationMetadata {
+  const authorList = (extracted.author || extracted.sourceName || extracted.domain)
+    .split(/;|,\s*(?=[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ])/)
+    .map(a => a.trim())
+    .filter(Boolean);
 
-  if (extracted.sourceKind === 'academic') {
-    return `<ref>{{Citar periódico|autor=${safeAuthor}|título=${safeTitle}|periódico=${safeSite}|data=${pubDate}|url=${safeUrl}${extracted.doi ? `|doi=${sanitizeTemplateValue(extracted.doi)}` : ''}}}</ref>`;
-  }
-
-  if (extracted.sourceKind === 'news') {
-    return `<ref>{{Citar jornal|autor=${safeAuthor}|título=${safeTitle}|jornal=${safeSite}|data=${pubDate}|url=${safeUrl}|acessodata=${accessDate}}}</ref>`;
-  }
-
-  return `<ref>{{Citar web|url=${safeUrl}|título=${safeTitle}|autor=${safeAuthor}|obra=${safeSite}|data=${pubDate}|acessodata=${accessDate}|língua=${langLabel}}}</ref>`;
+  return {
+    title,
+    authors: authorList.length ? authorList : [extracted.sourceName || extracted.domain],
+    sourceName: extracted.sourceName || extracted.domain,
+    sourceKind: extracted.sourceKind,
+    journal: extracted.journal,
+    publisher: extracted.wikiSiteName || extracted.sourceName || extracted.domain,
+    year: extractYearString(extracted.publishedAt),
+    publishedIso: extracted.publishedAt,
+    accessDatePt,
+    accessDateIso: new Date().toISOString().slice(0, 10),
+    url: extracted.finalUrl || extracted.url,
+    doi: extracted.doi,
+    pmid: extracted.pmid,
+    volume: extracted.volume,
+    issue: extracted.issue,
+    pages: extracted.pages,
+    sourceRepo: extracted.sourceRepo,
+    language: extracted.language,
+  };
 }
 
 export function convertExtractedArticleToWikitext(
   extracted: ExtractedArticlePayload,
   overrideTitle?: string
 ): WikiImportDraft {
-  const title = sanitizeWikiTitle(overrideTitle || extracted.title || `Artigo de ${extracted.domain}`);
+  const title = sanitizeWikiTitle(
+    overrideTitle || extracted.title || `Artigo de ${extracted.domain}`
+  );
   const slug = slugify(title).slice(0, 195);
   const accessDate = new Date().toLocaleDateString('pt-BR', {
     day: '2-digit',
@@ -251,8 +370,10 @@ export function convertExtractedArticleToWikitext(
     year: 'numeric',
   });
   const publishedDate = formatPtDate(extracted.publishedAt);
-  const categories = mapTagsToWikiCategories(extracted);
-  const primaryRef = buildPrimaryCitationTag(extracted, accessDate);
+  const citationMeta = buildCitationMetadataFromExtracted(extracted, title, accessDate);
+  const allRefs = buildAllReferenceTypes(citationMeta);
+  const primaryRef = allRefs.wiki;
+  const multiFormatRefsSection = buildMultiFormatReferencesWikitextSection(citationMeta);
 
   const langDisplay =
     extracted.language === 'pt'
@@ -260,6 +381,86 @@ export function convertExtractedArticleToWikitext(
       : extracted.language === 'en'
       ? 'Inglês'
       : 'Internacional';
+
+  const secondaryRefs = (extracted.externalSources || []).slice(0, 5);
+  const externalLinksLines = [
+    `* [${extracted.finalUrl || extracted.url} ${sanitizeTemplateValue(extracted.title)} — ${sanitizeTemplateValue(extracted.sourceName || extracted.domain)}]`,
+    ...secondaryRefs.map(
+      src => `* [${src.url} ${sanitizeTemplateValue(src.title)} (${src.domain})]`
+    ),
+  ].join('\n');
+
+  // Special adaptation flow for External Wikis with native MediaWiki Wikitext (WC5.07.PA.00 + WC5.07.LY.00)
+  if (extracted.sourceKind === 'external_wiki' && extracted.rawWikitext?.trim()) {
+    const adapted = adaptExternalWikiWikitextToLocalWiki(extracted.rawWikitext, {
+      title,
+      wikiSiteName: extracted.wikiSiteName || extracted.sourceName,
+      sourceUrl: extracted.finalUrl || extracted.url,
+      domain: extracted.domain,
+      author: extracted.author,
+      publishedAt: extracted.publishedAt,
+      extraCategories: extracted.wikiCategories || [],
+    });
+
+    const categories = mapTagsToWikiCategories(extracted, adapted.extractedCategories);
+    const categoryLines = categories.map(cat => `[[Categoria:${cat}]]`).join('\n');
+
+    const infoboxAttribution = [
+      '{{Infobox Wiki Externo Importado',
+      `| título = ${sanitizeTemplateValue(title)}`,
+      `| wiki_origem = ${sanitizeTemplateValue(extracted.wikiSiteName || extracted.sourceName)}`,
+      `| domínio = ${extracted.domain}`,
+      `| autor = ${sanitizeTemplateValue(extracted.author || extracted.sourceName)}`,
+      `| data_revisão = ${publishedDate}`,
+      `| idioma = ${langDisplay}`,
+      `| adaptado_em = ${accessDate}`,
+      `| link_externo = [${extracted.finalUrl || extracted.url} Ver página na wiki de origem]`,
+      '}}',
+    ].join('\n');
+
+    const hasInlineRefsSection = /<references\s*\/>/i.test(adapted.adaptedBody);
+    const refsFooter = hasInlineRefsSection
+      ? `== Referência da Wiki Externa ==\n* Adaptação enciclopédica de '''${sanitizeTemplateValue(extracted.wikiSiteName || extracted.sourceName)}''' (excluindo Wikipédia e Wikimedia).${primaryRef}\n<references />`
+      : `== Referências ==\n* Fonte enciclopédica adaptada de '''${sanitizeTemplateValue(extracted.wikiSiteName || extracted.sourceName)}'''.${primaryRef}\n<references />`;
+
+    const wikitext = [
+      infoboxAttribution,
+      '',
+      `''Este artigo foi importado e adaptado em tempo real a partir da wiki externa '''${sanitizeTemplateValue(extracted.wikiSiteName || extracted.sourceName)}''' (excluindo Wikipédia) para o padrão do WikiWazzimaGiygg.''${primaryRef}`,
+      '',
+      adapted.adaptedBody,
+      '',
+      refsFooter,
+      '',
+      multiFormatRefsSection,
+      '',
+      '== Ligações externas ==',
+      externalLinksLines,
+      '',
+      categoryLines,
+    ]
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .slice(0, 490000);
+
+    return {
+      title,
+      slug,
+      wikitext,
+      summary: `Adaptação Wiki de "${title}" a partir da wiki externa ${extracted.wikiSiteName || extracted.domain} (WC5.07)`.slice(
+        0,
+        480
+      ),
+      categories,
+      sourceUrl: extracted.finalUrl || extracted.url,
+      sourceName: extracted.wikiSiteName || extracted.sourceName || extracted.domain,
+      extractionMode: extracted.extractionMode,
+      extractionNote: extracted.extractionNote,
+    };
+  }
+
+  // Standard Web / Scientific / SciELO / News / HTML Wiki import -> standardized Wiki Markdown + All Reference Types
+  const categories = mapTagsToWikiCategories(extracted);
 
   // Infobox block (keep free of nested {{...}} so parser Infobox regex matches cleanly)
   const infoboxLines = [
@@ -272,7 +473,14 @@ export function convertExtractedArticleToWikitext(
           `| legenda = Ilustração vinculada à publicação original (${sanitizeTemplateValue(extracted.domain)})`,
         ]
       : []),
+    ...(extracted.sourceRepo
+      ? [`| repositório = ${sanitizeTemplateValue(extracted.sourceRepo)}`]
+      : []),
     `| fonte_original = ${sanitizeTemplateValue(extracted.sourceName || extracted.domain)}`,
+    ...(extracted.journal ? [`| periódico = ${sanitizeTemplateValue(extracted.journal)}`] : []),
+    ...(extracted.volume ? [`| volume = ${sanitizeTemplateValue(extracted.volume)}`] : []),
+    ...(extracted.issue ? [`| número = ${sanitizeTemplateValue(extracted.issue)}`] : []),
+    ...(extracted.pages ? [`| páginas = ${sanitizeTemplateValue(extracted.pages)}`] : []),
     `| domínio = ${extracted.domain}`,
     `| autor = ${sanitizeTemplateValue(extracted.author || extracted.sourceName)}`,
     `| data_publicação = ${publishedDate}`,
@@ -281,32 +489,35 @@ export function convertExtractedArticleToWikitext(
       ? [`| popularidade = ${sanitizeTemplateValue(extracted.popularityLabel)}`]
       : []),
     ...(extracted.doi ? [`| doi = ${sanitizeTemplateValue(extracted.doi)}`] : []),
+    ...(extracted.pmid ? [`| pmid = ${sanitizeTemplateValue(extracted.pmid)}`] : []),
     `| verificado_em = ${accessDate}`,
     `| link_externo = [${extracted.finalUrl || extracted.url} Acessar publicação original]`,
     '}}',
   ].join('\n');
 
-  const leadBody = extracted.excerpt?.trim()
-    ? `'''${title}''' refere-se ao artigo e publicação de destaque veiculado por '''${extracted.sourceName || extracted.domain}'''${
+  const normalizedExcerpt = extracted.excerpt?.trim()
+    ? normalizeTextToWikiMarkdown(extracted.excerpt.trim())
+    : '';
+
+  const leadBody = normalizedExcerpt
+    ? `'''${title}''' refere-se à publicação veiculada por '''${extracted.sourceName || extracted.domain}'''${
+        extracted.sourceRepo ? ` (repositório: '''${extracted.sourceRepo}''')` : ''
+      }${
         extracted.author && extracted.author !== extracted.sourceName
           ? `, de autoria de ${extracted.author}`
           : ''
-      }, em ${publishedDate}.${primaryRef}\n\n${extracted.excerpt.trim()}`
-    : `'''${title}''' é uma publicação de destaque originada de '''${extracted.sourceName || extracted.domain}''' em ${publishedDate}.${primaryRef}`;
+      }, em ${publishedDate}.${primaryRef}\n\n${normalizedExcerpt}`
+    : `'''${title}''' é uma publicação originada de '''${extracted.sourceName || extracted.domain}''' em ${publishedDate}.${primaryRef}`;
 
-  // Build structured wiki sections from extracted paragraphs + secondary citations
   const sectionBlocks: string[] = [];
-  const secondaryRefs = (extracted.externalSources || []).slice(0, 5);
-
   extracted.sections.forEach((section, secIdx) => {
     const cleanHeading = section.heading.replace(/=/g, '').trim() || 'Desenvolvimento';
     const headingLine = `== ${cleanHeading} ==`;
     const bodyLines = section.paragraphs.map((p, pIdx) => {
-      let cleanP = p.trim();
+      let cleanP = normalizeTextToWikiMarkdown(p.trim());
       if (cleanP.startsWith('> ')) {
         cleanP = `{{Citação|${sanitizeTemplateValue(cleanP.slice(2))}|${sanitizeTemplateValue(extracted.sourceName)}}}`;
       }
-      // Attach primary or secondary citation smoothly on key paragraphs
       if (secIdx === 0 && pIdx === 0) {
         return `${cleanP}${primaryRef}`;
       }
@@ -319,32 +530,32 @@ export function convertExtractedArticleToWikitext(
     sectionBlocks.push(`${headingLine}\n${bodyLines.join('\n\n')}`);
   });
 
-  // Add remaining discovered external sources as additional <ref> citations in Ficha Técnica / Fontes
   const metadataTable = `== Ficha Técnica e Origem ==
-Esta página foi convertida para formato enciclopédico do '''WikiWazzimaGiygg''' a partir de fonte externa verificada (excluindo Wikipédia e projetos Wikimedia).
+Esta página foi convertida e padronizada para Wikitexto do '''WikiWazzimaGiygg''' (ciclo WC5.07) a partir de fonte externa verificada (excluindo Wikipédia e projetos Wikimedia).
 
 {| class="wikitable" style="width:100%;"
 ! Atributo !! Detalhe
 |-
 | '''Título Original''' || ${sanitizeTemplateValue(extracted.title)}
 |-
-| '''Portal / Publicação''' || ${sanitizeTemplateValue(extracted.sourceName || extracted.domain)} (\`${extracted.domain}\`)
-|-
+| '''Portal / Periódico''' || ${sanitizeTemplateValue(extracted.journal || extracted.sourceName || extracted.domain)} (\`${extracted.domain}\`)
+${
+  extracted.sourceRepo
+    ? `|-\n| '''Repositório Científico''' || ${sanitizeTemplateValue(extracted.sourceRepo)}\n`
+    : ''
+}|-
 | '''Autor(es)''' || ${sanitizeTemplateValue(extracted.author || extracted.sourceName)}
 |-
 | '''Data da Publicação''' || ${publishedDate}
-|-
+${
+  extracted.doi
+    ? `|-\n| '''DOI''' || [https://doi.org/${extracted.doi} ${sanitizeTemplateValue(extracted.doi)}]\n`
+    : ''
+}|-
 | '''Data da Importação''' || ${accessDate}
 |-
 | '''Métrica / Destaque''' || ${sanitizeTemplateValue(extracted.popularityLabel || 'Artigo selecionado via importação direta')}
 |}`;
-
-  const externalLinksLines = [
-    `* [${extracted.finalUrl || extracted.url} ${sanitizeTemplateValue(extracted.title)} — ${sanitizeTemplateValue(extracted.sourceName || extracted.domain)}]`,
-    ...secondaryRefs.map(
-      src => `* [${src.url} ${sanitizeTemplateValue(src.title)} (${src.domain})]`
-    ),
-  ].join('\n');
 
   const categoryLines = categories.map(cat => `[[Categoria:${cat}]]`).join('\n');
 
@@ -360,6 +571,8 @@ Esta página foi convertida para formato enciclopédico do '''WikiWazzimaGiygg''
     '== Referências ==',
     '<references />',
     '',
+    multiFormatRefsSection,
+    '',
     '== Ligações externas ==',
     externalLinksLines,
     '',
@@ -373,13 +586,13 @@ Esta página foi convertida para formato enciclopédico do '''WikiWazzimaGiygg''
     title,
     slug,
     wikitext,
-    summary: `Importação Wiki de "${title}" a partir de ${extracted.sourceName || extracted.domain} (sem Wikipédia)`.slice(
+    summary: `Importação Wiki de "${title}" a partir de ${extracted.sourceRepo || extracted.sourceName || extracted.domain} (WC5.07)`.slice(
       0,
       480
     ),
     categories,
     sourceUrl: extracted.finalUrl || extracted.url,
-    sourceName: extracted.sourceName || extracted.domain,
+    sourceName: extracted.sourceRepo || extracted.sourceName || extracted.domain,
     extractionMode: extracted.extractionMode,
     extractionNote: extracted.extractionNote,
   };
@@ -426,19 +639,27 @@ export async function importWikiArticleToDatabase(params: {
     user: params.user,
   });
 
+  const verification = await verifyAndFlagArticleAfterSave({
+    page: saved,
+    actingUser: params.user,
+    previousContent: existing?.content,
+  }).catch(() => null);
+
+  const finalPage = verification?.updatedPage || saved;
+
   await recordAdminAuditLog({
     action: 'article_import',
-    target: `wiki_pages/${saved.slug}`,
+    target: `wiki_pages/${finalPage.slug}`,
     details: `${existing ? 'Atualizou revisão' : 'Importou artigo'} "${cleanTitle}" em versão Wiki${
       params.sourceUrl ? ` (fonte: ${params.sourceUrl})` : ''
-    }.`,
+    }${verification?.flagged ? ' [Bot WZM1.9: marcado para reavaliação]' : ''}.`,
     performedBy: params.user.username,
     performedByUid: params.user.uid,
   }).catch(() => {});
 
   return {
     status: existing ? 'updated' : 'imported',
-    page: saved,
-    slug: saved.slug,
+    page: finalPage,
+    slug: finalPage.slug,
   };
 }

@@ -13483,6 +13483,56 @@ Equivalente à \`{{Bloqueio parcial}}\` / \`{{Partial block}}\` do MediaWiki.
 [[Categoria:Predefinições de administração e burocratas]]
 </noinclude>`,
   },
+  {
+    slug: 'Predefinição:Reavaliar_conteúdo',
+    title: 'Predefinição:Reavaliar conteúdo',
+    revId: 'rev_wp_tpl_reavaliar_conteudo_wzm19',
+    summary: 'Banner superior automático inserido pelos bots de verificação indicando que o conteúdo tem que ser reavaliado (duplicado, vandalismo ou sem critério)',
+    extraCategories: ['Predefinições de manutenção', 'Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-3 p-3.5 rounded border border-red-400 dark:border-red-800 border-l-[6px] border-l-red-600 bg-red-50/95 dark:bg-red-950/45 text-xs text-red-950 dark:text-red-100 flex items-start gap-3 shadow-xs"><span class="text-xl leading-none shrink-0 mt-0.5">🤖</span><div class="min-w-0 flex-1 space-y-1"><div class="font-bold text-sm text-red-900 dark:text-red-200">O conteúdo tem que ser reavaliado{{#if:{{{tipo|}}}| <span class="ml-1 inline-block px-1.5 py-0.5 rounded bg-red-200/80 dark:bg-red-900 text-[10px] font-mono uppercase">{{{tipo}}}</span>|}}</div><div class="leading-relaxed">{{#if:{{{motivo|{{{1|}}}}}}|'''Motivo apontado:''' {{{motivo|{{{1}}}}}}|Este artigo foi sinalizado automaticamente para revisão editorial e comunitária.}}{{#if:{{{duplicado_de|}}}|<div class="mt-1">Possível duplicado de: '''[[{{{duplicado_de}}}]]'''.</div>|}}</div><div class="text-[11px] text-red-800/85 dark:text-red-300/90 flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5">{{#if:{{{bot|}}}|<span>Verificado por: <code>{{{bot}}}</code></span>|}}{{#if:{{{data|}}}|<span>Data: {{{data}}}</span>|}}<span>Ciclo WZM1.9 (WZM1.9.1DU.42)</span></div></div></div>[[Categoria:Artigos que necessitam de reavaliação]]</includeonly><noinclude>
+Predefinição inserida no topo de artigos sinalizados automaticamente pelos bots de patrulha do ciclo '''WZM1.9''' (verificação de duplicados, detecção de vandalismo e critérios enciclopédicos).
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Reavaliar_conteúdo
+| tipo = Duplicado / Vandalismo / Sem critério
+| motivo = Descrição objetiva da inconsistência detectada
+| bot = BotVerificador
+| duplicado_de = Artigo_Original
+| data = 09/12/2026
+}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Notificação_administrativa',
+    title: 'Predefinição:Notificação administrativa',
+    revId: 'rev_wp_tpl_notificacao_administrativa_wzm19',
+    summary: 'Aviso automático inserido na página de discussão do usuário sobre ações em artigos criados por ele ou decisões administrativas em sua conta (WZM1.9.1RP.42)',
+    extraCategories: ['Predefinições de comunidade', 'Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-2.5 p-3.5 rounded border border-indigo-300 dark:border-indigo-800 border-l-[6px] border-l-indigo-600 bg-indigo-50/90 dark:bg-indigo-950/35 text-xs text-indigo-950 dark:text-indigo-100 flex items-start gap-3 shadow-2xs"><span class="text-lg leading-none shrink-0 mt-0.5">📬</span><div class="min-w-0 flex-1 space-y-1"><div class="font-bold text-sm">{{{assunto|Notificação de Ação Administrativa / Editorial}}}</div><div class="leading-relaxed">{{#if:{{{página|}}}|'''Página envolvida:''' [[{{{página}}}]]<br />|}}{{#if:{{{motivo|{{{1|}}}}}}|'''Detalhes:''' {{{motivo|{{{1}}}}}}|}}</div><div class="text-[11px] text-indigo-800/85 dark:text-indigo-300/90 flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5">{{#if:{{{responsável|}}}|<span>Ação por: '''{{{responsável}}}'''</span>|}}{{#if:{{{data|}}}|<span>Em: {{{data}}}</span>|}}<span>Registro automático WZM1.9.1RP.42</span></div></div></div></includeonly><noinclude>
+Predefinição utilizada pelo sistema de registro automático em páginas de discussão de usuários (<code>Discussão_Usuário:Nome</code>).
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Notificação_administrativa
+| assunto = Eliminação rápida de página criada por você
+| página = Artigo_Exemplo
+| motivo = Conteúdo fora dos critérios enciclopédicos
+| responsável = Admin_Exemplo
+| data = 09/12/2026
+}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de comunidade]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
 ];
 
 export const WIKIPEDIA_DEFAULT_TEMPLATES: Record<string, WikiPage> = Object.fromEntries(

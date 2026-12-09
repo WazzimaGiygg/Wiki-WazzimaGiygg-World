@@ -1,6 +1,14 @@
 import net from 'net';
 
-export type PopularFeedCategory = 'all' | 'news_br' | 'tech' | 'science' | 'world';
+export type PopularFeedCategory = 'all' | 'scielo' | 'news_br' | 'tech' | 'science' | 'world';
+
+export type ArticleSourceKind =
+  | 'news'
+  | 'tech'
+  | 'academic'
+  | 'science'
+  | 'external_wiki'
+  | 'web';
 
 export interface PopularArticleCandidate {
   id: string;
@@ -8,7 +16,7 @@ export interface PopularArticleCandidate {
   url: string;
   domain: string;
   sourceName: string;
-  sourceKind: 'news' | 'tech' | 'academic' | 'science' | 'web';
+  sourceKind: ArticleSourceKind;
   author: string;
   publishedAt: string;
   language: 'pt' | 'en' | 'other';
@@ -18,6 +26,13 @@ export interface PopularArticleCandidate {
   tags: string[];
   imageUrl?: string;
   doi?: string;
+  journal?: string;
+  volume?: string;
+  issue?: string;
+  pages?: string;
+  pmid?: string;
+  sourceRepo?: string;
+  wikiSiteName?: string;
 }
 
 export interface ExtractedArticlePayload {
@@ -26,7 +41,7 @@ export interface ExtractedArticlePayload {
   domain: string;
   title: string;
   sourceName: string;
-  sourceKind: 'news' | 'tech' | 'academic' | 'science' | 'web';
+  sourceKind: ArticleSourceKind;
   author: string;
   publishedAt: string;
   language: 'pt' | 'en' | 'other';
@@ -43,8 +58,17 @@ export interface ExtractedArticlePayload {
   tags: string[];
   imageUrl?: string;
   doi?: string;
+  journal?: string;
+  volume?: string;
+  issue?: string;
+  pages?: string;
+  pmid?: string;
+  sourceRepo?: string;
+  wikiSiteName?: string;
+  wikiCategories?: string[];
+  rawWikitext?: string;
   popularityLabel?: string;
-  extractionMode: 'full-html' | 'feed-metadata';
+  extractionMode: 'full-html' | 'mediawiki-api' | 'feed-metadata';
   extractionNote?: string;
 }
 
@@ -65,7 +89,7 @@ const WIKIPEDIA_BLOCKED_DOMAINS = [
 ];
 
 const DEFAULT_USER_AGENT =
-  'WikiWazzimaGiygg-Importer/1.0 (+https://wikiwazzimagiygg.wazzimagiygg.com)';
+  'WikiWazzimaGiygg-Importer/WC5.07 (+https://wikiwazzimagiygg.wazzimagiygg.com; mailto:academico@wazzimagiygg.org)';
 
 export function isWikipediaOrSisterDomain(hostnameOrUrl: string): boolean {
   let host = hostnameOrUrl.trim().toLowerCase();
@@ -86,7 +110,13 @@ export function isWikipediaOrSisterDomain(hostnameOrUrl: string): boolean {
 function isPrivateOrLocalIp(ip: string): boolean {
   if (!ip) return true;
   const normalized = ip.toLowerCase();
-  if (normalized === '::1' || normalized === '::' || normalized.startsWith('fe80:') || normalized.startsWith('fc') || normalized.startsWith('fd')) {
+  if (
+    normalized === '::1' ||
+    normalized === '::' ||
+    normalized.startsWith('fe80:') ||
+    normalized.startsWith('fc') ||
+    normalized.startsWith('fd')
+  ) {
     return true;
   }
   const ipv4Mapped = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
@@ -103,7 +133,9 @@ function isPrivateOrLocalIp(ip: string): boolean {
   return false;
 }
 
-export function validateExternalArticleUrl(rawUrl: string): { valid: true; url: URL } | { valid: false; error: string } {
+export function validateExternalArticleUrl(
+  rawUrl: string
+): { valid: true; url: URL } | { valid: false; error: string } {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
     return { valid: false, error: 'Informe uma URL válida.' };
@@ -136,7 +168,8 @@ export function validateExternalArticleUrl(rawUrl: string): { valid: true; url: 
   if (isWikipediaOrSisterDomain(host)) {
     return {
       valid: false,
-      error: 'Artigos da Wikipédia e projetos Wikimedia estão bloqueados neste importador conforme a política do WikiWazzimaGiygg.',
+      error:
+        'Artigos da Wikipédia e projetos Wikimedia estão bloqueados neste importador conforme a política do WikiWazzimaGiygg.',
     };
   }
 
@@ -195,8 +228,8 @@ function stripTagsAndClean(raw: string): string {
 
 function normalizeLanguage(raw?: string): 'pt' | 'en' | 'other' {
   const lower = (raw || '').toLowerCase();
-  if (lower.startsWith('pt')) return 'pt';
-  if (lower.startsWith('en')) return 'en';
+  if (lower.startsWith('pt') || lower.startsWith('por')) return 'pt';
+  if (lower.startsWith('en') || lower.startsWith('eng')) return 'en';
   return 'other';
 }
 
@@ -208,7 +241,11 @@ function cleanDomain(urlStr: string): string {
   }
 }
 
-async function fetchWithTimeout(url: string, timeoutMs = 8000, headers: Record<string, string> = {}): Promise<Response> {
+async function fetchWithTimeout(
+  url: string,
+  timeoutMs = 8500,
+  headers: Record<string, string> = {}
+): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -280,9 +317,10 @@ function parseRssOrAtomFeed(xml: string, maxItems = 10): ParsedRssItem[] {
     const rawDesc = extractXmlTag(block, ['content:encoded', 'description', 'summary', 'content']);
     const excerpt = rawDesc.slice(0, 460);
     const publishedRaw = extractXmlTag(block, ['pubDate', 'published', 'updated', 'dc:date']);
-    const publishedAt = publishedRaw && !Number.isNaN(Date.parse(publishedRaw))
-      ? new Date(publishedRaw).toISOString()
-      : new Date().toISOString();
+    const publishedAt =
+      publishedRaw && !Number.isNaN(Date.parse(publishedRaw))
+        ? new Date(publishedRaw).toISOString()
+        : new Date().toISOString();
     const author = extractXmlTag(block, ['dc:creator', 'author', 'name']);
 
     const catMatches = [...block.matchAll(/<category(?:\s+[^>]*)?>([\s\S]*?)<\/category>/gi)]
@@ -391,9 +429,7 @@ async function fetchHackerNewsTop(limitCount = 12): Promise<PopularArticleCandid
     });
   }
 
-  return results
-    .sort((a, b) => b.popularityScore - a.popularityScore)
-    .slice(0, limitCount);
+  return results.sort((a, b) => b.popularityScore - a.popularityScore).slice(0, limitCount);
 }
 
 async function fetchDevToTop(limitCount = 10): Promise<PopularArticleCandidate[]> {
@@ -432,12 +468,345 @@ async function fetchDevToTop(limitCount = 10): Promise<PopularArticleCandidate[]
       excerpt: article.description || '',
       popularityScore: (article.public_reactions_count || 0) * 3 + (article.comments_count || 0) * 5,
       popularityLabel: `${(article.public_reactions_count || 0).toLocaleString('pt-BR')} reações • ${article.reading_time_minutes || 4} min leitura`,
-      tags: Array.isArray(article.tag_list) && article.tag_list.length > 0 ? article.tag_list.slice(0, 4) : ['Programação'],
+      tags:
+        Array.isArray(article.tag_list) && article.tag_list.length > 0
+          ? article.tag_list.slice(0, 4)
+          : ['Programação'],
       imageUrl: article.cover_image || undefined,
     }));
 }
 
-async function fetchOpenAlexMostCited(searchQuery?: string, limitCount = 10): Promise<PopularArticleCandidate[]> {
+interface CrossrefWorkItem {
+  DOI?: string;
+  URL?: string;
+  title?: string[];
+  abstract?: string;
+  language?: string;
+  volume?: string;
+  issue?: string;
+  page?: string;
+  'container-title'?: string[];
+  'is-referenced-by-count'?: number;
+  author?: Array<{ given?: string; family?: string; name?: string }>;
+  published?: { 'date-parts'?: number[][] };
+  'published-print'?: { 'date-parts'?: number[][] };
+  'published-online'?: { 'date-parts'?: number[][] };
+  subject?: string[];
+}
+
+function mapCrossrefWorkToCandidate(
+  w: CrossrefWorkItem,
+  index: number,
+  options: { prefix: string; sourceRepo: string; defaultTags: string[] }
+): PopularArticleCandidate | null {
+  const rawTitle = w.title?.[0];
+  const doi = w.DOI;
+  const url = doi ? `https://doi.org/${doi}` : w.URL || '';
+  if (!rawTitle || !url || isWikipediaOrSisterDomain(url)) return null;
+
+  const cited = w['is-referenced-by-count'] || 0;
+  const dateParts =
+    w.published?.['date-parts']?.[0] ||
+    w['published-online']?.['date-parts']?.[0] ||
+    w['published-print']?.['date-parts']?.[0];
+  const publishedAt =
+    dateParts && dateParts.length >= 1
+      ? new Date(Date.UTC(dateParts[0], (dateParts[1] || 1) - 1, dateParts[2] || 1)).toISOString()
+      : new Date().toISOString();
+
+  const authors = (w.author || [])
+    .map(a => a.name || [a.given, a.family].filter(Boolean).join(' '))
+    .filter(Boolean)
+    .slice(0, 5)
+    .join('; ');
+
+  const journal = w['container-title']?.[0] || options.sourceRepo;
+  const cleanTitle = stripTagsAndClean(rawTitle);
+  const abstractText = w.abstract ? stripTagsAndClean(w.abstract).slice(0, 560) : '';
+
+  return {
+    id: `${options.prefix}_${(doi || String(index)).replace(/[^a-zA-Z0-9_-]/g, '')}`,
+    title: cleanTitle,
+    url,
+    domain: cleanDomain(url) || 'doi.org',
+    sourceName: journal,
+    sourceKind: 'academic',
+    author: authors || 'Pesquisadores SciELO / Acadêmicos',
+    publishedAt,
+    language: normalizeLanguage(w.language || (journal.match(/[ãõçáéíóú]/i) ? 'pt' : 'en')),
+    excerpt:
+      abstractText ||
+      `Artigo científico de alta relevância (${cited.toLocaleString('pt-BR')} citações) indexado em ${options.sourceRepo} no periódico ${journal}.`,
+    popularityScore: Math.max(400, cited * 3 + 350 - index * 10),
+    popularityLabel: `${cited.toLocaleString('pt-BR')} citações • ${options.sourceRepo}`,
+    tags: Array.from(new Set([...(w.subject || []).slice(0, 3), ...options.defaultTags])).slice(0, 5),
+    doi,
+    journal,
+    volume: w.volume,
+    issue: w.issue,
+    pages: w.page,
+    sourceRepo: options.sourceRepo,
+  };
+}
+
+/**
+ * Busca artigos científicos mais citados e acessados do repositório SciELO (Brasil 530, Chile 2516, Espanha 2868)
+ * seguindo o padrão da Biblioteca Científica WazzimaGiygg Acadêmico.
+ */
+async function fetchScieloMostCited(
+  searchQuery?: string,
+  limitCount = 12
+): Promise<PopularArticleCandidate[]> {
+  const params = new URLSearchParams({
+    filter: 'member:530,member:2516,member:2868',
+    rows: String(limitCount + 4),
+    sort: 'is-referenced-by-count',
+    order: 'desc',
+    mailto: 'academico@wazzimagiygg.org',
+  });
+  if (searchQuery?.trim()) {
+    params.set('query', searchQuery.trim());
+  }
+
+  const res = await fetchWithTimeout(`https://api.crossref.org/works?${params.toString()}`, 9500, {
+    Accept: 'application/json',
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as {
+    message?: { items?: CrossrefWorkItem[] };
+  };
+
+  const out: PopularArticleCandidate[] = [];
+  for (const [idx, item] of (json.message?.items || []).entries()) {
+    const mapped = mapCrossrefWorkToCandidate(item, idx, {
+      prefix: 'scielo',
+      sourceRepo: 'SciELO (Brasil/Chile/Espanha)',
+      defaultTags: ['SciELO', 'Ciência Aberta', ...(searchQuery ? [searchQuery] : [])],
+    });
+    if (mapped) {
+      out.push(mapped);
+    }
+    if (out.length >= limitCount) break;
+  }
+  return out;
+}
+
+/**
+ * Busca artigos de acesso aberto indexados no DOAJ (Directory of Open Access Journals — inclui periódicos SciELO/Redalyc).
+ */
+async function fetchDoajArticles(
+  searchQuery?: string,
+  limitCount = 10
+): Promise<PopularArticleCandidate[]> {
+  const queryText = searchQuery?.trim() || 'scielo OR ciencia OR innovation';
+  const res = await fetchWithTimeout(
+    `https://doaj.org/api/search/articles/${encodeURIComponent(queryText)}?page=1&pageSize=${limitCount}`,
+    9000,
+    { Accept: 'application/json' }
+  );
+  if (!res.ok) return [];
+  const json = (await res.json()) as {
+    results?: Array<{
+      id: string;
+      bibjson?: {
+        title?: string;
+        abstract?: string;
+        year?: string;
+        journal?: {
+          title?: string;
+          volume?: string;
+          number?: string;
+          language?: string[];
+        };
+        start_page?: string;
+        end_page?: string;
+        author?: Array<{ name?: string }>;
+        identifier?: Array<{ type?: string; id?: string }>;
+        link?: Array<{ url?: string; type?: string }>;
+        subject?: Array<{ term?: string }>;
+      };
+    }>;
+  };
+
+  const out: PopularArticleCandidate[] = [];
+  for (const [idx, rec] of (json.results || []).entries()) {
+    const b = rec.bibjson;
+    if (!b?.title) continue;
+    const doi = b.identifier?.find(i => i.type?.toLowerCase() === 'doi')?.id;
+    const fullUrl =
+      b.link?.find(l => l.type === 'fulltext')?.url ||
+      b.link?.[0]?.url ||
+      (doi ? `https://doi.org/${doi}` : '');
+    if (!fullUrl || isWikipediaOrSisterDomain(fullUrl)) continue;
+
+    const authors = (b.author || [])
+      .map(a => a.name)
+      .filter((n): n is string => Boolean(n))
+      .slice(0, 5)
+      .join('; ');
+    const pages =
+      b.start_page && b.end_page
+        ? `${b.start_page}-${b.end_page}`
+        : b.start_page || undefined;
+    const year = b.year && /^\d{4}$/.test(b.year) ? b.year : String(new Date().getFullYear());
+    const journalTitle = b.journal?.title || 'DOAJ Open Access Journal';
+
+    out.push({
+      id: `doaj_${rec.id}`,
+      title: stripTagsAndClean(b.title),
+      url: fullUrl,
+      domain: cleanDomain(fullUrl) || 'doaj.org',
+      sourceName: journalTitle,
+      sourceKind: 'academic',
+      author: authors || 'Pesquisadores DOAJ',
+      publishedAt: `${year}-06-01T12:00:00.000Z`,
+      language: normalizeLanguage(b.journal?.language?.[0] || 'en'),
+      excerpt: b.abstract
+        ? stripTagsAndClean(b.abstract).slice(0, 560)
+        : `Artigo científico em acesso aberto publicado no periódico ${journalTitle} (DOAJ).`,
+      popularityScore: 680 - idx * 25,
+      popularityLabel: `Acesso Aberto • DOAJ`,
+      tags: (b.subject || [])
+        .map(s => s.term)
+        .filter((t): t is string => Boolean(t))
+        .slice(0, 4),
+      doi,
+      journal: journalTitle,
+      volume: b.journal?.volume,
+      issue: b.journal?.number,
+      pages,
+      sourceRepo: 'DOAJ Open Access',
+    });
+  }
+  return out;
+}
+
+/**
+ * Busca artigos científicos mais citados via Europe PMC / PubMed Central.
+ */
+async function fetchEuropePmcMostCited(
+  searchQuery?: string,
+  limitCount = 10
+): Promise<PopularArticleCandidate[]> {
+  const q = searchQuery?.trim()
+    ? `(${searchQuery.trim()}) AND OPEN_ACCESS:Y`
+    : 'OPEN_ACCESS:Y AND FIRST_PDATE:[2020 TO 2026]';
+  const params = new URLSearchParams({
+    query: q,
+    format: 'json',
+    resultType: 'core',
+    pageSize: String(limitCount),
+    sort: 'CITED desc',
+  });
+  const res = await fetchWithTimeout(
+    `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${params.toString()}`,
+    9000,
+    { Accept: 'application/json' }
+  );
+  if (!res.ok) return [];
+  const json = (await res.json()) as {
+    resultList?: {
+      result?: Array<{
+        id?: string;
+        pmid?: string;
+        pmcid?: string;
+        doi?: string;
+        title?: string;
+        authorString?: string;
+        journalTitle?: string;
+        pubYear?: string;
+        journalVolume?: string;
+        issue?: string;
+        pageInfo?: string;
+        abstractText?: string;
+        citedByCount?: number;
+        language?: string;
+        fullTextUrlList?: {
+          fullTextUrl?: Array<{ url?: string; documentStyle?: string }>;
+        };
+      }>;
+    };
+  };
+
+  const out: PopularArticleCandidate[] = [];
+  for (const [idx, item] of (json.resultList?.result || []).entries()) {
+    if (!item.title) continue;
+    const htmlLink = item.fullTextUrlList?.fullTextUrl?.find(
+      u => u.documentStyle === 'html' && u.url
+    )?.url;
+    const url =
+      htmlLink ||
+      (item.doi ? `https://doi.org/${item.doi}` : '') ||
+      (item.pmcid ? `https://europepmc.org/article/PMC/${item.pmcid.replace(/^PMC/i, '')}` : '');
+    if (!url || isWikipediaOrSisterDomain(url)) continue;
+
+    const cited = item.citedByCount || 0;
+    const year = item.pubYear && /^\d{4}$/.test(item.pubYear) ? item.pubYear : String(new Date().getFullYear());
+    const journalTitle = item.journalTitle || 'Europe PMC / PubMed Central';
+
+    out.push({
+      id: `epmc_${item.id || idx}`,
+      title: stripTagsAndClean(item.title),
+      url,
+      domain: cleanDomain(url) || 'europepmc.org',
+      sourceName: journalTitle,
+      sourceKind: 'academic',
+      author: item.authorString || 'Pesquisadores Europe PMC',
+      publishedAt: `${year}-05-15T12:00:00.000Z`,
+      language: normalizeLanguage(item.language || 'en'),
+      excerpt: item.abstractText
+        ? stripTagsAndClean(item.abstractText).slice(0, 560)
+        : `Publicação científica indexada no Europe PMC com ${cited} citações.`,
+      popularityScore: Math.max(420, cited * 2 + 300 - idx * 12),
+      popularityLabel: `${cited.toLocaleString('pt-BR')} citações • Europe PMC`,
+      tags: ['Europe PMC', 'Ciência e Saúde', ...(searchQuery ? [searchQuery] : [])].slice(0, 4),
+      doi: item.doi,
+      pmid: item.pmid,
+      journal: journalTitle,
+      volume: item.journalVolume,
+      issue: item.issue,
+      pages: item.pageInfo,
+      sourceRepo: 'Europe PMC / PubMed',
+    });
+  }
+  return out;
+}
+
+async function fetchCrossrefMostCited(
+  searchQuery: string,
+  limitCount = 10
+): Promise<PopularArticleCandidate[]> {
+  const params = new URLSearchParams({
+    query: searchQuery,
+    rows: String(limitCount),
+    sort: 'is-referenced-by-count',
+    order: 'desc',
+    mailto: 'academico@wazzimagiygg.org',
+  });
+  const res = await fetchWithTimeout(`https://api.crossref.org/works?${params.toString()}`, 8500, {
+    Accept: 'application/json',
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as {
+    message?: { items?: CrossrefWorkItem[] };
+  };
+
+  const out: PopularArticleCandidate[] = [];
+  for (const [idx, item] of (json.message?.items || []).entries()) {
+    const mapped = mapCrossrefWorkToCandidate(item, idx, {
+      prefix: 'cr',
+      sourceRepo: 'Crossref DOI Global',
+      defaultTags: ['Ciência e Tecnologia', searchQuery],
+    });
+    if (mapped) out.push(mapped);
+  }
+  return out;
+}
+
+async function fetchOpenAlexMostCited(
+  searchQuery?: string,
+  limitCount = 10
+): Promise<PopularArticleCandidate[]> {
   const base = 'https://api.openalex.org/works';
   const params = new URLSearchParams({
     sort: 'cited_by_count:desc',
@@ -447,7 +816,7 @@ async function fetchOpenAlexMostCited(searchQuery?: string, limitCount = 10): Pr
   if (searchQuery) {
     params.set('search', searchQuery);
   }
-  const res = await fetchWithTimeout(`${base}?${params.toString()}`, 8000, {
+  const res = await fetchWithTimeout(`${base}?${params.toString()}`, 7500, {
     Accept: 'application/json',
   });
   if (!res.ok) return [];
@@ -466,6 +835,12 @@ async function fetchOpenAlexMostCited(searchQuery?: string, limitCount = 10): Pr
       };
       authorships?: Array<{ author?: { display_name?: string } }>;
       concepts?: Array<{ display_name?: string }>;
+      biblio?: {
+        volume?: string;
+        issue?: string;
+        first_page?: string;
+        last_page?: string;
+      };
     }>;
   };
   const works = json.results || [];
@@ -478,10 +853,14 @@ async function fetchOpenAlexMostCited(searchQuery?: string, limitCount = 10): Pr
     const authors = (w.authorships || [])
       .map(a => a.author?.display_name)
       .filter((n): n is string => Boolean(n))
-      .slice(0, 3)
-      .join(', ');
+      .slice(0, 4)
+      .join('; ');
     const venue = w.primary_location?.source?.display_name || 'Periódico Científico Aberto';
     const cited = w.cited_by_count || 0;
+    const pages =
+      w.biblio?.first_page && w.biblio?.last_page
+        ? `${w.biblio.first_page}-${w.biblio.last_page}`
+        : w.biblio?.first_page;
 
     items.push({
       id: `oa_${w.id.split('/').pop() || items.length}`,
@@ -495,12 +874,17 @@ async function fetchOpenAlexMostCited(searchQuery?: string, limitCount = 10): Pr
       language: normalizeLanguage(w.language || 'en'),
       excerpt: abstract.slice(0, 520) || `Artigo científico amplamente citado publicado em ${venue}.`,
       popularityScore: cited,
-      popularityLabel: `${cited.toLocaleString('pt-BR')} citações científicas`,
+      popularityLabel: `${cited.toLocaleString('pt-BR')} citações • OpenAlex`,
       tags: (w.concepts || [])
         .map(c => c.display_name)
         .filter((n): n is string => Boolean(n))
         .slice(0, 4),
       doi: w.doi ? w.doi.replace(/^https?:\/\/doi\.org\//i, '') : undefined,
+      journal: venue,
+      volume: w.biblio?.volume,
+      issue: w.biblio?.issue,
+      pages,
+      sourceRepo: 'OpenAlex',
     });
     if (items.length >= limitCount) break;
   }
@@ -569,6 +953,27 @@ export async function getPopularNonWikipediaArticles(
 }> {
   const tasks: Array<Promise<{ source: string; items: PopularArticleCandidate[] }>> = [];
 
+  if (category === 'scielo') {
+    tasks.push(
+      fetchScieloMostCited(undefined, 14).then(items => ({
+        source: 'SciELO (Brasil/Chile/Espanha)',
+        items,
+      })),
+      fetchDoajArticles('scielo OR brasil OR ciencia', 10).then(items => ({
+        source: 'DOAJ Open Access',
+        items,
+      })),
+      fetchEuropePmcMostCited(undefined, 10).then(items => ({
+        source: 'Europe PMC (Mais Citados)',
+        items,
+      })),
+      fetchOpenAlexMostCited(undefined, 8).then(items => ({
+        source: 'OpenAlex',
+        items,
+      }))
+    );
+  }
+
   if (category === 'all' || category === 'news_br') {
     tasks.push(
       fetchRssSource({
@@ -613,11 +1018,23 @@ export async function getPopularNonWikipediaArticles(
 
   if (category === 'all' || category === 'science') {
     tasks.push(
-      fetchOpenAlexMostCited(undefined, category === 'science' ? 12 : 6).then(items => ({
-        source: 'OpenAlex (Mais Citados)',
+      fetchScieloMostCited(undefined, category === 'science' ? 8 : 5).then(items => ({
+        source: 'SciELO (Mais Citados)',
         items,
       })),
-      fetchSpaceflightNews(category === 'science' ? 10 : 5).then(items => ({
+      fetchDoajArticles(undefined, category === 'science' ? 8 : 4).then(items => ({
+        source: 'DOAJ Open Access',
+        items,
+      })),
+      fetchEuropePmcMostCited(undefined, category === 'science' ? 8 : 4).then(items => ({
+        source: 'Europe PMC',
+        items,
+      })),
+      fetchOpenAlexMostCited(undefined, category === 'science' ? 8 : 4).then(items => ({
+        source: 'OpenAlex',
+        items,
+      })),
+      fetchSpaceflightNews(category === 'science' ? 8 : 4).then(items => ({
         source: 'Spaceflight News / NASA',
         items,
       }))
@@ -658,7 +1075,7 @@ export async function getPopularNonWikipediaArticles(
 
   const deduped = deduplicateArticles(collected).sort((a, b) => b.popularityScore - a.popularityScore);
   return {
-    articles: deduped.slice(0, 36),
+    articles: deduped.slice(0, 38),
     activeSources,
   };
 }
@@ -676,7 +1093,7 @@ export async function searchPopularNonWikipediaArticles(
 
   const hnSearchTask = async (): Promise<{ source: string; items: PopularArticleCandidate[] }> => {
     const res = await fetchWithTimeout(
-      `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=14`,
+      `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=12`,
       7000,
       { Accept: 'application/json' }
     );
@@ -757,68 +1174,14 @@ export async function searchPopularNonWikipediaArticles(
     return { source: 'DEV.to', items };
   };
 
-  const crossrefTask = async (): Promise<{ source: string; items: PopularArticleCandidate[] }> => {
-    const res = await fetchWithTimeout(
-      `https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=8&sort=is-referenced-by-count&order=desc`,
-      7500,
-      { Accept: 'application/json' }
-    );
-    if (!res.ok) return { source: 'Crossref', items: [] };
-    const json = (await res.json()) as {
-      message?: {
-        items?: Array<{
-          DOI?: string;
-          URL?: string;
-          title?: string[];
-          abstract?: string;
-          'container-title'?: string[];
-          'is-referenced-by-count'?: number;
-          author?: Array<{ given?: string; family?: string }>;
-          published?: { 'date-parts'?: number[][] };
-        }>;
-      };
-    };
-    const items: PopularArticleCandidate[] = [];
-    for (const w of json.message?.items || []) {
-      const title = w.title?.[0];
-      const url = w.URL || (w.DOI ? `https://doi.org/${w.DOI}` : '');
-      if (!title || !url || isWikipediaOrSisterDomain(url)) continue;
-      const cited = w['is-referenced-by-count'] || 0;
-      const dateParts = w.published?.['date-parts']?.[0];
-      const publishedAt =
-        dateParts && dateParts.length >= 1
-          ? new Date(Date.UTC(dateParts[0], (dateParts[1] || 1) - 1, dateParts[2] || 1)).toISOString()
-          : new Date().toISOString();
-      const authors = (w.author || [])
-        .map(a => [a.given, a.family].filter(Boolean).join(' '))
-        .filter(Boolean)
-        .slice(0, 3)
-        .join(', ');
-      items.push({
-        id: `cr_${w.DOI || items.length}`,
-        title: stripTagsAndClean(title),
-        url,
-        domain: cleanDomain(url),
-        sourceName: w['container-title']?.[0] || 'Publicação Científica',
-        sourceKind: 'academic',
-        author: authors || 'Pesquisadores',
-        publishedAt,
-        language: 'en',
-        excerpt: w.abstract ? stripTagsAndClean(w.abstract).slice(0, 480) : `Estudo indexado via Crossref com ${cited} citações.`,
-        popularityScore: cited,
-        popularityLabel: `${cited.toLocaleString('pt-BR')} citações (Crossref)`,
-        tags: ['Ciência e Tecnologia', q],
-        doi: w.DOI,
-      });
-    }
-    return { source: 'Crossref Científico', items };
-  };
-
   const settled = await Promise.allSettled([
-    fetchOpenAlexMostCited(q, 10).then(items => ({ source: 'OpenAlex', items })),
+    fetchScieloMostCited(q, 10).then(items => ({ source: 'SciELO Científico', items })),
+    fetchDoajArticles(q, 8).then(items => ({ source: 'DOAJ Open Access', items })),
+    fetchEuropePmcMostCited(q, 8).then(items => ({ source: 'Europe PMC', items })),
+    fetchCrossrefMostCited(q, 8).then(items => ({ source: 'Crossref Científico', items })),
+    fetchOpenAlexMostCited(q, 8).then(items => ({ source: 'OpenAlex', items })),
     hnSearchTask(),
     devToSearchTask(),
-    crossrefTask(),
   ]);
 
   const collected: PopularArticleCandidate[] = [];
@@ -832,8 +1195,350 @@ export async function searchPopularNonWikipediaArticles(
   }
 
   return {
-    articles: deduplicateArticles(collected).sort((a, b) => b.popularityScore - a.popularityScore).slice(0, 30),
+    articles: deduplicateArticles(collected).sort((a, b) => b.popularityScore - a.popularityScore).slice(0, 34),
     activeSources,
+  };
+}
+
+// =========================================================================
+// EXTERNAL WIKIS DISCOVERY & EXTRACTION (WC5.07.PA.00 — EXCEPT WIKIPEDIA)
+// =========================================================================
+
+const PUBLIC_NON_WIKIPEDIA_WIKIS: Array<{
+  siteName: string;
+  apiUrl: string;
+  language: 'pt' | 'en';
+  topicTag: string;
+}> = [
+  {
+    siteName: 'ArchWiki',
+    apiUrl: 'https://wiki.archlinux.org/api.php',
+    language: 'en',
+    topicTag: 'Linux e Sistemas',
+  },
+  {
+    siteName: 'wikiHow PT',
+    apiUrl: 'https://pt.wikihow.com/api.php',
+    language: 'pt',
+    topicTag: 'Guias Práticos',
+  },
+  {
+    siteName: 'Minecraft Wiki',
+    apiUrl: 'https://minecraft.wiki/api.php',
+    language: 'en',
+    topicTag: 'Jogos Digitais',
+  },
+  {
+    siteName: 'Stardew Valley Wiki',
+    apiUrl: 'https://stardewvalleywiki.com/mediawiki/api.php',
+    language: 'en',
+    topicTag: 'Jogos Digitais',
+  },
+  {
+    siteName: 'Terraria Wiki.gg',
+    apiUrl: 'https://terraria.wiki.gg/api.php',
+    language: 'en',
+    topicTag: 'Jogos Digitais',
+  },
+  {
+    siteName: 'RuneScape Wiki',
+    apiUrl: 'https://runescape.wiki/api.php',
+    language: 'en',
+    topicTag: 'MMORPG',
+  },
+];
+
+export async function searchExternalWikiArticles(searchQuery: string): Promise<{
+  articles: PopularArticleCandidate[];
+  activeSources: string[];
+}> {
+  const q = searchQuery.trim() || 'Linux';
+
+  const tasks = PUBLIC_NON_WIKIPEDIA_WIKIS.map(async wiki => {
+    if (isWikipediaOrSisterDomain(wiki.apiUrl)) {
+      return { source: wiki.siteName, items: [] as PopularArticleCandidate[] };
+    }
+    const params = new URLSearchParams({
+      action: 'query',
+      generator: 'search',
+      gsrsearch: q,
+      gsrlimit: '5',
+      prop: 'info|extracts',
+      inprop: 'url',
+      exintro: '1',
+      explaintext: '1',
+      exchars: '340',
+      format: 'json',
+    });
+
+    const res = await fetchWithTimeout(`${wiki.apiUrl}?${params.toString()}`, 7500, {
+      Accept: 'application/json',
+    });
+    if (!res.ok) return { source: wiki.siteName, items: [] as PopularArticleCandidate[] };
+    const json = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            pageid: number;
+            title?: string;
+            fullurl?: string;
+            extract?: string;
+            touched?: string;
+            index?: number;
+          }
+        >;
+      };
+    };
+
+    const pagesObj = json.query?.pages || {};
+    const items: PopularArticleCandidate[] = [];
+    for (const p of Object.values(pagesObj)) {
+      if (!p.title || !p.fullurl || isWikipediaOrSisterDomain(p.fullurl)) continue;
+      items.push({
+        id: `extwiki_${cleanDomain(wiki.apiUrl)}_${p.pageid}`,
+        title: p.title,
+        url: p.fullurl,
+        domain: cleanDomain(p.fullurl),
+        sourceName: wiki.siteName,
+        sourceKind: 'external_wiki',
+        author: `Comunidade ${wiki.siteName}`,
+        publishedAt: p.touched || new Date().toISOString(),
+        language: wiki.language,
+        excerpt: p.extract?.trim() || `Verbete da wiki externa ${wiki.siteName} sobre "${p.title}".`,
+        popularityScore: 800 - (p.index || 1) * 40,
+        popularityLabel: `Wiki Externa • ${wiki.siteName}`,
+        tags: ['Wikis Externos', wiki.topicTag, wiki.siteName],
+        wikiSiteName: wiki.siteName,
+      });
+    }
+    return { source: wiki.siteName, items };
+  });
+
+  const settled = await Promise.allSettled(tasks);
+  const collected: PopularArticleCandidate[] = [];
+  const activeSources: string[] = [];
+
+  for (const res of settled) {
+    if (res.status === 'fulfilled' && res.value.items.length > 0) {
+      activeSources.push(res.value.source);
+      collected.push(...res.value.items);
+    }
+  }
+
+  return {
+    articles: deduplicateArticles(collected).sort((a, b) => b.popularityScore - a.popularityScore),
+    activeSources,
+  };
+}
+
+function deriveWikiTitleFromUrl(urlObj: URL, html?: string): string {
+  const qpTitle = urlObj.searchParams.get('title');
+  if (qpTitle) return decodeURIComponent(qpTitle).replace(/_/g, ' ').trim();
+
+  if (html) {
+    const wgPage = html.match(/"wgPageName"\s*:\s*"([^"]+)"/);
+    if (wgPage?.[1]) {
+      return decodeHtmlEntities(wgPage[1].replace(/_/g, ' '));
+    }
+    const wgTitle = html.match(/"wgTitle"\s*:\s*"([^"]+)"/);
+    if (wgTitle?.[1]) {
+      return decodeHtmlEntities(wgTitle[1]);
+    }
+  }
+
+  const pathname = urlObj.pathname.replace(/\/+$/, '');
+  const m = pathname.match(/\/(?:wiki|title|w|index\.php)\/(.+)$/i);
+  if (m?.[1]) {
+    return decodeURIComponent(m[1]).replace(/_/g, ' ').trim();
+  }
+  const lastSeg = pathname.split('/').filter(Boolean).pop();
+  return lastSeg ? decodeURIComponent(lastSeg).replace(/_/g, ' ').trim() : '';
+}
+
+function discoverMediaWikiApiUrls(urlObj: URL, html?: string): string[] {
+  const candidates = new Set<string>();
+  if (html) {
+    const rsd = html.match(/<link[^>]+rel=["']EditURI["'][^>]+href=["']([^"']+)["']/i);
+    if (rsd?.[1]) {
+      const cleaned = rsd[1].replace(/\?action=rsd.*$/i, '').replace(/^\/\//, `${urlObj.protocol}//`);
+      try {
+        const resolved = new URL(cleaned, urlObj.origin).toString();
+        if (!isWikipediaOrSisterDomain(resolved)) candidates.add(resolved);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  candidates.add(`${urlObj.origin}/api.php`);
+  candidates.add(`${urlObj.origin}/w/api.php`);
+  candidates.add(`${urlObj.origin}/mediawiki/api.php`);
+  return Array.from(candidates);
+}
+
+export async function extractExternalWikiFromUrl(input: {
+  url: string;
+  fallbackTitle?: string;
+  fallbackSiteName?: string;
+}): Promise<ExtractedArticlePayload> {
+  const validation = validateExternalArticleUrl(input.url);
+  if (!validation.valid) {
+    throw new Error(validation.error);
+  }
+
+  const parsedUrl = validation.url;
+  let finalUrl = parsedUrl.toString();
+  let html = '';
+
+  try {
+    const htmlRes = await fetchWithTimeout(finalUrl, 10000);
+    if (htmlRes.url) {
+      const redirectCheck = validateExternalArticleUrl(htmlRes.url);
+      if (!redirectCheck.valid) {
+        throw new Error(redirectCheck.error);
+      }
+      finalUrl = htmlRes.url;
+    }
+    if (htmlRes.ok) {
+      const ct = htmlRes.headers.get('content-type') || '';
+      if (/html|xml|text/i.test(ct)) {
+        html = await htmlRes.text();
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('Wikipédia')) throw err;
+  }
+
+  const finalUrlObj = new URL(finalUrl);
+  const finalDomain = cleanDomain(finalUrl);
+  const candidateTitle = input.fallbackTitle?.trim() || deriveWikiTitleFromUrl(finalUrlObj, html);
+  const apiCandidates = discoverMediaWikiApiUrls(finalUrlObj, html);
+
+  // Try MediaWiki API extraction first (preserves real wikitext, categories, revision author & sitename)
+  if (candidateTitle) {
+    for (const apiUrl of apiCandidates) {
+      try {
+        const params = new URLSearchParams({
+          action: 'query',
+          titles: candidateTitle,
+          prop: 'revisions|categories|info|extlinks',
+          rvprop: 'content|timestamp|user',
+          rvslots: 'main',
+          inprop: 'url',
+          cllimit: '25',
+          ellimit: '12',
+          meta: 'siteinfo',
+          siprop: 'general',
+          format: 'json',
+        });
+
+        const apiRes = await fetchWithTimeout(`${apiUrl}?${params.toString()}`, 7000, {
+          Accept: 'application/json',
+        });
+        if (!apiRes.ok) continue;
+        const ct = apiRes.headers.get('content-type') || '';
+        if (!ct.includes('json')) continue;
+
+        const data = (await apiRes.json()) as {
+          query?: {
+            general?: { sitename?: string; lang?: string };
+            pages?: Record<
+              string,
+              {
+                missing?: string;
+                title?: string;
+                fullurl?: string;
+                revisions?: Array<{
+                  user?: string;
+                  timestamp?: string;
+                  slots?: { main?: { '*'?: string } };
+                  '*'?: string;
+                }>;
+                categories?: Array<{ title?: string }>;
+                extlinks?: Array<{ '*'?: string }>;
+              }
+            >;
+          };
+        };
+
+        const pages = Object.values(data.query?.pages || {});
+        const page = pages[0];
+        if (!page || page.missing !== undefined) continue;
+
+        const rawWikitext =
+          page.revisions?.[0]?.slots?.main?.['*'] || page.revisions?.[0]?.['*'] || '';
+        if (!rawWikitext.trim()) continue;
+
+        const siteName =
+          input.fallbackSiteName || data.query?.general?.sitename || finalDomain;
+        const wikiCats = (page.categories || [])
+          .map(c => (c.title || '').replace(/^(?:Category|Categoria):/i, '').trim())
+          .filter(Boolean);
+        const extLinks = (page.extlinks || [])
+          .map(l => l['*'] || '')
+          .filter(u => /^https?:\/\//i.test(u) && !isWikipediaOrSisterDomain(u))
+          .slice(0, 8)
+          .map(u => ({
+            title: cleanDomain(u) || 'Referência externa',
+            url: u,
+            domain: cleanDomain(u),
+          }));
+
+        const { sections } = html
+          ? extractMainContentAndLinks(html, finalUrl)
+          : { sections: [] };
+
+        return {
+          url: parsedUrl.toString(),
+          finalUrl: page.fullurl || finalUrl,
+          domain: finalDomain,
+          title: page.title || candidateTitle,
+          sourceName: siteName,
+          wikiSiteName: siteName,
+          sourceKind: 'external_wiki',
+          author: page.revisions?.[0]?.user || `Colaboradores de ${siteName}`,
+          publishedAt: page.revisions?.[0]?.timestamp || new Date().toISOString(),
+          language: normalizeLanguage(data.query?.general?.lang || 'en'),
+          excerpt: `Artigo importado e adaptado de ${siteName} (${finalDomain}) sem Wikipédia.`,
+          sections:
+            sections.length > 0
+              ? sections
+              : [
+                  {
+                    heading: 'Conteúdo Adaptado da Wiki Externa',
+                    paragraphs: [rawWikitext.slice(0, 700)],
+                  },
+                ],
+          externalSources: extLinks,
+          tags: ['Wikis Externos', siteName, ...wikiCats.slice(0, 3)],
+          wikiCategories: wikiCats,
+          rawWikitext: rawWikitext.slice(0, 260000),
+          popularityLabel: `Wiki Externa • ${siteName}`,
+          extractionMode: 'mediawiki-api',
+          extractionNote: `Extraído via MediaWiki API (${apiUrl}) de ${siteName} e adaptado ao padrão do Wiki.`,
+        };
+      } catch {
+        // Try next candidate MediaWiki endpoint or fall back to HTML wiki parser
+      }
+    }
+  }
+
+  // Fallback to semantic HTML extraction for non-MediaWiki wikis (DokuWiki, Wikidot, BookStack, GitHub Wiki)
+  const extractedHtml = await extractArticleFromUrl({
+    url: finalUrl,
+    fallbackTitle: input.fallbackTitle || candidateTitle,
+    fallbackSource: input.fallbackSiteName || finalDomain,
+    fallbackSourceKind: 'external_wiki',
+    fallbackTags: ['Wikis Externos', input.fallbackSiteName || finalDomain],
+    fallbackWikiSiteName: input.fallbackSiteName || finalDomain,
+    popularityLabel: `Wiki Externa • ${input.fallbackSiteName || finalDomain}`,
+  });
+
+  return {
+    ...extractedHtml,
+    sourceKind: 'external_wiki',
+    wikiSiteName: extractedHtml.sourceName,
   };
 }
 
@@ -885,17 +1590,21 @@ function extractJsonLdData(html: string): JsonLdExtracted {
     if (/Article|NewsArticle|BlogPosting|ScholarlyArticle|WebPage|Report/i.test(rawType)) {
       if (!out.title && typeof rec.headline === 'string') out.title = decodeHtmlEntities(rec.headline);
       if (!out.title && typeof rec.name === 'string') out.title = decodeHtmlEntities(rec.name);
-      if (!out.description && typeof rec.description === 'string') out.description = decodeHtmlEntities(rec.description);
+      if (!out.description && typeof rec.description === 'string')
+        out.description = decodeHtmlEntities(rec.description);
       if (!out.datePublished && typeof rec.datePublished === 'string') out.datePublished = rec.datePublished;
-      if (!out.articleBody && typeof rec.articleBody === 'string') out.articleBody = decodeHtmlEntities(rec.articleBody);
+      if (!out.articleBody && typeof rec.articleBody === 'string')
+        out.articleBody = decodeHtmlEntities(rec.articleBody);
 
       if (!out.author && rec.author) {
         if (typeof rec.author === 'string') out.author = decodeHtmlEntities(rec.author);
         else if (Array.isArray(rec.author)) {
           const names = rec.author
-            .map(a => (typeof a === 'object' && a ? String((a as Record<string, unknown>).name || '') : String(a)))
+            .map(a =>
+              typeof a === 'object' && a ? String((a as Record<string, unknown>).name || '') : String(a)
+            )
             .filter(Boolean);
-          if (names.length) out.author = decodeHtmlEntities(names.slice(0, 3).join(', '));
+          if (names.length) out.author = decodeHtmlEntities(names.slice(0, 4).join('; '));
         } else if (typeof rec.author === 'object' && rec.author) {
           const name = (rec.author as Record<string, unknown>).name;
           if (typeof name === 'string') out.author = decodeHtmlEntities(name);
@@ -929,26 +1638,34 @@ function extractJsonLdData(html: string): JsonLdExtracted {
   return out;
 }
 
-function extractMainContentAndLinks(html: string, baseUrl: string): {
+function extractMainContentAndLinks(
+  html: string,
+  baseUrl: string
+): {
   sections: Array<{ heading: string; paragraphs: string[] }>;
   externalSources: Array<{ title: string; url: string; domain: string }>;
 } {
-  // Isolate <article> or <main> if present to avoid nav/footer noise
+  const mwMatch = html.match(/<div[^>]+id=["']mw-content-text["'][^>]*>([\s\S]*?)<\/div>\s*(?:<!--|<footer>|<div[^>]+id=["']catlinks)/i);
   const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
   const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
-  const scopeHtml = (articleMatch?.[1] && articleMatch[1].length > 500)
-    ? articleMatch[1]
-    : (mainMatch?.[1] && mainMatch[1].length > 500)
-    ? mainMatch[1]
-    : html;
+  const scopeHtml =
+    mwMatch?.[1] && mwMatch[1].length > 400
+      ? mwMatch[1]
+      : articleMatch?.[1] && articleMatch[1].length > 500
+      ? articleMatch[1]
+      : mainMatch?.[1] && mainMatch[1].length > 500
+      ? mainMatch[1]
+      : html;
 
   const cleanedScope = scopeHtml
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, '')
-    .replace(/<(?:nav|header|footer|aside|form|iframe|svg)\b[\s\S]*?<\/(?:nav|header|footer|aside|form|iframe|svg)>/gi, '');
+    .replace(
+      /<(?:nav|header|footer|aside|form|iframe|svg)\b[\s\S]*?<\/(?:nav|header|footer|aside|form|iframe|svg)>/gi,
+      ''
+    );
 
-  // Extract external outbound references from article body (excluding Wikipedia & self social share)
   const baseDomain = cleanDomain(baseUrl);
   const seenExternalUrls = new Set<string>();
   const externalSources: Array<{ title: string; url: string; domain: string }> = [];
@@ -963,7 +1680,11 @@ function extractMainContentAndLinks(html: string, baseUrl: string): {
 
     const domain = cleanDomain(href);
     if (!domain || domain === baseDomain) continue;
-    if (/twitter\.com\/intent|facebook\.com\/sharer|linkedin\.com\/share|whatsapp\.com|t\.me\/share|mailto:|javascript:/i.test(href)) {
+    if (
+      /twitter\.com\/intent|facebook\.com\/sharer|linkedin\.com\/share|whatsapp\.com|t\.me\/share|mailto:|javascript:/i.test(
+        href
+      )
+    ) {
       continue;
     }
 
@@ -978,7 +1699,6 @@ function extractMainContentAndLinks(html: string, baseUrl: string): {
     if (externalSources.length >= 6) break;
   }
 
-  // Extract headings and paragraphs in document order
   const sections: Array<{ heading: string; paragraphs: string[] }> = [];
   let currentHeading = 'Conteúdo Principal';
   let currentParagraphs: string[] = [];
@@ -1004,7 +1724,11 @@ function extractMainContentAndLinks(html: string, baseUrl: string): {
     }
 
     if (innerText.length < 45) continue;
-    if (/^(cookie|accept all|subscribe|sign in|read more|compartilhar|leia também|assine|publicidade)/i.test(innerText)) {
+    if (
+      /^(cookie|accept all|subscribe|sign in|read more|compartilhar|leia também|assine|publicidade)/i.test(
+        innerText
+      )
+    ) {
       continue;
     }
     const fingerprint = innerText.slice(0, 80).toLowerCase();
@@ -1029,13 +1753,20 @@ export async function extractArticleFromUrl(input: {
   fallbackTitle?: string;
   fallbackAuthor?: string;
   fallbackSource?: string;
-  fallbackSourceKind?: 'news' | 'tech' | 'academic' | 'science' | 'web';
+  fallbackSourceKind?: ArticleSourceKind;
   fallbackExcerpt?: string;
   fallbackPublishedAt?: string;
   fallbackLanguage?: 'pt' | 'en' | 'other';
   fallbackTags?: string[];
   fallbackDoi?: string;
   fallbackImageUrl?: string;
+  fallbackJournal?: string;
+  fallbackVolume?: string;
+  fallbackIssue?: string;
+  fallbackPages?: string;
+  fallbackPmid?: string;
+  fallbackSourceRepo?: string;
+  fallbackWikiSiteName?: string;
   popularityLabel?: string;
 }): Promise<ExtractedArticlePayload> {
   const validation = validateExternalArticleUrl(input.url);
@@ -1051,7 +1782,7 @@ export async function extractArticleFromUrl(input: {
   let fetchErrorNote = '';
 
   try {
-    const response = await fetchWithTimeout(parsedUrl.toString(), 10000);
+    const response = await fetchWithTimeout(parsedUrl.toString(), 9500);
     if (response.url) {
       const redirectCheck = validateExternalArticleUrl(response.url);
       if (!redirectCheck.valid) {
@@ -1068,7 +1799,7 @@ export async function extractArticleFromUrl(input: {
         fetchErrorNote = `Tipo de conteúdo (${contentType}) processado via metadados.`;
       }
     } else {
-      fetchErrorNote = `O site de origem retornou HTTP ${response.status}; importando com resumo e metadados da fonte.`;
+      fetchErrorNote = `O site de origem retornou HTTP ${response.status}; importando com resumo e metadados científicos/editoriais da fonte.`;
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'erro de conexão';
@@ -1082,7 +1813,10 @@ export async function extractArticleFromUrl(input: {
 
   if (!html || html.length < 200) {
     const fallbackParagraphs = input.fallbackExcerpt
-      ? input.fallbackExcerpt.split(/\n+/).map(p => p.trim()).filter(Boolean)
+      ? input.fallbackExcerpt
+          .split(/\n+/)
+          .map(p => p.trim())
+          .filter(Boolean)
       : [`Artigo publicado originalmente em ${input.fallbackSource || finalDomain}.`];
 
     return {
@@ -1106,6 +1840,13 @@ export async function extractArticleFromUrl(input: {
       tags: input.fallbackTags?.length ? input.fallbackTags : ['Artigos Importados'],
       imageUrl: input.fallbackImageUrl,
       doi: input.fallbackDoi,
+      journal: input.fallbackJournal,
+      volume: input.fallbackVolume,
+      issue: input.fallbackIssue,
+      pages: input.fallbackPages,
+      pmid: input.fallbackPmid,
+      sourceRepo: input.fallbackSourceRepo,
+      wikiSiteName: input.fallbackWikiSiteName,
       popularityLabel: input.popularityLabel,
       extractionMode: 'feed-metadata',
       extractionNote: fetchErrorNote || undefined,
@@ -1130,6 +1871,7 @@ export async function extractArticleFromUrl(input: {
 
   const resolvedTitle = (
     input.fallbackTitle?.trim() ||
+    meta.get('citation_title') ||
     jsonLd.title ||
     meta.get('og:title') ||
     meta.get('twitter:title') ||
@@ -1140,8 +1882,12 @@ export async function extractArticleFromUrl(input: {
     .replace(/\s*\|\s*[^|]{2,40}$/, '')
     .trim();
 
+  const resolvedJournal =
+    input.fallbackJournal || meta.get('citation_journal_title') || undefined;
+
   const resolvedSourceName =
     input.fallbackSource?.trim() ||
+    resolvedJournal ||
     jsonLd.publisher ||
     meta.get('og:site_name') ||
     meta.get('application-name') ||
@@ -1149,6 +1895,7 @@ export async function extractArticleFromUrl(input: {
 
   const resolvedAuthor =
     input.fallbackAuthor?.trim() ||
+    meta.get('citation_author') ||
     jsonLd.author ||
     meta.get('author') ||
     meta.get('article:author') ||
@@ -1156,6 +1903,8 @@ export async function extractArticleFromUrl(input: {
     resolvedSourceName;
 
   const resolvedPublished =
+    meta.get('citation_publication_date') ||
+    meta.get('citation_date') ||
     jsonLd.datePublished ||
     meta.get('article:published_time') ||
     meta.get('dc.date') ||
@@ -1200,27 +1949,48 @@ export async function extractArticleFromUrl(input: {
     .filter(k => k.length > 2 && k.length < 40)
     .slice(0, 4);
 
+  const metaFirstPage = meta.get('citation_firstpage');
+  const metaLastPage = meta.get('citation_lastpage');
+  const resolvedPages =
+    input.fallbackPages ||
+    (metaFirstPage && metaLastPage ? `${metaFirstPage}-${metaLastPage}` : metaFirstPage);
+
   return {
     url: parsedUrl.toString(),
     finalUrl,
     domain: finalDomain,
     title: resolvedTitle.slice(0, 240),
     sourceName: resolvedSourceName,
-    sourceKind: input.fallbackSourceKind || 'web',
-    author: resolvedAuthor.slice(0, 95),
+    sourceKind:
+      input.fallbackSourceKind || (resolvedJournal || meta.get('citation_doi') ? 'academic' : 'web'),
+    author: resolvedAuthor.slice(0, 160),
     publishedAt: resolvedPublished,
     language: normalizeLanguage(htmlLang),
     excerpt: (resolvedExcerpt || sections[0]?.paragraphs[0] || '').slice(0, 700),
     sections,
     externalSources,
-    tags: input.fallbackTags?.length ? input.fallbackTags : metaKeywords.length ? metaKeywords : ['Artigos Importados'],
+    tags: input.fallbackTags?.length
+      ? input.fallbackTags
+      : metaKeywords.length
+      ? metaKeywords
+      : ['Artigos Importados'],
     imageUrl: input.fallbackImageUrl || jsonLd.image || meta.get('og:image'),
     doi: input.fallbackDoi || meta.get('citation_doi'),
+    journal: resolvedJournal,
+    volume: input.fallbackVolume || meta.get('citation_volume'),
+    issue: input.fallbackIssue || meta.get('citation_issue'),
+    pages: resolvedPages,
+    pmid: input.fallbackPmid || meta.get('citation_pmid'),
+    sourceRepo:
+      input.fallbackSourceRepo ||
+      (finalDomain.includes('scielo') ? 'SciELO' : undefined),
+    wikiSiteName: input.fallbackWikiSiteName,
     popularityLabel: input.popularityLabel,
     extractionMode: parsedSections.length > 0 ? 'full-html' : 'feed-metadata',
     extractionNote:
       parsedSections.length === 0
-        ? fetchErrorNote || 'O texto completo não pôde ser isolado automaticamente; extraído via metadados OpenGraph/JSON-LD.'
+        ? fetchErrorNote ||
+          'O texto completo não pôde ser isolado automaticamente; extraído via metadados OpenGraph/JSON-LD.'
         : undefined,
   };
 }

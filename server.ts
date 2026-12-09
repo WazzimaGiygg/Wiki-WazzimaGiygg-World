@@ -9,9 +9,12 @@ import {
   getPopularNonWikipediaArticles,
   searchPopularNonWikipediaArticles,
   extractArticleFromUrl,
+  searchExternalWikiArticles,
+  extractExternalWikiFromUrl,
   isWikipediaOrSisterDomain,
   type PopularFeedCategory,
   type PopularArticleCandidate,
+  type ArticleSourceKind,
 } from './server/articleImporter';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,7 +22,8 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
-const WIKI_SITE_VERSION = 'WC1.16.C7.1';
+const WIKI_SITE_VERSION = 'WZM1.9';
+const WIKI_RELEASE_LABEL = 'Update WZM1.9';
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -66,6 +70,7 @@ async function startServer() {
       ok: true,
       domain: 'wikiwazzimagiygg.wazzimagiygg.com',
       version: WIKI_SITE_VERSION,
+      releaseLabel: WIKI_RELEASE_LABEL,
       compliance: ['LGPD (Lei 13.709/2018)', 'Marco Civil da Internet (Lei 12.965/2014)'],
     });
   });
@@ -134,7 +139,7 @@ async function startServer() {
   app.get('/api/import/popular', async (req: Request, res: Response) => {
     try {
       const rawCat = String(req.query.category || 'all');
-      const allowed: PopularFeedCategory[] = ['all', 'news_br', 'tech', 'science', 'world'];
+      const allowed: PopularFeedCategory[] = ['all', 'scielo', 'news_br', 'tech', 'science', 'world'];
       const category: PopularFeedCategory = allowed.includes(rawCat as PopularFeedCategory)
         ? (rawCat as PopularFeedCategory)
         : 'all';
@@ -243,13 +248,20 @@ async function startServer() {
         fallbackTitle?: string;
         fallbackAuthor?: string;
         fallbackSource?: string;
-        fallbackSourceKind?: 'news' | 'tech' | 'academic' | 'science' | 'web';
+        fallbackSourceKind?: ArticleSourceKind;
         fallbackExcerpt?: string;
         fallbackPublishedAt?: string;
         fallbackLanguage?: 'pt' | 'en' | 'other';
         fallbackTags?: string[];
         fallbackDoi?: string;
         fallbackImageUrl?: string;
+        fallbackJournal?: string;
+        fallbackVolume?: string;
+        fallbackIssue?: string;
+        fallbackPages?: string;
+        fallbackPmid?: string;
+        fallbackSourceRepo?: string;
+        fallbackWikiSiteName?: string;
         popularityLabel?: string;
       };
 
@@ -278,6 +290,13 @@ async function startServer() {
         fallbackTags: body.fallbackTags,
         fallbackDoi: body.fallbackDoi,
         fallbackImageUrl: body.fallbackImageUrl,
+        fallbackJournal: body.fallbackJournal,
+        fallbackVolume: body.fallbackVolume,
+        fallbackIssue: body.fallbackIssue,
+        fallbackPages: body.fallbackPages,
+        fallbackPmid: body.fallbackPmid,
+        fallbackSourceRepo: body.fallbackSourceRepo,
+        fallbackWikiSiteName: body.fallbackWikiSiteName,
         popularityLabel: body.popularityLabel,
       });
 
@@ -287,6 +306,127 @@ async function startServer() {
         error instanceof Error ? error.message : 'Erro ao extrair conteúdo do artigo externo.';
       const status = message.includes('Wikipédia') || message.includes('inválid') || message.includes('permitid') ? 400 : 500;
       console.error('Extract URL error:', message);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post('/api/import/search-external-wikis', async (req: Request, res: Response) => {
+    try {
+      const { query, includeWebGrounding = true } = req.body as {
+        query?: string;
+        includeWebGrounding?: boolean;
+      };
+      const trimmed = (query || '').trim() || 'Linux';
+      const baseResult = await searchExternalWikiArticles(trimmed);
+      const articles: PopularArticleCandidate[] = [...baseResult.articles];
+      const activeSources = [...baseResult.activeSources];
+
+      if (includeWebGrounding) {
+        const ai = getGeminiClient();
+        if (ai) {
+          try {
+            const response = await ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: `Encontre artigos enciclopédicos e páginas de wikis públicos independentes sobre "${trimmed}" (EXCETO Wikipédia e Wikimedia: -site:wikipedia.org -site:wikimedia.org -site:wikidata.org). Priorize wikis como Fandom, Wiki.gg, Miraheze, ArchWiki, wikiHow, DokuWiki ou Wikidot.`,
+              config: {
+                tools: [{ googleSearch: {} }],
+              },
+            });
+            const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+            const seenUrls = new Set(articles.map(a => a.url.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase()));
+            let added = 0;
+
+            for (let i = 0; i < chunks.length; i++) {
+              const web = chunks[i]?.web;
+              if (!web?.uri || isWikipediaOrSisterDomain(web.uri)) continue;
+              const norm = web.uri.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
+              if (seenUrls.has(norm)) continue;
+              seenUrls.add(norm);
+
+              let domain = 'wiki';
+              try {
+                domain = new URL(web.uri).hostname.replace(/^www\./, '').toLowerCase();
+              } catch {
+                continue;
+              }
+
+              articles.push({
+                id: `extwiki_gs_${Date.now()}_${i}`,
+                title: (web.title || domain).trim(),
+                url: web.uri,
+                domain,
+                sourceName: domain,
+                sourceKind: 'external_wiki',
+                author: domain,
+                publishedAt: new Date().toISOString(),
+                language: 'pt',
+                excerpt: `Página de wiki externo sobre "${trimmed}" (${domain}, exceto Wikipédia).`,
+                popularityScore: 690 - i * 25,
+                popularityLabel: `Wiki Externa • ${domain}`,
+                tags: ['Wikis Externos', trimmed],
+                wikiSiteName: domain,
+              });
+              added++;
+            }
+
+            if (added > 0) {
+              activeSources.push('Google Search Wikis (Exceto Wikipédia)');
+              articles.sort((a, b) => b.popularityScore - a.popularityScore);
+            }
+          } catch (groundErr) {
+            console.warn('External wiki grounding skipped:', groundErr);
+          }
+        }
+      }
+
+      res.json({
+        articles: articles.slice(0, 30),
+        activeSources,
+      });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Erro ao pesquisar wikis externos.';
+      console.error('External wiki search error:', message);
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/import/extract-wiki', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        url?: string;
+        fallbackTitle?: string;
+        fallbackSiteName?: string;
+      };
+
+      if (!body.url || typeof body.url !== 'string') {
+        res.status(400).json({ error: 'Informe a URL da página no wiki externo.' });
+        return;
+      }
+
+      if (isWikipediaOrSisterDomain(body.url)) {
+        res.status(400).json({
+          error:
+            'Páginas da Wikipédia e projetos Wikimedia são bloqueadas neste importador de wikis externos.',
+        });
+        return;
+      }
+
+      const extracted = await extractExternalWikiFromUrl({
+        url: body.url,
+        fallbackTitle: body.fallbackTitle,
+        fallbackSiteName: body.fallbackSiteName,
+      });
+
+      res.json(extracted);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Erro ao extrair e adaptar página do wiki externo.';
+      const status =
+        message.includes('Wikipédia') || message.includes('inválid') || message.includes('permitid')
+          ? 400
+          : 500;
+      console.error('Extract external wiki error:', message);
       res.status(status).json({ error: message });
     }
   });

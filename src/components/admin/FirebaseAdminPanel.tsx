@@ -45,6 +45,8 @@ const ACTION_LABELS: Record<AdminAuditAction, { label: string; cls: string }> = 
   backup_import: { label: 'Restauração JSON (Upload)', cls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' },
   article_import: { label: 'Importação de Artigo Web', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
   general_data_import: { label: 'Importação de Dados Gerais', cls: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300' },
+  bot_patrol: { label: 'Patrulha de Bots (WZM1.9)', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' },
+  user_notify: { label: 'Aviso em Discussão de Usuário', cls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' },
   system_resync: { label: 'Ressincronização', cls: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300' },
   settings_update: { label: 'Configurações', cls: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300' },
 };

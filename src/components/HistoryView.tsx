@@ -13,6 +13,11 @@ import {
 import { useWiki } from '../context/WikiContext';
 import { PageRevision, WikiPage } from '../types/wiki';
 import { subscribeToPageRevisions, savePage } from '../services/wikiService';
+import {
+  resolveOriginalPageCreator,
+  notifyArticleCreatorOnAction,
+  notifyUserTalkPage,
+} from '../services/userNotificationService';
 import { computeRevisionDiff, DiffRow } from '../core/diff';
 import { parseWikitext } from '../core/parser';
 
@@ -167,7 +172,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
     try {
       setRollbackError(null);
       setRevertingRevId(targetRev.revId);
-      await savePage({
+      const preResolvedCreator = page
+        ? await resolveOriginalPageCreator(page).catch(() => null)
+        : null;
+      const latestRevAuthor = revisions[0]?.author;
+      const latestRevAuthorId = revisions[0]?.authorId;
+
+      const saved = await savePage({
         slug,
         title: page?.title || slug.replace(/_/g, ' '),
         content: targetRev.content,
@@ -175,7 +186,51 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
         author: currentUser.username,
         authorId: currentUser.uid,
         minorEdit: false,
+        user: currentUser,
       });
+
+      // Notify article creator on their Talk Page (WZM1.9.1RP.42)
+      await notifyArticleCreatorOnAction({
+        page: saved,
+        category: 'reversao_artigo',
+        topicTitle: `Reversão de edição na página "${saved.title}"`,
+        details: `O conteúdo da página "${saved.title}" criada por você foi revertido para a revisão de ${targetRev.author}.`,
+        reason: `Reversão aplicada por ${currentUser.username} via Histórico de Revisões.`,
+        performedBy: currentUser.username,
+        performedByUid: currentUser.uid,
+        performedByRole: currentUser.isBureaucrat
+          ? 'Burocrata'
+          : currentUser.isAdmin
+          ? 'Administrador'
+          : 'Reversor / Editor',
+        skipIfSelf: !(currentUser.isAdmin || currentUser.isBureaucrat),
+        preResolvedCreator,
+      }).catch(() => {});
+
+      // Also notify the author of the reverted revision if different from actor and creator
+      if (
+        latestRevAuthor &&
+        latestRevAuthor !== currentUser.username &&
+        latestRevAuthor !== preResolvedCreator?.author
+      ) {
+        await notifyUserTalkPage({
+          targetUsername: latestRevAuthor,
+          targetUid: latestRevAuthorId,
+          category: 'reversao_artigo',
+          topicTitle: `Sua edição em "${saved.title}" foi revertida`,
+          details: `A edição mais recente atribuída a você em "${saved.title}" foi revertida para a revisão de ${targetRev.author}.`,
+          reason: `Reversão realizada por ${currentUser.username}.`,
+          performedBy: currentUser.username,
+          performedByUid: currentUser.uid,
+          performedByRole: currentUser.isBureaucrat
+            ? 'Burocrata'
+            : currentUser.isAdmin
+            ? 'Administrador'
+            : 'Reversor / Editor',
+          relatedPageSlug: saved.slug,
+          relatedPageTitle: saved.title,
+        }).catch(() => {});
+      }
 
       setConfirmRollbackRev(null);
       setViewingRev(null);

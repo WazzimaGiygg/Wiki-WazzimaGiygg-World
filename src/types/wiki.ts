@@ -364,6 +364,8 @@ export type AdminAuditAction =
   | 'backup_import'
   | 'article_import'
   | 'general_data_import'
+  | 'bot_patrol'
+  | 'user_notify'
   | 'system_resync'
   | 'settings_update';
 

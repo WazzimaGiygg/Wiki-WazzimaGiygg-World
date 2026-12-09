@@ -1,7 +1,7 @@
 import React from 'react';
 import { Monitor, Moon, Layout, Settings, ShieldCheck, BookOpen, Scale, Globe } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
-import { WIKI_SITE_VERSION, WIKI_SITE_DOMAIN } from '../core/version';
+import { WIKI_SITE_VERSION, WIKI_SITE_DOMAIN, WIKI_VERSION_LABEL } from '../core/version';
 import { LEGAL_COMPLIANCE_INFO } from '../core/compliance';
 import { FooterBadges } from './FooterBadges';
 
@@ -206,7 +206,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenSettings }) => {
                 {settings.sitename}
               </strong>{' '}
               <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                {WIKI_SITE_VERSION}
+                {WIKI_VERSION_LABEL}
               </span>{' '}
               •{' '}
               <span className="inline-flex items-center gap-1">

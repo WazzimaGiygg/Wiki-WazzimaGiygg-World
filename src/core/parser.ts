@@ -217,8 +217,56 @@ export function parseWikitext(
     });
   }
 
-  // 7. Process Fallback Built-in Notices if {{Aviso|...}} wasn't overridden by Predefinição:Aviso
+  // 7. Process Fallback Built-in Notices if {{Aviso|...}} or {{Reavaliar conteúdo|...}} wasn't overridden
   if (isExtActive('templates-transclusion')) {
+    text = text.replace(/\{\{Reavaliar(?:_| )conteúdo\|([\s\S]*?)\}\}/gi, (_, rawArgs) => {
+      const argsMap: Record<string, string> = {};
+      splitTopLevel(rawArgs, '|').forEach(part => {
+        const eqIdx = part.indexOf('=');
+        if (eqIdx > 0) {
+          argsMap[part.slice(0, eqIdx).trim().toLowerCase()] = part.slice(eqIdx + 1).trim();
+        } else if (!argsMap['motivo']) {
+          argsMap['motivo'] = part.trim();
+        }
+      });
+      const motivo = argsMap['motivo'] || 'Este artigo foi sinalizado para revisão editorial.';
+      const tipo = argsMap['tipo'] ? ` <span class="ml-1 inline-block px-1.5 py-0.5 rounded bg-red-200/80 dark:bg-red-900 text-[10px] font-mono uppercase">${escapeHtml(argsMap['tipo'])}</span>` : '';
+      const dupLine = argsMap['duplicado_de']
+        ? `<div class="mt-1">Possível duplicado de: <strong>${parseInlineWikitext(`[[${argsMap['duplicado_de']}]]`, existingPages)}</strong>.</div>`
+        : '';
+      const metaBits = [
+        argsMap['bot'] ? `<span>Verificado por: <code>${escapeHtml(argsMap['bot'])}</code></span>` : '',
+        argsMap['data'] ? `<span>Data: ${escapeHtml(argsMap['data'])}</span>` : '',
+        '<span>Ciclo WZM1.9 (WZM1.9.1DU.42)</span>',
+      ].filter(Boolean).join('');
+      return `<div class="my-3 p-3.5 rounded border border-red-400 dark:border-red-800 border-l-[6px] border-l-red-600 bg-red-50/95 dark:bg-red-950/45 text-xs text-red-950 dark:text-red-100 flex items-start gap-3 shadow-xs"><span class="text-xl leading-none shrink-0 mt-0.5">🤖</span><div class="min-w-0 flex-1 space-y-1"><div class="font-bold text-sm text-red-900 dark:text-red-200">O conteúdo tem que ser reavaliado${tipo}</div><div class="leading-relaxed">${parseInlineWikitext(motivo, existingPages)}${dupLine}</div><div class="text-[11px] text-red-800/85 dark:text-red-300/90 flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5">${metaBits}</div></div></div>`;
+    });
+
+    text = text.replace(/\{\{Notificação(?:_| )administrativa\|([\s\S]*?)\}\}/gi, (_, rawArgs) => {
+      const argsMap: Record<string, string> = {};
+      splitTopLevel(rawArgs, '|').forEach(part => {
+        const eqIdx = part.indexOf('=');
+        if (eqIdx > 0) {
+          argsMap[part.slice(0, eqIdx).trim().toLowerCase()] = part.slice(eqIdx + 1).trim();
+        } else if (!argsMap['motivo']) {
+          argsMap['motivo'] = part.trim();
+        }
+      });
+      const assunto = argsMap['assunto'] || 'Notificação de Ação Administrativa / Editorial';
+      const pageLine = argsMap['página']
+        ? `<strong>Página envolvida:</strong> ${parseInlineWikitext(`[[${argsMap['página']}]]`, existingPages)}<br />`
+        : '';
+      const motivoLine = argsMap['motivo']
+        ? `<strong>Detalhes:</strong> ${parseInlineWikitext(argsMap['motivo'], existingPages)}`
+        : '';
+      const metaBits = [
+        argsMap['responsável'] ? `<span>Ação por: <strong>${escapeHtml(argsMap['responsável'])}</strong></span>` : '',
+        argsMap['data'] ? `<span>Em: ${escapeHtml(argsMap['data'])}</span>` : '',
+        '<span>Registro automático WZM1.9.1RP.42</span>',
+      ].filter(Boolean).join('');
+      return `<div class="my-2.5 p-3.5 rounded border border-indigo-300 dark:border-indigo-800 border-l-[6px] border-l-indigo-600 bg-indigo-50/90 dark:bg-indigo-950/35 text-xs text-indigo-950 dark:text-indigo-100 flex items-start gap-3 shadow-2xs"><span class="text-lg leading-none shrink-0 mt-0.5">📬</span><div class="min-w-0 flex-1 space-y-1"><div class="font-bold text-sm">${escapeHtml(assunto)}</div><div class="leading-relaxed">${pageLine}${motivoLine}</div><div class="text-[11px] text-indigo-800/85 dark:text-indigo-300/90 flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5">${metaBits}</div></div></div>`;
+    });
+
     text = text.replace(/\{\{(?:Aviso|Notice)\|([\s\S]*?)\}\}/gi, (_, noticeContent) => {
       return `<div class="my-3 p-3 bg-amber-50 dark:bg-amber-950/40 border-l-4 border-amber-500 rounded text-sm text-amber-900 dark:text-amber-200 flex items-start gap-2 shadow-xs">
       <span class="text-amber-600 dark:text-amber-400 font-bold">ℹ</span>
@@ -1174,7 +1222,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
     const cleanTarget = normalizedTarget.replace(/\s+/g, '_');
     const label = rawParams ? rawParams.trim() : normalizedTarget;
 
-    const isSpecialValidRoute = /^(?:Especial|Special):(?:Diff\/|Páginas_especiais|Paginas_especiais|Todas_as_páginas|Mudanças_recentes|RecentChanges|Categorias|Categories|Versão|Version|Extensões|Extensions|Carregar_arquivo|Carregar_ficheiro|Upload|Privacidade|LGPD|Aplicativo|App|PWA|ArbCom|Conselho_de_Arbitragem|Denúncias|Denuncias|UCoC|Administração|Administracao|CheckUser|Pedidos_LGPD|Discussão_Administrativa|Desbloqueio|GitHubSync|Atualizações|SEO|Banco_de_Dados|Firebase|Páginas_protegidas)/i.test(cleanTarget);
+    const isSpecialValidRoute = /^(?:Especial|Special):(?:Diff\/|Páginas_especiais|Paginas_especiais|Todas_as_páginas|Mudanças_recentes|RecentChanges|Categorias|Categories|Versão|Version|Extensões|Extensions|Carregar_arquivo|Carregar_ficheiro|Upload|Privacidade|LGPD|Aplicativo|App|PWA|ArbCom|Conselho_de_Arbitragem|Denúncias|Denuncias|UCoC|Administração|Administracao|CheckUser|Pedidos_LGPD|Discussão_Administrativa|Desbloqueio|GitHubSync|Atualizações|SEO|Banco_de_Dados|Firebase|Páginas_protegidas|Importar_artigos|Importar_dados)/i.test(cleanTarget);
     const pageExists =
       isSpecialValidRoute || existingPages.has(cleanTarget) || existingPages.has(normalizedTarget);
 

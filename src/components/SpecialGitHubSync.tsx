@@ -23,6 +23,8 @@ import {
   OFFICIAL_REPO_URL,
 } from '../services/githubService';
 import { savePage } from '../services/wikiService';
+import { normalizeTextToWikiMarkdown } from '../utils/wikiMarkdownStandardizer';
+import { buildMultiFormatReferencesWikitextSection } from '../utils/wikiCitations';
 
 export const SpecialGitHubSync: React.FC = () => {
   const { currentUser, navigateToPage, loginWithGoogle } = useWiki();
@@ -76,6 +78,24 @@ export const SpecialGitHubSync: React.FC = () => {
         })
         .join('\n');
 
+      const normalizedReadmeSection = readme
+        ? `\n\n== Documentação Sincronizada do Repositório (Padronizada em Wikitexto) ==\n${normalizeTextToWikiMarkdown(readme).slice(0, 24000)}`
+        : '';
+
+      const now = new Date();
+      const repoRefSection = buildMultiFormatReferencesWikitextSection({
+        title: 'Repositório GitHub WikiWazzimaGiygg',
+        authors: ['WazzimaGiygg'],
+        sourceName: 'GitHub',
+        sourceKind: 'web',
+        publisher: 'GitHub',
+        year: String(now.getFullYear()),
+        accessDatePt: now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }),
+        accessDateIso: now.toISOString().slice(0, 10),
+        url: repoInfo.html_url,
+        language: 'pt',
+      });
+
       const wikitext = `{{Infobox software
 | nome = Repositório Oficial WikiWazzimaGiygg
 | url = ${repoInfo.html_url}
@@ -84,10 +104,10 @@ export const SpecialGitHubSync: React.FC = () => {
 | issues = ${repoInfo.open_issues_count}
 | branch_padrão = ${repoInfo.default_branch}
 | licença = ${repoInfo.license?.name || 'GPL-2.0-or-later'}
-| sincronizado_em = ${new Date().toLocaleString('pt-BR')}
+| sincronizado_em = ${now.toLocaleString('pt-BR')}
 }}
 
-Este artigo reúne os dados e atualizações sincronizados em tempo real a partir do repositório oficial no GitHub: '''[${repoInfo.html_url} ${OFFICIAL_REPO_NAME}]'''.
+Este artigo reúne os dados e atualizações sincronizados em tempo real a partir do repositório oficial no GitHub: '''[${repoInfo.html_url} ${OFFICIAL_REPO_NAME}]'''.<ref>{{Citar web|url=${repoInfo.html_url}|título=Repositório Oficial ${OFFICIAL_REPO_NAME}|autor=WazzimaGiygg|obra=GitHub|data=${now.getFullYear()}|acessodata=${now.toLocaleDateString('pt-BR')}|língua=pt}}</ref>
 
 == Descrição Oficial ==
 ${repoInfo.description}
@@ -104,7 +124,12 @@ ${repoInfo.description}
 ${commitListWikitext}
 
 == Arquitetura e Estrutura ==
-O '''WikiWazzimaGiygg''' foi desenvolvido em TypeScript e executa sobre o Google Cloud Firestore em tempo real. Todas as páginas, discussões e extensões dinâmicas são sincronizadas diretamente com as coleções do Firestore.
+O '''WikiWazzimaGiygg''' foi desenvolvido em TypeScript e executa sobre o Google Cloud Firestore em tempo real. Todas as páginas, discussões e extensões dinâmicas são sincronizadas diretamente com as coleções do Firestore.${normalizedReadmeSection}
+
+== Referências ==
+<references />
+
+${repoRefSection}
 
 [[Categoria:Git]]
 [[Categoria:Código Fonte]]

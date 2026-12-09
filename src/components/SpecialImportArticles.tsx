@@ -27,11 +27,13 @@ import { parseWikitext, slugify } from '../core/parser';
 import {
   convertExtractedArticleToWikitext,
   extractExternalArticle,
+  extractExternalWikiFromUrl,
   fetchPopularInternetArticles,
   importWikiArticleToDatabase,
   isWikipediaOrSisterUrl,
   PopularArticleCandidate,
   PopularFeedCategory,
+  searchExternalWikiArticles,
   searchPopularInternetArticles,
   WikiImportDraft,
 } from '../services/articleImportService';
@@ -52,9 +54,14 @@ const FEED_CATEGORY_OPTIONS: Array<{
   hint: string;
 }> = [
   { id: 'all', label: 'Mais Lidos (Geral)', hint: 'Agregado multi-fonte em tempo real' },
+  {
+    id: 'scielo',
+    label: 'SciELO & Biblioteca Científica',
+    hint: 'SciELO (Brasil/Chile/Espanha), DOAJ, Europe PMC e OpenAlex em tempo real',
+  },
   { id: 'news_br', label: 'Brasil & Notícias', hint: 'BBC Brasil, Agência Brasil, G1 Tech' },
   { id: 'tech', label: 'Tecnologia & Código', hint: 'Hacker News Top, DEV.to Mais Lidos' },
-  { id: 'science', label: 'Ciência & Acadêmico', hint: 'OpenAlex (+ citados), SpaceNews/NASA' },
+  { id: 'science', label: 'Ciência & Acadêmico', hint: 'SciELO, DOAJ, Europe PMC, OpenAlex e NASA/SpaceNews' },
   { id: 'world', label: 'Mundo & Ciência', hint: 'BBC World News, Ars Technica' },
 ];
 
@@ -68,6 +75,8 @@ function getSourceKindLabel(kind: PopularArticleCandidate['sourceKind']): string
       return 'Científico';
     case 'science':
       return 'Ciência';
+    case 'external_wiki':
+      return 'Wiki Externo';
     default:
       return 'Web';
   }
@@ -86,7 +95,15 @@ export const SpecialImportArticles: React.FC = () => {
 
   const canImport = !currentUser.isAnonymous && !currentUser.isBlocked && (isAdmin || isBureaucrat);
 
-  const [activeTab, setActiveTab] = useState<'popular' | 'url' | 'preview'>('popular');
+  const [activeTab, setActiveTab] = useState<'popular' | 'external_wiki' | 'url' | 'preview'>('popular');
+
+  // External Wiki tab state (WC5.07.PA.00)
+  const [wikiSearchQuery, setWikiSearchQuery] = useState('');
+  const [wikiArticles, setWikiArticles] = useState<PopularArticleCandidate[]>([]);
+  const [wikiActiveSources, setWikiActiveSources] = useState<string[]>([]);
+  const [loadingWikis, setLoadingWikis] = useState(false);
+  const [wikiCustomUrl, setWikiCustomUrl] = useState('');
+  const [wikiTitleOverride, setWikiTitleOverride] = useState('');
 
   // Popular feed & search state
   const [feedCategory, setFeedCategory] = useState<PopularFeedCategory>('all');
@@ -305,6 +322,54 @@ export const SpecialImportArticles: React.FC = () => {
     }
   };
 
+  const handleSearchExternalWikis = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setLoadingWikis(true);
+    setExtractError(null);
+    try {
+      const res = await searchExternalWikiArticles({
+        query: wikiSearchQuery.trim() || 'Linux',
+        includeWebGrounding: true,
+      });
+      setWikiArticles(res.articles);
+      setWikiActiveSources(res.activeSources);
+    } catch (err: unknown) {
+      setExtractError(
+        err instanceof Error ? err.message : 'Erro ao pesquisar artigos em wikis externos.'
+      );
+    } finally {
+      setLoadingWikis(false);
+    }
+  };
+
+  const handleExtractExternalWikiUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = wikiCustomUrl.trim();
+    if (!trimmed) return;
+    if (isWikipediaOrSisterUrl(trimmed)) {
+      setExtractError(
+        'Páginas da Wikipédia e domínios Wikimedia estão bloqueados. Informe um wiki externo independente (Fandom, Wiki.gg, Miraheze, ArchWiki, wikiHow, Wikidot, DokuWiki).'
+      );
+      return;
+    }
+    setExtractingId('external_wiki_url');
+    setExtractError(null);
+    try {
+      const extracted = await extractExternalWikiFromUrl(trimmed);
+      const converted = convertExtractedArticleToWikitext(
+        extracted,
+        wikiTitleOverride.trim() || undefined
+      );
+      openDraftEditor(converted);
+    } catch (err: unknown) {
+      setExtractError(
+        err instanceof Error ? err.message : 'Não foi possível adaptar a página do wiki externo.'
+      );
+    } finally {
+      setExtractingId(null);
+    }
+  };
+
   const handleSaveSingleDraft = async () => {
     if (!draft) return;
     if (isAuthBlocked) {
@@ -482,6 +547,11 @@ export const SpecialImportArticles: React.FC = () => {
     [customUrl]
   );
 
+  const wikiCustomUrlIsWikipedia = useMemo(
+    () => Boolean(wikiCustomUrl.trim() && isWikipediaOrSisterUrl(wikiCustomUrl)),
+    [wikiCustomUrl]
+  );
+
   if (!canImport) {
     return (
       <div className="py-4 space-y-5 text-xs">
@@ -591,6 +661,26 @@ export const SpecialImportArticles: React.FC = () => {
           >
             <Flame className="w-3.5 h-3.5" />
             <span>Mais Lidos da Internet</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'external_wiki'}
+            onClick={() => {
+              setActiveTab('external_wiki');
+              if (wikiArticles.length === 0 && !loadingWikis) {
+                handleSearchExternalWikis();
+              }
+            }}
+            className={`px-3 py-1.5 rounded border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              activeTab === 'external_wiki'
+                ? 'bg-[#3366cc] text-white border-[#254b99]'
+                : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Wikis Externos (Exceto Wikipédia)</span>
           </button>
 
           <button
@@ -938,7 +1028,203 @@ export const SpecialImportArticles: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: IMPORT BY EXTERNAL URL */}
+      {/* TAB 2: EXTERNAL WIKIS IMPORTER & ADAPTER (WC5.07.PA.00 — EXCEPT WIKIPEDIA) */}
+      {activeTab === 'external_wiki' && (
+        <div className="space-y-4">
+          <div className="p-4 bg-white dark:bg-[#1a1f2c] border border-[#a2a9b1] dark:border-gray-700 rounded space-y-3">
+            <div className="space-y-1">
+              <h2 className="text-base font-serif font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-[#3366cc]" />
+                <span>Importar e Adaptar Artigos de Wikis Externos (Exceto Wikipédia)</span>
+              </h2>
+              <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
+                Importe páginas diretamente de wikis públicos independentes (ArchWiki, wikiHow, Fandom, Wiki.gg, Miraheze, Wikidot, DokuWiki, BookStack). O motor detecta automaticamente a API MediaWiki (<code>/w/api.php</code> ou <code>/api.php</code>) ou o HTML semântico, converte categorias, tabelas, predefinições e gera todas as referências (ABNT, APA, Vancouver, BibTeX, RIS e Wiki).
+              </p>
+            </div>
+
+            {/* Search across public external wikis */}
+            <form onSubmit={handleSearchExternalWikis} className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[240px]">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={wikiSearchQuery}
+                  onChange={e => setWikiSearchQuery(e.target.value)}
+                  placeholder="Pesquisar em wikis externos (ex: systemd, Minecraft, Docker, Segurança)..."
+                  className="w-full pl-8 pr-3 py-2 bg-[#f8f9fa] dark:bg-gray-950 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs text-gray-900 dark:text-gray-100 focus:outline-hidden focus:border-[#3366cc]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loadingWikis}
+                className="px-3.5 py-2 bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white rounded font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {loadingWikis ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                <span>Buscar em Wikis Externos</span>
+              </button>
+            </form>
+
+            {/* Direct External Wiki URL Form */}
+            <form
+              onSubmit={handleExtractExternalWikiUrl}
+              className="p-3 bg-[#f8f9fa] dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded space-y-2.5"
+            >
+              <div className="font-semibold text-gray-800 dark:text-gray-200">
+                Ou informe diretamente a URL de qualquer página de Wiki externo:
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <input
+                  type="url"
+                  value={wikiCustomUrl}
+                  onChange={e => {
+                    setWikiCustomUrl(e.target.value);
+                    setExtractError(null);
+                  }}
+                  placeholder="https://wiki.archlinux.org/title/Systemd"
+                  className="md:col-span-2 p-2 bg-white dark:bg-gray-950 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs text-gray-900 dark:text-gray-100 focus:outline-hidden focus:border-[#3366cc]"
+                />
+                <input
+                  type="text"
+                  value={wikiTitleOverride}
+                  onChange={e => setWikiTitleOverride(e.target.value)}
+                  placeholder="Título na Wiki (opcional)"
+                  className="p-2 bg-white dark:bg-gray-950 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs text-gray-900 dark:text-gray-100 focus:outline-hidden focus:border-[#3366cc]"
+                />
+              </div>
+              {wikiCustomUrlIsWikipedia && (
+                <p className="text-[11px] text-red-600 dark:text-red-400 font-medium flex items-center gap-1">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Wikipédia e projetos Wikimedia estão bloqueados neste importador.</span>
+                </p>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={extractingId === 'external_wiki_url' || wikiCustomUrlIsWikipedia || !wikiCustomUrl.trim()}
+                  className="px-3.5 py-1.5 bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white rounded font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {extractingId === 'external_wiki_url' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <DownloadCloud className="w-3.5 h-3.5" />
+                  )}
+                  <span>Extrair e Adaptar Página de Wiki Externo</span>
+                </button>
+              </div>
+            </form>
+
+            {wikiActiveSources.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-400">
+                <span className="font-semibold">Wikis conectados (sem Wikipédia):</span>
+                {wikiActiveSources.map(src => (
+                  <span
+                    key={src}
+                    className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+                  >
+                    {src}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {loadingWikis ? (
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-gray-500 dark:text-gray-400">
+              <Loader2 className="w-6 h-6 animate-spin text-[#3366cc]" />
+              <span>Consultando wikis externos (exceto Wikipédia)...</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {wikiArticles.map(article => {
+                const candidateSlug = slugify(article.title.slice(0, 180));
+                const existsInWiki = existingPageSlugs.has(candidateSlug);
+                const isExtracting = extractingId === article.id;
+
+                return (
+                  <article
+                    key={article.id}
+                    className="p-3.5 rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1a1f2c] space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800 font-semibold">
+                          {article.wikiSiteName || article.sourceName}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-mono uppercase">
+                          {article.language}
+                        </span>
+                      </div>
+                      {existsInWiki && (
+                        <button
+                          type="button"
+                          onClick={() => navigateToPage(candidateSlug)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Já existe na Wiki</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <h3 className="text-sm font-serif font-bold text-gray-900 dark:text-gray-100">
+                      {article.title}
+                    </h3>
+
+                    {article.excerpt && (
+                      <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed line-clamp-3">
+                        {article.excerpt}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-800">
+                      <a
+                        href={article.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#0645ad] dark:text-[#6ba4ff] hover:underline truncate max-w-sm"
+                      >
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{article.domain}</span>
+                      </a>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isExtracting}
+                          onClick={() => handlePrepareCandidate(article)}
+                          className="px-2.5 py-1 rounded border border-[#3366cc] text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-50 dark:hover:bg-blue-950/40 font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          {isExtracting ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Eye className="w-3 h-3" />
+                          )}
+                          <span>Preparar Adaptação Wiki</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isExtracting || isAuthBlocked}
+                          onClick={() => handleQuickDirectImport(article)}
+                          className="px-2.5 py-1 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {isExtracting ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <FilePlus2 className="w-3 h-3" />
+                          )}
+                          <span>Adaptar e Salvar no Banco</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: IMPORT BY EXTERNAL URL */}
       {activeTab === 'url' && (
         <div className="p-4 bg-white dark:bg-[#1a1f2c] border border-[#a2a9b1] dark:border-gray-700 rounded space-y-4">
           <div className="space-y-1">

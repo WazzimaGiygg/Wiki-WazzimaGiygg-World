@@ -36,6 +36,10 @@ import {
 } from '../types/wiki';
 import { INITIAL_PAGES } from '../core/defaultPages';
 import { slugify } from '../core/parser';
+import {
+  notifyUserTalkPage,
+  notifyArticleCreatorOnAction,
+} from './userNotificationService';
 
 const WIKI_PAGES_COLLECTION = 'wiki_pages';
 const RECENT_CHANGES_COLLECTION = 'recent_changes';
@@ -1580,6 +1584,44 @@ export async function saveUserRights(params: {
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${USER_ROLES_COLLECTION}/${params.targetUid}`);
   }
+
+  // Automatic User Talk Page notification (WZM1.9.1RP.42)
+  const wasBlockedAdded = added.includes('bloqueado');
+  const wasBlockedRemoved = removed.includes('bloqueado');
+  const category = wasBlockedAdded
+    ? 'bloqueio_conta'
+    : wasBlockedRemoved
+    ? 'desbloqueio_conta'
+    : 'direitos_usuario';
+
+  const topicTitle = wasBlockedAdded
+    ? 'Notificação de bloqueio de conta'
+    : wasBlockedRemoved
+    ? 'Notificação de desbloqueio de conta'
+    : 'Alteração de grupos e permissões de usuário';
+
+  const details = wasBlockedAdded
+    ? `Sua conta (${params.targetName}) foi bloqueada pela administração/burocracia.`
+    : wasBlockedRemoved
+    ? `O bloqueio da sua conta (${params.targetName}) foi removido pela administração.`
+    : `Os privilégios da sua conta (${params.targetName}) foram atualizados pela burocracia.`;
+
+  await notifyUserTalkPage({
+    targetUsername: params.targetName,
+    targetUid: params.targetUid,
+    category,
+    topicTitle,
+    details,
+    reason: logEntry.reason,
+    performedBy: params.bureaucrat.username,
+    performedByUid: params.bureaucrat.uid,
+    performedByRole: 'Burocrata / Administração',
+    extraBullets: [
+      `'''Grupos adicionados:''' ${added.length > 0 ? added.join(', ') : 'nenhum'}`,
+      `'''Grupos removidos:''' ${removed.length > 0 ? removed.join(', ') : 'nenhum'}`,
+      `'''Vigência:''' ${logEntry.expiry}`,
+    ],
+  }).catch(() => {});
 }
 
 // 8. PAGE PROTECTION LEVEL SYSTEM (LOCKED, SEMI-PROTECTED, UNPROTECTED)
@@ -1770,6 +1812,30 @@ export async function setPageProtection(params: {
     reason: `Proteção alterada para [${params.level}]. Motivo: ${params.reason.trim() || 'Sem motivo'}`,
     expiry: params.expiry || 'infinity',
   });
+
+  // Automatic notification to article creator on their Talk Page (WZM1.9.1RP.42)
+  const levelLabel =
+    params.level === 'locked'
+      ? 'Bloqueada (proteção total)'
+      : params.level === 'semi_protected'
+      ? 'Semiprotegida'
+      : 'Desprotegida';
+
+  await notifyArticleCreatorOnAction({
+    page: existingPage,
+    category: 'protecao_pagina',
+    topicTitle: `Alteração de proteção na página "${existingPage.title || slug}" (${levelLabel})`,
+    details: `O nível de proteção da página "${existingPage.title || slug}" criada por você foi alterado de "${previousLevel}" para "${levelLabel}".`,
+    reason: params.reason.trim() || 'Medida preventiva administrativa',
+    performedBy: params.bureaucrat.username,
+    performedByUid: params.bureaucrat.uid,
+    performedByRole: 'Administração',
+    skipIfSelf: false,
+    extraBullets: [
+      `'''Novo nível:''' ${levelLabel}`,
+      `'''Expiração:''' ${params.expiry || 'infinity'}`,
+    ],
+  }).catch(() => {});
 }
 
 /**
@@ -1868,6 +1934,9 @@ export async function updateCheckUserCase(
   updates: Partial<CheckUserCase>
 ): Promise<void> {
   const docRef = doc(db, CHECKUSER_COLLECTION, id);
+  const existingSnap = await getDoc(docRef).catch(() => null);
+  const existingCase = existingSnap?.exists() ? (existingSnap.data() as CheckUserCase) : null;
+
   await setDoc(
     docRef,
     {
@@ -1876,6 +1945,28 @@ export async function updateCheckUserCase(
     },
     { merge: true }
   );
+
+  if (existingCase && updates.status) {
+    const actor = updates.verifiedBy || auth.currentUser?.displayName || 'Verificador CheckUser';
+    const targets = Array.from(
+      new Set([existingCase.suspectedMaster, ...(existingCase.suspectedPuppets || [])])
+    ).filter(Boolean);
+
+    await Promise.all(
+      targets.map(targetName =>
+        notifyUserTalkPage({
+          targetUsername: targetName,
+          category: 'checkuser',
+          topicTitle: `Atualização de Verificação de Contas (CheckUser): ${updates.status}`,
+          details: `O caso de verificação de contas envolvendo "${targetName}" recebeu o parecer "${updates.status}".`,
+          reason: updates.verdictNotes || existingCase.reason,
+          performedBy: actor,
+          performedByUid: auth.currentUser?.uid,
+          performedByRole: 'Verificador / Administração',
+        }).catch(() => {})
+      )
+    );
+  }
 }
 
 // --- 9.2 DISCUSSÃO DE DESBLOQUEIO (UNBLOCK REQUESTS) ---
@@ -1985,6 +2076,24 @@ export async function resolveUnblockRequest(
       console.warn('Could not auto-lift user_roles block:', err);
     }
   }
+
+  // Notify user on their Talk Page about unblock appeal decision (WZM1.9.1RP.42)
+  if (reqData.userName) {
+    await notifyUserTalkPage({
+      targetUsername: reqData.userName,
+      targetUid: reqData.userUid,
+      category: status === 'aprovado' ? 'desbloqueio_conta' : 'acao_administrativa',
+      topicTitle: `Decisão em Pedido de Desbloqueio (${status})`,
+      details:
+        status === 'aprovado'
+          ? 'Seu pedido de desbloqueio foi APROVADO e a restrição de bloqueio foi removida da conta.'
+          : `Seu pedido de desbloqueio recebeu decisão final: ${status}.`,
+      reason: verdictNote,
+      performedBy: reviewerName,
+      performedByUid: auth.currentUser?.uid,
+      performedByRole: 'Administração / Burocracia',
+    }).catch(() => {});
+  }
 }
 
 // --- 9.3 CONSELHO DE ARBITRAGEM (ARBCOM) ---
@@ -2019,6 +2128,20 @@ export async function createArbComCase(
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
+
+  if (data.respondent) {
+    await notifyUserTalkPage({
+      targetUsername: data.respondent,
+      category: 'arbcom',
+      topicTitle: `Abertura de Caso no Conselho de Arbitragem (ArbCom): ${data.title}`,
+      details: `Você foi citado(a) como parte requerida em um processo do Conselho de Arbitragem aberto por "${data.plaintiff}".`,
+      reason: data.summary,
+      performedBy: data.plaintiff || 'Administração',
+      performedByUid: data.plaintiffUid,
+      performedByRole: 'ArbCom / Comunidade',
+    }).catch(() => {});
+  }
+
   return docRef.id;
 }
 
@@ -2027,6 +2150,9 @@ export async function updateArbComCase(
   updates: Partial<ArbComCase>
 ): Promise<void> {
   const docRef = doc(db, ARBCOM_COLLECTION, id);
+  const existingSnap = await getDoc(docRef).catch(() => null);
+  const existingCase = existingSnap?.exists() ? (existingSnap.data() as ArbComCase) : null;
+
   await setDoc(
     docRef,
     {
@@ -2035,6 +2161,22 @@ export async function updateArbComCase(
     },
     { merge: true }
   );
+
+  if (existingCase?.respondent && (updates.status || updates.decision)) {
+    await notifyUserTalkPage({
+      targetUsername: existingCase.respondent,
+      category: 'arbcom',
+      topicTitle: `Deliberação do Conselho de Arbitragem (ArbCom): ${existingCase.title}`,
+      details: `O processo "${existingCase.title}" foi atualizado para o status "${updates.status || existingCase.status}".`,
+      reason: updates.decision || existingCase.summary,
+      performedBy: auth.currentUser?.displayName || 'Conselho de Arbitragem',
+      performedByUid: auth.currentUser?.uid,
+      performedByRole: 'Conselho de Arbitragem (ArbCom)',
+      extraBullets: updates.remedies?.length
+        ? [`'''Determinações / Medidas:''' ${updates.remedies.join('; ')}`]
+        : undefined,
+    }).catch(() => {});
+  }
 }
 
 // --- 9.4 CÓDIGO UNIVERSAL DE CONDUTA (UCOC) ---
@@ -2070,6 +2212,20 @@ export async function createUCoCReport(
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
+
+  if (data.reportedUser) {
+    await notifyUserTalkPage({
+      targetUsername: data.reportedUser,
+      category: 'ucoc',
+      topicTitle: `Registro de Ocorrência ao Código Universal de Conduta (UCoC)`,
+      details: `Uma ocorrência sob a categoria "${data.category}" foi encaminhada para análise administrativa envolvendo sua conta.`,
+      reason: data.description,
+      performedBy: data.reporter || 'Comunidade',
+      performedByUid: data.reporterUid,
+      performedByRole: 'Mediação UCoC',
+    }).catch(() => {});
+  }
+
   return docRef.id;
 }
 
@@ -2080,6 +2236,9 @@ export async function resolveUCoCReport(
   handledBy: string
 ): Promise<void> {
   const docRef = doc(db, UCOC_COLLECTION, id);
+  const existingSnap = await getDoc(docRef).catch(() => null);
+  const existingReport = existingSnap?.exists() ? (existingSnap.data() as UCoCReport) : null;
+
   await setDoc(
     docRef,
     {
@@ -2090,6 +2249,19 @@ export async function resolveUCoCReport(
     },
     { merge: true }
   );
+
+  if (existingReport?.reportedUser) {
+    await notifyUserTalkPage({
+      targetUsername: existingReport.reportedUser,
+      category: 'ucoc',
+      topicTitle: `Resolução de Denúncia UCoC (${status})`,
+      details: `A ocorrência referente ao Código Universal de Conduta (${existingReport.category}) foi encerrada com status "${status}".`,
+      reason: resolution,
+      performedBy: handledBy,
+      performedByUid: auth.currentUser?.uid,
+      performedByRole: 'Administração / Burocracia',
+    }).catch(() => {});
+  }
 }
 
 

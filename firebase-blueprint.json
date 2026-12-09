@@ -288,7 +288,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "enum": ["page_delete", "site_notice_update", "maintenance_toggle", "backup_export", "backup_import", "article_import", "general_data_import", "system_resync", "settings_update"]
+          "enum": ["page_delete", "site_notice_update", "maintenance_toggle", "backup_export", "backup_import", "article_import", "general_data_import", "bot_patrol", "user_notify", "system_resync", "settings_update"]
         },
         "target": { "type": "string", "maxLength": 200 },
         "details": { "type": "string", "maxLength": 2000 },

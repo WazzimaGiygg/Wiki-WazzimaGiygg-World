@@ -26,6 +26,8 @@ import {
   Bell,
   BellRing,
   X,
+  Quote,
+  Trash2,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { WikiPage } from '../types/wiki';
@@ -41,7 +43,9 @@ import { WikiFileDoc } from '../extensions/types';
 import { PageProtectionModal } from './PageProtectionModal';
 import { CategoryExplorer } from './CategoryExplorer';
 import { TemplateDirectory } from './TemplateDirectory';
+import { WikiCitationModal } from './WikiCitationModal';
 import { WIKI_SITE_VERSION } from '../core/version';
+import { deleteWikiPageWithAudit } from '../services/firebaseAdminService';
 
 interface ArticleViewProps {
   page: WikiPage | null;
@@ -88,11 +92,43 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   const [showTOC, setShowTOC] = useState(true);
   const [watchBanner, setWatchBanner] = useState<'watched' | 'unwatched' | null>(null);
   const [showProtectionModal, setShowProtectionModal] = useState(false);
+  const [showCitationModal, setShowCitationModal] = useState(false);
+  const [showQuickDeleteModal, setShowQuickDeleteModal] = useState(false);
+  const [quickDeleteReason, setQuickDeleteReason] = useState(
+    'Conteúdo fora dos critérios enciclopédicos (Eliminação rápida)'
+  );
+  const [isDeletingPage, setIsDeletingPage] = useState(false);
+  const [quickDeleteError, setQuickDeleteError] = useState<string | null>(null);
   const [fileDoc, setFileDoc] = useState<WikiFileDoc | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [templatesVersion, setTemplatesVersion] = useState(0);
 
   const isWatched = page ? isPageWatched(page.slug) : false;
+
+  const handleConfirmQuickDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!page || (!currentUser.isAdmin && !currentUser.isBureaucrat) || !quickDeleteReason.trim()) {
+      return;
+    }
+    setIsDeletingPage(true);
+    setQuickDeleteError(null);
+    try {
+      await deleteWikiPageWithAudit({
+        page,
+        reason: quickDeleteReason.trim(),
+        performedBy: currentUser.username,
+        performedByUid: currentUser.uid,
+      });
+      setShowQuickDeleteModal(false);
+      navigateToPage('Página_principal');
+    } catch (err: unknown) {
+      setQuickDeleteError(
+        err instanceof Error ? err.message : 'Erro ao executar eliminação rápida da página.'
+      );
+    } finally {
+      setIsDeletingPage(false);
+    }
+  };
 
   useEffect(() => {
     setWatchBanner(null);
@@ -384,6 +420,16 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => setShowCitationModal(true)}
+            className="px-3 py-1.5 border-t border-r border-l border-transparent rounded-t font-medium text-[#0645ad] dark:text-[#6ba4ff] hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-1 cursor-pointer"
+            title="Citar este artigo em ABNT, APA, Vancouver, MLA, Chicago, IEEE, Harvard, BibTeX, RIS e Wiki"
+          >
+            <Quote className="w-3 h-3" />
+            <span>Citar artigo</span>
+          </button>
+
           {extPageProtection && (currentUser.isBureaucrat || currentUser.isAdmin) && (
             <button
               type="button"
@@ -405,6 +451,21 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
                 <ShieldAlert className="w-3 h-3 text-blue-600 dark:text-blue-400" />
               )}
               <span>Proteger</span>
+            </button>
+          )}
+
+          {(currentUser.isBureaucrat || currentUser.isAdmin) && page.slug !== 'Página_principal' && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuickDeleteError(null);
+                setShowQuickDeleteModal(true);
+              }}
+              className="px-3 py-1.5 border-t border-r border-l border-transparent rounded-t font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-1 cursor-pointer"
+              title="Eliminação rápida da página com aviso automático na discussão do criador (WZM1.9.1RP.42)"
+            >
+              <Trash2 className="w-3 h-3 text-red-600 dark:text-red-400" />
+              <span>Eliminação rápida</span>
             </button>
           )}
 
@@ -825,6 +886,95 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
           isOpen={showProtectionModal}
           onClose={() => setShowProtectionModal(false)}
         />
+      )}
+
+      {/* Multi-Format Citation Modal (WC5.07.MH.00) */}
+      {page && (
+        <WikiCitationModal
+          page={page}
+          isOpen={showCitationModal}
+          onClose={() => setShowCitationModal(false)}
+        />
+      )}
+
+      {/* Quick Delete Modal (WZM1.9.1RP.42) */}
+      {page && showQuickDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-2xs p-3">
+          <div className="bg-white dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded-lg shadow-xl max-w-lg w-full text-xs overflow-hidden">
+            <div className="flex items-center justify-between p-3.5 bg-red-50 dark:bg-red-950/50 border-b border-red-200 dark:border-red-900">
+              <div className="flex items-center gap-2 font-serif font-bold text-sm text-red-900 dark:text-red-200">
+                <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />
+                <span>Eliminação Rápida: {page.title}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickDeleteModal(false)}
+                className="text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmQuickDelete} className="p-4 space-y-3">
+              <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
+                Esta ação removerá permanentemente a página <strong>{page.title}</strong> do Firestore e registrará automaticamente um aviso detalhado na página de discussão do usuário criador (<code>WZM1.9.1RP.42</code>).
+              </p>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Conteúdo sem critério enciclopédico (Eliminação rápida)',
+                  'Vandalismo ou texto de teste improdutivo',
+                  'Artigo duplicado de verbete já existente',
+                  'Spam ou conteúdo promocional',
+                ].map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setQuickDeleteReason(preset)}
+                    className="px-2 py-1 rounded border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-[11px] cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-800 dark:text-gray-200 mb-1">
+                  Motivo da eliminação rápida:
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={quickDeleteReason}
+                  onChange={e => setQuickDeleteReason(e.target.value)}
+                  className="w-full p-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+                />
+              </div>
+
+              {quickDeleteError && (
+                <div className="p-2 rounded bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-200">
+                  {quickDeleteError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-800">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickDeleteModal(false)}
+                  className="px-3 py-1.5 rounded bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-medium cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDeletingPage || !quickDeleteReason.trim()}
+                  className="px-3.5 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {isDeletingPage ? 'Eliminando...' : 'Confirmar Eliminação Rápida'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </article>
   );

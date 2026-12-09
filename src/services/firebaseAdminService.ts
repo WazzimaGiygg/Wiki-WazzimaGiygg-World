@@ -21,6 +21,10 @@ import { AdminAuditAction, AdminAuditLogEntry, WikiPage } from '../types/wiki';
 import { seedInitialPagesIfNeeded } from './wikiService';
 import { syncCodebaseExtensionsToFirestore } from './extensionService';
 import { WIKI_SITE_VERSION } from '../core/version';
+import {
+  resolveOriginalPageCreator,
+  notifyArticleCreatorOnAction,
+} from './userNotificationService';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const ADMIN_AUDIT_LOGS_COLLECTION = 'admin_audit_logs';
@@ -261,6 +265,9 @@ export async function deleteWikiPageWithAudit(params: {
     throw new Error('Autenticação administrativa obrigatória para eliminar páginas.');
   }
 
+  // Resolve original creator BEFORE deleting the page from Firestore
+  const preResolvedCreator = await resolveOriginalPageCreator(params.page).catch(() => null);
+
   const pagePath = `wiki_pages/${params.page.slug}`;
   try {
     await deleteDoc(doc(db, 'wiki_pages', params.page.slug));
@@ -276,6 +283,20 @@ export async function deleteWikiPageWithAudit(params: {
     performedBy: params.performedBy,
     performedByUid: params.performedByUid,
   });
+
+  // Automatically record rapid deletion notice on creator's User Talk page (WZM1.9.1RP.42)
+  await notifyArticleCreatorOnAction({
+    page: params.page,
+    category: 'eliminacao_rapida',
+    topicTitle: `Eliminação rápida da página "${params.page.title || params.page.slug}"`,
+    details: `A página "${params.page.title || params.page.slug}" criada por você foi eliminada do banco de dados da Wiki (eliminação rápida).`,
+    reason: params.reason.trim(),
+    performedBy: params.performedBy,
+    performedByUid: params.performedByUid,
+    performedByRole: 'Administração',
+    skipIfSelf: false,
+    preResolvedCreator,
+  }).catch(() => {});
 }
 
 export async function resyncCoreSystemData(params: {

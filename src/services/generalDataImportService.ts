@@ -3,6 +3,9 @@ import { slugify } from '../core/parser';
 import { getPage, savePage } from './wikiService';
 import { recordAdminAuditLog } from './firebaseAdminService';
 import { canUserRunWikiImport } from './articleImportService';
+import { verifyAndFlagArticleAfterSave } from './botVerificationService';
+import { normalizeTextToWikiMarkdown } from '../utils/wikiMarkdownStandardizer';
+import { buildMultiFormatReferencesWikitextSection, WikiCitationMetadata } from '../utils/wikiCitations';
 
 export type GeneralDataFormat = 'auto' | 'csv' | 'json' | 'mediawiki_xml' | 'markdown' | 'text';
 export type GeneralImportMode = 'single_article' | 'batch_pages';
@@ -100,6 +103,29 @@ function getTodayPtBr(): string {
     month: 'long',
     year: 'numeric',
   });
+}
+
+function buildDatasetRefsWikitext(title: string, sourceLabel: string, accessDate: string): string {
+  const safeTitle = sanitizeTemplateValue(title);
+  const safeSource = sanitizeTemplateValue(sourceLabel || 'Importação de Dados Gerais');
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://wikiwazzimagiygg.wazzimagiygg.com';
+  const wikiUrl = `${origin}/#/wiki/${encodeURIComponent(slugify(title).slice(0, 195))}`;
+  const now = new Date();
+  const meta: WikiCitationMetadata = {
+    title,
+    authors: [sourceLabel || 'WikiWazzimaGiygg'],
+    sourceName: sourceLabel || 'WikiWazzimaGiygg',
+    sourceKind: 'web',
+    publisher: 'WikiWazzimaGiygg',
+    year: String(now.getFullYear()),
+    accessDatePt: accessDate,
+    accessDateIso: now.toISOString().slice(0, 10),
+    url: wikiUrl,
+    language: 'pt',
+  };
+  const inlineRef = `<ref>{{Citar web|url=${wikiUrl}|título=${safeTitle}|autor=${safeSource}|obra=${safeSource}|data=${now.getFullYear()}|acessodata=${accessDate}|língua=pt}}</ref>`;
+  return `${inlineRef ? `<!-- ref:WC5.07 -->\n` : ''}== Referências ==\n* Fonte primária registrada no ciclo WC5.07: ${inlineRef}\n<references />\n\n${buildMultiFormatReferencesWikitextSection(meta, origin)}`;
 }
 
 function detectDelimiter(sampleText: string): string {
@@ -579,125 +605,6 @@ function buildWikitable(headers: string[], rows: Array<Record<string, string>>, 
   return `{| class="wikitable sortable" style="width:100%;"\n${headerLine}\n${bodyLines.join('\n')}\n|}${truncatedNotice}`;
 }
 
-function convertMarkdownToWikitextBody(markdown: string): string {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  const out: string[] = [];
-  let inCodeBlock = false;
-  let codeLang = 'text';
-  let codeLines: string[] = [];
-  let i = 0;
-
-  const convertInline = (line: string): string => {
-    return line
-      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '[$2 $1]')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '[$2 $1]')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '[[$2|$1]]')
-      .replace(/\*\*([^*]+)\*\*/g, "'''$1'''")
-      .replace(/__([^_]+)__/g, "'''$1'''")
-      .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1''$2''")
-      .replace(/`([^`]+)`/g, '<code>$1</code>');
-  };
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    const fenceMatch = line.match(/^```([a-zA-Z0-9_+-]*)\s*$/);
-    if (fenceMatch) {
-      if (!inCodeBlock) {
-        inCodeBlock = true;
-        codeLang = fenceMatch[1] || 'text';
-        codeLines = [];
-      } else {
-        out.push(`<syntaxhighlight lang="${codeLang}">\n${codeLines.join('\n')}\n</syntaxhighlight>`);
-        inCodeBlock = false;
-        codeLines = [];
-      }
-      i++;
-      continue;
-    }
-
-    if (inCodeBlock) {
-      codeLines.push(line);
-      i++;
-      continue;
-    }
-
-    // Markdown table block
-    if (line.trim().startsWith('|') && i + 1 < lines.length && /^\|[\s:|-]+\|/.test(lines[i + 1].trim())) {
-      const splitMdCells = (raw: string) =>
-        raw
-          .trim()
-          .replace(/^\|/, '')
-          .replace(/\|$/, '')
-          .split('|')
-          .map(c => convertInline(c.trim()));
-
-      const mdHeaders = splitMdCells(line);
-      i += 2; // skip separator row
-      const mdRows: string[][] = [];
-      while (i < lines.length && lines[i].trim().startsWith('|')) {
-        mdRows.push(splitMdCells(lines[i]));
-        i++;
-      }
-
-      const tableLines = [
-        '{| class="wikitable" style="width:100%;"',
-        `! ${mdHeaders.join(' !! ')}`,
-        ...mdRows.map(r => `|-\n| ${r.join(' || ')}`),
-        '|}',
-      ];
-      out.push(tableLines.join('\n'));
-      continue;
-    }
-
-    const headingMatch = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
-    if (headingMatch) {
-      const level = Math.min(6, Math.max(2, headingMatch[1].length + 1));
-      const eq = '='.repeat(level);
-      out.push(`${eq} ${convertInline(headingMatch[2])} ${eq}`);
-      i++;
-      continue;
-    }
-
-    if (/^---+$/.test(line.trim()) || /^\*\*\*+$/.test(line.trim())) {
-      out.push('----');
-      i++;
-      continue;
-    }
-
-    if (line.trim().startsWith('> ')) {
-      out.push(`{{Citação|${sanitizeTemplateValue(line.trim().slice(2))}}}`);
-      i++;
-      continue;
-    }
-
-    const ulMatch = line.match(/^(\s*)[-*+]\s+(.+)$/);
-    if (ulMatch) {
-      const depth = Math.min(3, Math.floor(ulMatch[1].length / 2) + 1);
-      out.push(`${'*'.repeat(depth)} ${convertInline(ulMatch[2])}`);
-      i++;
-      continue;
-    }
-
-    const olMatch = line.match(/^(\s*)\d+\.\s+(.+)$/);
-    if (olMatch) {
-      const depth = Math.min(3, Math.floor(olMatch[1].length / 2) + 1);
-      out.push(`${'#'.repeat(depth)} ${convertInline(olMatch[2])}`);
-      i++;
-      continue;
-    }
-
-    out.push(convertInline(line));
-    i++;
-  }
-
-  if (inCodeBlock && codeLines.length > 0) {
-    out.push(`<syntaxhighlight lang="${codeLang}">\n${codeLines.join('\n')}\n</syntaxhighlight>`);
-  }
-
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-}
-
 function convertPlainTextToWikitextBody(rawText: string): string {
   const blocks = rawText.replace(/\r\n/g, '\n').split(/\n{2,}/);
   const out: string[] = [];
@@ -762,7 +669,7 @@ function buildRowArticleWikitext(params: {
   ].join('\n');
 
   const mainText = contentColumn && row[contentColumn]?.trim()
-    ? row[contentColumn].trim()
+    ? normalizeTextToWikiMarkdown(row[contentColumn].trim())
     : `'''${title}''' é um registro estruturado importado a partir de '''${sourceLabel}''' em ${accessDate}.`;
 
   const tableRows = headers.map(
@@ -775,7 +682,9 @@ function buildRowArticleWikitext(params: {
 ${tableRows.join('\n')}
 |}`;
 
-  return [infobox, '', mainText, '', table, '', buildCategoriesBlock(categories)]
+  const refsSection = buildDatasetRefsWikitext(title, sourceLabel, accessDate);
+
+  return [infobox, '', mainText, '', table, '', refsSection, '', buildCategoriesBlock(categories)]
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .slice(0, 490000);
@@ -800,6 +709,14 @@ export function convertGeneralDataToDrafts(
   // 1. MediaWiki XML
   if (format === 'mediawiki_xml') {
     const xmlPages = parseMediaWikiXml(trimmed);
+    const finalizeXmlWikitext = (pageTitle: string, rawWiki: string) => {
+      const normalized = normalizeTextToWikiMarkdown(rawWiki);
+      if (/Referências Bibliográficas \(Todos os Formatos\)/i.test(normalized)) {
+        return normalized;
+      }
+      return `${normalized}\n\n${buildDatasetRefsWikitext(pageTitle, sourceLabel, accessDate)}`.slice(0, 490000);
+    };
+
     if (options.mode === 'single_article' && xmlPages.length === 1) {
       const p = xmlPages[0];
       const title = sanitizeWikiTitle(options.baseTitle || p.title);
@@ -808,7 +725,7 @@ export function convertGeneralDataToDrafts(
           title,
           slug: slugify(title).slice(0, 195),
           namespace: options.namespace || p.namespace,
-          wikitext: p.wikitext,
+          wikitext: finalizeXmlWikitext(title, p.wikitext),
           summary: (options.summary || p.summary).slice(0, 480),
           categories: baseCategories,
         },
@@ -819,7 +736,7 @@ export function convertGeneralDataToDrafts(
       title: p.title,
       slug: slugify(p.title).slice(0, 195),
       namespace: p.namespace || options.namespace || 'Main',
-      wikitext: p.wikitext,
+      wikitext: finalizeXmlWikitext(p.title, p.wikitext),
       summary: (p.summary || options.summary || 'Importado via MediaWiki XML').slice(0, 480),
       categories: baseCategories,
     }));
@@ -903,6 +820,8 @@ export function convertGeneralDataToDrafts(
       '',
       '== Tabela de Dados ==',
       tableWiki,
+      '',
+      buildDatasetRefsWikitext(baseTitle, sourceLabel, accessDate),
       '',
       buildCategoriesBlock(baseCategories),
     ]
@@ -988,11 +907,15 @@ export function convertGeneralDataToDrafts(
                 ? nsRaw
                 : 'Main') as PageNamespace;
 
+              const normalizedBody = normalizeTextToWikiMarkdown(rawContent);
+              const withRefs = /Referências Bibliográficas \(Todos os Formatos\)/i.test(normalizedBody)
+                ? normalizedBody
+                : `${normalizedBody}\n\n${buildDatasetRefsWikitext(t, sourceLabel, accessDate)}`;
               return {
                 title: t,
                 slug: slugify(t).slice(0, 195),
                 namespace: ns,
-                wikitext: rawContent.slice(0, 490000),
+                wikitext: withRefs.slice(0, 490000),
                 summary: String(obj.summary || options.summary || `Importação JSON de "${t}"`).slice(0, 480),
                 categories: Array.from(new Set(cats.map(sanitizeCategoryName).filter(Boolean))),
               };
@@ -1065,6 +988,8 @@ export function convertGeneralDataToDrafts(
           tableWiki,
           jsonAppendix,
           '',
+          buildDatasetRefsWikitext(baseTitle, sourceLabel, accessDate),
+          '',
           buildCategoriesBlock(baseCategories),
         ]
           .join('\n')
@@ -1125,6 +1050,8 @@ export function convertGeneralDataToDrafts(
           ]
         : []),
       '',
+      buildDatasetRefsWikitext(baseTitle, sourceLabel, accessDate),
+      '',
       buildCategoriesBlock(baseCategories),
     ]
       .join('\n')
@@ -1143,11 +1070,11 @@ export function convertGeneralDataToDrafts(
     ];
   }
 
-  // 4. Markdown / Plain Text
+  // 4. Markdown / Plain Text (WC5.07.LY.00 standardized Markdown -> Wikitext)
   const convertedBody =
     format === 'markdown'
-      ? convertMarkdownToWikitextBody(trimmed)
-      : convertPlainTextToWikitextBody(trimmed);
+      ? normalizeTextToWikiMarkdown(trimmed)
+      : normalizeTextToWikiMarkdown(convertPlainTextToWikitextBody(trimmed));
 
   const infobox = [
     '{{Infobox Documento Importado',
@@ -1158,7 +1085,15 @@ export function convertGeneralDataToDrafts(
     '}}',
   ].join('\n');
 
-  const wikitext = [infobox, '', convertedBody, '', buildCategoriesBlock(baseCategories)]
+  const wikitext = [
+    infobox,
+    '',
+    convertedBody,
+    '',
+    buildDatasetRefsWikitext(baseTitle, sourceLabel, accessDate),
+    '',
+    buildCategoriesBlock(baseCategories),
+  ]
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .slice(0, 490000);
@@ -1241,6 +1176,14 @@ export async function importGeneralDataPagesBatch(params: {
         namespace: draft.namespace || 'Main',
         user: params.user,
       });
+
+      if (saved.namespace === 'Main') {
+        await verifyAndFlagArticleAfterSave({
+          page: saved,
+          actingUser: params.user,
+          previousContent: existing?.content,
+        }).catch(() => null);
+      }
 
       if (existing) {
         updatedCount++;

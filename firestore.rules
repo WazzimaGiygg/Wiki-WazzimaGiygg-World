@@ -89,7 +89,7 @@ service cloud.firestore {
       allow create, update: if (isBureaucrat() || isNotBlocked())
         && isValidPage(request.resource.data)
         && (isBureaucrat() || !isMaintenanceMode());
-      allow delete: if isBureaucrat();
+      allow delete: if isAdminOrBureaucrat();
 
       // Revisions subcollection (immutable for regular users; bureaucrat may restore backup)
       match /revisions/{revId} {
@@ -297,7 +297,7 @@ service cloud.firestore {
     function isValidAdminAuditLog(data) {
       return data.keys().hasAll(['action', 'target', 'details', 'performedBy', 'performedByUid', 'timestamp'])
         && data.keys().hasOnly(['action', 'target', 'details', 'performedBy', 'performedByUid', 'timestamp'])
-        && data.action in ['page_delete', 'site_notice_update', 'maintenance_toggle', 'backup_export', 'backup_import', 'article_import', 'general_data_import', 'system_resync', 'settings_update']
+        && data.action in ['page_delete', 'site_notice_update', 'maintenance_toggle', 'backup_export', 'backup_import', 'article_import', 'general_data_import', 'bot_patrol', 'user_notify', 'system_resync', 'settings_update']
         && data.target is string && data.target.size() > 0 && data.target.size() <= 200
         && data.details is string && data.details.size() > 0 && data.details.size() <= 2000
         && data.performedBy is string && data.performedBy.size() > 0 && data.performedBy.size() <= 100

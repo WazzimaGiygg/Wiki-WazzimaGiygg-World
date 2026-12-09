@@ -4,7 +4,7 @@ import { fetchWikiRepoInfo, fetchRecentCommits, GitHubRepoInfo, GitHubCommit, OF
 import { useWiki } from '../context/WikiContext';
 import { subscribeToExtensions } from '../services/extensionService';
 import { WikiExtensionDoc } from '../extensions/types';
-import { WIKI_SITE_VERSION, WIKI_VERSION_INFO } from '../core/version';
+import { WIKI_SITE_VERSION, WIKI_VERSION_INFO, WZM19_UPDATES, WC507_UPDATES } from '../core/version';
 
 export const SpecialVersion: React.FC = () => {
   const { navigateToPage } = useWiki();
@@ -72,11 +72,14 @@ export const SpecialVersion: React.FC = () => {
                 {WIKI_VERSION_INFO.siteName}
               </span>
               <span className="font-mono font-bold text-sm px-2 py-0.5 rounded bg-[#3366cc] text-white">
-                {WIKI_SITE_VERSION}
+                {WIKI_VERSION_INFO.releaseLabel}
               </span>
               <span className="text-gray-600 dark:text-gray-400 font-mono text-[11px]">
                 ({WIKI_VERSION_INFO.domain})
               </span>
+            </div>
+            <div className="text-[11px] text-gray-600 dark:text-gray-400">
+              {WIKI_VERSION_INFO.cycleLabel} • Meta de entrega: <strong>{WIKI_VERSION_INFO.deadline}</strong>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
@@ -85,7 +88,7 @@ export const SpecialVersion: React.FC = () => {
               <div className="font-mono font-bold text-gray-900 dark:text-gray-100">{WIKI_VERSION_INFO.series}</div>
             </div>
             <div className="px-2.5 py-1.5 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-              <div className="text-[10px] text-gray-500 dark:text-gray-400 uppercase">Compilação</div>
+              <div className="text-[10px] text-gray-500 dark:text-gray-400 uppercase">Rótulo</div>
               <div className="font-mono font-bold text-gray-900 dark:text-gray-100">{WIKI_VERSION_INFO.buildCode}</div>
             </div>
             <div className="px-2.5 py-1.5 rounded bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
@@ -93,6 +96,72 @@ export const SpecialVersion: React.FC = () => {
               <div className="font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff]">{'{{VERSÃO}}'}</div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* WZM1.9 Update Cycle Changelog */}
+      <div className="mb-5">
+        <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
+          {WIKI_VERSION_INFO.releaseLabel} — {WIKI_VERSION_INFO.cycleLabel}
+        </h2>
+        <div className="overflow-x-auto border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 text-xs">
+          <table className="wikitable w-full text-left">
+            <thead>
+              <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
+                <th className="p-2 font-semibold w-36">ID Update</th>
+                <th className="p-2 font-semibold">Descrição</th>
+                <th className="p-2 font-semibold w-28">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              {WZM19_UPDATES.map(item => (
+                <tr key={item.code}>
+                  <td className="p-2 font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff] whitespace-nowrap">
+                    {item.code}
+                  </td>
+                  <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
+                  <td className="p-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">
+                      Concluído
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Previous WC5.07 Update Cycle Changelog */}
+      <div className="mb-5">
+        <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
+          Ciclo Anterior: Update WC5.07 do WikiWorldWeb — Ciclo de updates versão WC5.07 do WikiZero
+        </h2>
+        <div className="overflow-x-auto border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 text-xs">
+          <table className="wikitable w-full text-left">
+            <thead>
+              <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
+                <th className="p-2 font-semibold w-36">Código</th>
+                <th className="p-2 font-semibold">Implementação</th>
+                <th className="p-2 font-semibold w-28">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              {WC507_UPDATES.map(item => (
+                <tr key={item.code}>
+                  <td className="p-2 font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff] whitespace-nowrap">
+                    {item.code}
+                  </td>
+                  <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
+                  <td className="p-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">
+                      Concluído
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

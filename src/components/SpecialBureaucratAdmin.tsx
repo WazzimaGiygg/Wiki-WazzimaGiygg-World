@@ -24,6 +24,7 @@ import {
   MessageSquare,
   DownloadCloud,
   FileSpreadsheet,
+  Bot,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import {
@@ -52,9 +53,11 @@ import { SeoSearchPanel } from './admin/SeoSearchPanel';
 import { FirebaseAdminPanel } from './admin/FirebaseAdminPanel';
 import { LgpdRequestsPanel } from './admin/LgpdRequestsPanel';
 import { AdminDiscussionPanel } from './admin/AdminDiscussionPanel';
+import { BotPatrolPanel } from './admin/BotPatrolPanel';
 
 export type BureaucratAdminTab =
   | 'manage'
+  | 'bots'
   | 'protected_pages'
   | 'logs'
   | 'users'
@@ -471,6 +474,19 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
         >
           <UserSearch className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <span>Verificação de Contas (Fantoches)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('bots')}
+          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            activeTab === 'bots'
+              ? 'border-rose-600 text-rose-700 dark:text-rose-400 font-semibold bg-rose-50/50 dark:bg-rose-950/20'
+              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+          }`}
+        >
+          <Bot className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+          <span>Patrulha de Bots</span>
         </button>
 
         <button
@@ -1239,6 +1255,9 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
 
       {/* TAB 5: CHECKUSER / FANTOCHES */}
       {activeTab === 'checkuser' && <CheckUserPanel />}
+
+      {/* TAB BOTS: PATRULHA AUTOMÁTICA DE DUPLICADOS, VANDALISMO E CRITÉRIOS */}
+      {activeTab === 'bots' && <BotPatrolPanel />}
 
       {/* TAB 6: PEDIDOS DE LGPD */}
       {activeTab === 'lgpd' && <LgpdRequestsPanel />}
