@@ -12,7 +12,7 @@ export const INITIAL_PAGES: Record<string, WikiPage> = {
     author: 'Comunidade WikiWazzimaGiygg',
     authorId: 'system_admin',
     revisionCount: 1,
-    latestRevisionId: 'rev_initial_wazzima_main',
+    latestRevisionId: 'rev_initial_wazzima_main_v2',
     categories: ['Portais', 'WikiWazzimaGiygg', 'Ciência e Tecnologia', 'Computação e Programação', 'TypeScript'],
     createdAt: '2026-11-01T00:00:00.000Z',
     updatedAt: '2026-11-02T12:00:00.000Z',
@@ -91,6 +91,10 @@ O WikiWazzimaGiygg substitui o paradigma tradicional por tecnologias modernas:
 | '''CPTM'''
 | História, linhas, frota e concessões da Companhia Paulista de Trens Metropolitanos
 | [[CPTM]]
+|-
+| '''Ajuda do Ecossistema'''
+| Funcionamento e repositórios de todos os produtos do ecossistema WazzimaGiygg
+| [[Ajuda_do_Ecossistema|Ajuda do Ecossistema]]
 |-
 | '''Índice Geral'''
 | Explore todas as páginas armazenadas no Firestore
@@ -1118,6 +1122,117 @@ Se desejar criar um link visível para uma página de categoria no meio de uma f
 [[Categoria:Documentação]]
 [[Categoria:Wikitexto]]
 [[Categoria:WikiWazzimaGiygg]]`
+  },
+
+  'Ajuda_do_Ecossistema': {
+    slug: 'Ajuda_do_Ecossistema',
+    title: 'Ajuda do Ecossistema',
+    namespace: 'Help',
+    author: 'Equipe de Documentação',
+    authorId: 'system_admin',
+    revisionCount: 1,
+    latestRevisionId: 'rev_initial_help_ecosystem',
+    categories: ['Ajuda', 'Documentação', 'WikiWazzimaGiygg', 'Arquitetura'],
+    createdAt: '2026-12-10T07:55:00.000Z',
+    updatedAt: '2026-12-10T07:55:00.000Z',
+    summary: 'Guia explicando o funcionamento de todos os produtos e repositórios do ecossistema WazzimaGiygg',
+    content: `{{Aviso|Esta página documenta o funcionamento técnico, o propósito e os repositórios oficiais dos produtos wiki que compõem o '''ecossistema WazzimaGiygg''' ([https://wazzimagiygg.com wazzimagiygg.com]).}}
+
+{{Info|título=Ecossistema de Motores Wiki WazzimaGiygg|texto=Cada repositório do ecossistema atende a um perfil específico de uso — desde enciclopédias completas com parser AST e governança robusta até editores ultraleves em SPA e plataformas serverless com IA integrada — compartilhando o foco em código aberto, TypeScript, Firebase e respeito à privacidade (LGPD e Marco Civil).}}
+
+O '''Ecossistema WazzimaGiygg''' reúne cinco projetos de código aberto voltados à publicação colaborativa de conhecimento, oferecendo alternativas modernas ao modelo tradicional em PHP + MySQL do MediaWiki. Abaixo está explicado em detalhes como cada produto funciona, sua arquitetura e o link direto para o respectivo repositório oficial no GitHub.
+
+== 1. NotMediaWiki Beta (NotMediaWiki-Beta-) ==
+* '''Repositório oficial:''' [https://github.com/WazzimaGiygg/NotMediaWiki-Beta- https://github.com/WazzimaGiygg/NotMediaWiki-Beta-]
+* '''Domínio de referência:''' [https://core.wazzimagiygg.com core.wazzimagiygg.com]
+
+O '''NotMediaWiki Beta''' traduz os conceitos centrais da arquitetura MediaWiki para uma aplicação full-stack em '''TypeScript''', '''React''', '''Tailwind CSS v4''', '''Express''' e '''Firebase''' (Authentication, Cloud Firestore e Firebase Cloud Messaging — FCM).
+
+=== Como funciona ===
+* '''Editor Dual (Visual + Código-fonte):''' Permite alternar em tempo real entre edição visual (WYSIWYG) e edição em Wikitexto/Wikidot, com salvamento automático de rascunhos locais (<code>draftService</code>), localizar/substituir e histórico de desfazer/refazer.
+* '''Parser Parsoid AST:''' Possui um analisador sintático estruturado tanto no servidor (<code>server/services/parsoid.ts</code>) quanto no cliente (<code>src/services/parsoid.ts</code>), convertendo Wikitexto e sintaxe Wikidot em HTML5 semântico com sanitização estrita anti-XSS (<code>sanitize-html</code>).
+* '''Recursos Editoriais Avançados:''' Suporta cabeçalhos hierárquicos, tabelas, galerias, infoboxes, notas de rodapé (<code>&lt;ref&gt;</code>), fórmulas matemáticas e químicas (estilo LaTeX), partituras, gráficos, hieróglifos, menu completo de caracteres especiais (Latino, AFI/IPA, Grego, Cirílico, Árabe, Hebraico, Devanágari), modo leitura imersivo (Zen Mode) e exportação para PDF.
+* '''Categorias e Governança:''' Gera páginas de categorias automaticamente em ordem alfabética, mantém histórico imutável de revisões e oferece controles administrativos completos em tempo real via Firestore.
+
+== 2. WikiWorldWeb (Wiki-alternative) ==
+* '''Repositório oficial:''' [https://github.com/WazzimaGiygg/Wiki-alternative https://github.com/WazzimaGiygg/Wiki-alternative]
+* '''Portal de demonstração:''' [https://wikiworldweb.wazzimagiygg.com/ wikiworldweb.wazzimagiygg.com]
+
+O '''WikiWorldWeb''' (repositório <code>Wiki-alternative</code>) é uma plataforma de enciclopédia colaborativa ''serverless'' projetada como alternativa rápida, aberta e sem anúncios à Wikipédia, MediaWiki, Wikidot e Fandom.
+
+=== Como funciona ===
+* '''Arquitetura Serverless (Custo próximo de zero):''' Combina frontend em '''React 19 + TypeScript + Vite + Tailwind CSS''' com backend gerenciado no '''Firebase''' (Authentication + Cloud Firestore) e runtime Bun/Node, escalando automaticamente sem necessidade de manter servidores PHP ou clusters MySQL.
+* '''Integração Nativa com IA (Google Gemini):''' Incorpora recursos assistidos por IA diretamente no fluxo editorial e de pesquisa, mantendo configuração inicial simples (pronta em minutos) e deploy direto em hosts como Vercel ou Cloud Run.
+* '''Experiência Moderna &amp; LGPD:''' Funciona como Progressive Web App (PWA), possui temas personalizáveis e implementa conformidade nativa com a Lei Geral de Proteção de Dados (LGPD) desde o núcleo da aplicação.
+
+== 3. MinimoWiki (WikiMinimo) ==
+* '''Repositório oficial:''' [https://github.com/WazzimaGiygg/WikiMinimo https://github.com/WazzimaGiygg/WikiMinimo]
+
+O '''MinimoWiki''' (<code>WikiMinimo</code>) é uma aplicação wiki minimalista do tipo SPA (''Single-Page Application''), escrita em '''99% TypeScript''' com React, Vite/Bun e Firebase, focada em entregar a experiência essencial de leitura e edição enciclopédica com o menor peso estrutural possível.
+
+=== Como funciona ===
+* '''Reatividade Direta no Cliente:''' Em vez de passar leituras e escritas por camadas pesadas no servidor ou loops de polling REST/GraphQL, sincroniza páginas e alterações em tempo real diretamente com o Cloud Firestore usando listeners reativos (<code>onSnapshot</code>).
+* '''Parser Ultraleve sem AST Pesada:''' Utiliza um analisador de marcação enxuto e livre de dependências pesadas, garantindo carregamento rápido e baixo consumo de memória no navegador.
+* '''Privacidade e SEO para SPA:''' Adota conformidade estrita com LGPD/GDPR sem exposição de infraestrutura legada e traz estratégias dedicadas de SEO e regras de segurança (<code>firestore.rules</code> + <code>security_spec.md</code>) adaptadas a aplicações de página única.
+
+== 4. WazzimaGiygg Maker (WazzimaGiygg-Wiki-Maker) ==
+* '''Repositório oficial:''' [https://github.com/WazzimaGiygg/WazzimaGiygg-Wiki-Maker https://github.com/WazzimaGiygg/WazzimaGiygg-Wiki-Maker]
+
+O '''WazzimaGiygg Maker''' (<code>WazzimaGiygg-Wiki-Maker</code>) é um editor e criador de wikis voltado para agilidade e praticidade — combinando a fluidez editorial inspirada no '''Wikidot''' com os recursos enciclopédicos do '''MediaWiki''' sobre '''TypeScript + React + Express + Firebase'''.
+
+=== Como funciona ===
+* '''Editor Multimodal (<code>MarkdownEditor</code>):''' Permite alternar instantaneamente entre quatro modos sincronizados: '''Formatted''' (WYSIWYG com sincronização bidirecional DOM ↔ Markdown via <code>markdownRichBridge</code>), '''Code''' (Markdown/Wikitexto puro), '''Split''' (lado a lado) e '''Preview'''.
+* '''Quick Edit na Leitura:''' Oferece botão de edição rápida (<code>QuickEditModal</code>) diretamente durante a leitura de um artigo para ajustar título, conteúdo e resumo sem sair da página.
+* '''Predefinições e Blocos <code>:::infobox</code>:''' Suporta transclusão de modelos estilo MediaWiki (<code>{{Template}}</code> com <code>&lt;noinclude&gt;</code> e <code>&lt;includeonly&gt;</code>), construtor visual de predefinições e blocos estruturados <code>:::infobox</code> com assistente interativo.
+* '''Governança Modular e Proteção:''' Conta com hierarquia de papéis (Membros, Administradores e Burocratas), extensões modulares persistidas no Firestore, conformidade com LGPD/Marco Civil da Internet e proteção contra crawlers e bots abusivos.
+
+== 5. WazzimaGiygg Wiki / WikiWazzimaGiygg (Wiki-WazzimaGiygg-World) ==
+* '''Repositório oficial:''' [https://github.com/WazzimaGiygg/Wiki-WazzimaGiygg-World https://github.com/WazzimaGiygg/Wiki-WazzimaGiygg-World]
+
+O '''WazzimaGiygg Wiki''' (<code>Wiki-WazzimaGiygg-World</code>) é a plataforma enciclopédica principal deste wiki-site: uma reimplementação fiel e moderna do '''MediaWiki''' em '''TypeScript''', '''React 19''', '''Vite''', '''Express''' e '''Firebase Firestore'''.
+
+=== Como funciona ===
+* '''Motor Wikitexto Completo:''' Analisa cabeçalhos, tabelas <code>wikitable</code>, citações e referências automáticas (<code>&lt;ref&gt;</code> / <code>&lt;references /&gt;</code>), predefinições parametrizadas com <code>#if</code> / <code>#switch</code>, infoboxes de software, empresa e usuário, navboxes e palavras mágicas.
+* '''Histórico, Diff e Discussões em Tempo Real:''' Cada edição gera revisão imutável no Firestore com comparação visual linha a linha (Diff), reversão administrativa, páginas de discussão dedicadas e notificações automáticas na discussão do usuário.
+* '''Governança Completa e Auditoria:''' Inclui controle de grupos (Usuário, Sysop/Admin e Burocrata), proteção de páginas, CheckUser para auditoria de múltiplas contas, fila de Desbloqueio, Conselho de Arbitragem (ArbCom), denúncias de Código Universal de Conduta (UCoC), Central de Privacidade (LGPD e Marco Civil com DPO) e backup completo em JSON.
+* '''Importação e Patrulha Automatizada:''' Oferece importadores administrativos de artigos da web e repositórios científicos (SciELO, Biblioteca Científica WazzimaGiygg), importador de dados gerais (CSV, JSON, MediaWiki XML, Markdown) e bots de patrulha que detectam duplicados, vandalismo e ausência de critério.
+
+== Quadro Comparativo dos Produtos ==
+{| class="wikitable" style="width:100%; text-align:left;"
+! Produto !! Repositório !! Foco Principal !! Tecnologias-Base
+|-
+| '''NotMediaWiki Beta''' || [https://github.com/WazzimaGiygg/NotMediaWiki-Beta- NotMediaWiki-Beta-] || MediaWiki full-stack com Parser Parsoid AST, fórmulas e modo Zen || TypeScript, React, Express, Tailwind v4, Firebase + FCM
+|-
+| '''WikiWorldWeb''' || [https://github.com/WazzimaGiygg/Wiki-alternative Wiki-alternative] || Enciclopédia serverless sem anúncios com IA Google Gemini nativa || React 19, TypeScript, Vite, Tailwind, Firebase, Gemini
+|-
+| '''MinimoWiki''' || [https://github.com/WazzimaGiygg/WikiMinimo WikiMinimo] || SPA wiki ultraleve sem parser AST pesado e SEO otimizado || 99% TypeScript, React, Vite/Bun, Firebase
+|-
+| '''WazzimaGiygg Maker''' || [https://github.com/WazzimaGiygg/WazzimaGiygg-Wiki-Maker WazzimaGiygg-Wiki-Maker] || Editor ágil estilo Wikidot + MediaWiki com 4 modos e Quick Edit || TypeScript, React, Express, Firebase
+|-
+| '''WazzimaGiygg Wiki''' || [https://github.com/WazzimaGiygg/Wiki-WazzimaGiygg-World Wiki-WazzimaGiygg-World] || Plataforma MediaWiki TS completa com governança, bots e importadores || React 19, TypeScript, Express, Vite, Firebase, PWA
+|}
+
+== Veja também ==
+* [[Página_principal|Página principal do WikiWazzimaGiygg]]
+* [[Arquitetura_WikiWazzimaGiygg|Arquitetura do Sistema]]
+* [[Ajuda:Wikitexto|Guia de Wikitexto]]
+* [[Ajuda:Predefinições|Guia de Predefinições]]
+* [[Especial:Versão|Versão atual do software]]
+* [[Especial:Privacidade|Privacidade, LGPD e Marco Civil]]
+
+{{Navbox
+| título = Ecossistema WazzimaGiygg — Produtos e Repositórios
+| grupo1 = Motores Wiki
+| lista1 = {{Lista_horizontal|[https://github.com/WazzimaGiygg/NotMediaWiki-Beta- NotMediaWiki Beta]|[https://github.com/WazzimaGiygg/Wiki-alternative WikiWorldWeb]|[https://github.com/WazzimaGiygg/WikiMinimo MinimoWiki]|[https://github.com/WazzimaGiygg/WazzimaGiygg-Wiki-Maker WazzimaGiygg Maker]|[https://github.com/WazzimaGiygg/Wiki-WazzimaGiygg-World WazzimaGiygg Wiki]}}
+| grupo2 = Documentação Interna
+| lista2 = {{Lista_horizontal|[[Página_principal|Início]]|[[Arquitetura_WikiWazzimaGiygg|Arquitetura]]|[[Ajuda:Wikitexto|Wikitexto]]|[[Ajuda:Predefinições|Predefinições]]|[[Especial:Versão|Versão]]}}
+| rodapé = [https://wazzimagiygg.com wazzimagiygg.com] · Don't play fool, Chronus!
+}}
+
+[[Categoria:Ajuda]]
+[[Categoria:Documentação]]
+[[Categoria:WikiWazzimaGiygg]]
+[[Categoria:Arquitetura]]`
   },
 
   'Predefinição:Aviso': {

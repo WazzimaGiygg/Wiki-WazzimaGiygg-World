@@ -55,6 +55,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenSettings }) => {
       ? [{ label: 'Mudanças recentes', slug: 'Especial:Mudanças_recentes' }]
       : []),
     { label: 'Ajuda de Wikitexto', slug: 'Ajuda:Wikitexto' },
+    { label: 'Ajuda do Ecossistema', slug: 'Ajuda_do_Ecossistema' },
     ...(extScribunto ? [{ label: 'Guia de Infobox', slug: 'Ajuda:Infobox' }] : []),
     ...(extTemplates ? [{ label: 'Predefinições', slug: 'Ajuda:Predefinições' }] : []),
     ...(isBureaucrat || isAdmin ? [{ label: 'Administração', slug: 'Especial:Administração' }] : []),
@@ -225,7 +226,15 @@ export const Footer: React.FC<FooterProps> = ({ onOpenSettings }) => {
               >
                 wazzimagiygg.com
               </a>
-              . Don&apos;t play fool, Chronus!
+              . Don&apos;t play fool, Chronus!{' '}
+              <span className="text-slate-400 dark:text-slate-600">•</span>{' '}
+              <button
+                type="button"
+                onClick={() => navigateToPage('Ajuda_do_Ecossistema')}
+                className="text-blue-700 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+              >
+                Ajuda do Ecossistema
+              </button>
             </p>
             <p>
               Conteúdo disponibilizado sob licença{' '}

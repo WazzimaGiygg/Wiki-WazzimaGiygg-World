@@ -76,6 +76,9 @@ export async function seedInitialPagesIfNeeded(): Promise<void> {
         'rev_initial_template_example_article_v3',
         'rev_initial_template_example_article_v4',
       ],
+      'Página_principal': [
+        'rev_initial_wazzima_main',
+      ],
     };
 
     const missingEntries = Object.entries(INITIAL_PAGES).filter(([slug, page]) => {
@@ -1124,6 +1127,7 @@ Aqui estão alguns atalhos úteis para os seus primeiros passos:
 * '''Sua página pessoal:''' [[${userPageSlug}|Usuário:${userName}]] (personalize seu perfil e Infobox).
 * '''Sua página de discussão:''' [[${userTalkSlug}|Discussão de Usuário:${userName}]] (acompanhe mensagens e avisos de outros editores).
 * '''Como editar:''' Leia o guia [[Ajuda:Wikitexto]] e descubra as caixas reutilizáveis em [[Ajuda:Predefinições]].
+* '''Ecossistema:''' Conheça todos os projetos WazzimaGiygg em [[Ajuda_do_Ecossistema|Ajuda do Ecossistema]].
 * '''Aplicativo e alertas:''' Instale o app ou ative notificações push de páginas vigiadas em [[Especial:Aplicativo]].
 * '''Boas práticas:''' Conheça o [[Wiki:Código_Universal_de_Conduta|Código Universal de Conduta]].
 
@@ -1434,6 +1438,7 @@ Olá, '''${userName}'''! Seja muito bem-vindo(a) à comunidade '''WikiWazzimaGiy
 * '''Perfil pessoal:''' Acesse ${profileLink} para personalizar sua apresentação e seu Infobox.
 * '''Primeiras edições:''' Consulte [[Ajuda:Wikitexto]] para aprender a formatar textos, links, tabelas e citações, ou utilize o editor formatado lado a lado.
 * '''Predefinições:''' Veja modelos prontos de caixas informativas e avisos em [[Ajuda:Predefinições]] e [[Exemplo_de_Uso_de_Predefinições]].
+* '''Ecossistema:''' Entenda o funcionamento de todos os produtos da rede em [[Ajuda_do_Ecossistema|Ajuda do Ecossistema]].
 * '''Notificações e App:''' Você pode vigiar artigos (ícone de estrela) e configurar alertas push em [[Especial:Aplicativo]].
 * '''Convivência:''' Lembre-se sempre de manter uma comunicação respeitosa seguindo o [[Wiki:Código_Universal_de_Conduta|Código Universal de Conduta]].
 

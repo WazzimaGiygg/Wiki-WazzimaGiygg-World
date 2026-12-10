@@ -27,6 +27,7 @@ import {
   Database,
   DownloadCloud,
   FileSpreadsheet,
+  Globe,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { getRandomPageSlug } from '../utils/randomPage';
@@ -70,6 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
       ? [{ label: 'Página aleatória', action: handleRandomPage, icon: Shuffle }]
       : []),
     { label: 'Ajuda de wikitexto', slug: 'Ajuda:Wikitexto', icon: HelpCircle },
+    { label: 'Ajuda do Ecossistema', slug: 'Ajuda_do_Ecossistema', icon: Globe },
     ...(isExtensionActive('templates-transclusion')
       ? [
           { label: 'Predefinições', slug: 'Ajuda:Predefinições', icon: Braces },
