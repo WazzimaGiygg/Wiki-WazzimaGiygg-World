@@ -619,9 +619,9 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
 
           {showTOC && (
             <nav className="mt-2 space-y-1">
-              {parseResult.toc.map(item => (
+              {parseResult.toc.map((item, idx) => (
                 <div
-                  key={item.id}
+                  key={`${item.id}-${item.number}-${idx}`}
                   style={{ paddingLeft: `${(item.level - 2) * 14}px` }}
                   className="leading-snug"
                 >

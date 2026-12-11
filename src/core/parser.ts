@@ -284,12 +284,16 @@ export function parseWikitext(
 
   // 9. Parse Headings & collect TOC: == Heading ==, === Sub ===
   const headingCounters = [0, 0, 0, 0];
+  const usedHeadingIds = new Map<string, number>();
   let sectionIndex = 0;
 
   text = text.replace(/^(={1,4})\s*(.*?)\s*\1$/gm, (_, levelStr, title) => {
     const level = levelStr.length;
     const cleanTitle = title.trim();
-    const id = slugify(cleanTitle);
+    const baseId = slugify(cleanTitle) || 'secao';
+    const seenCount = (usedHeadingIds.get(baseId) ?? 0) + 1;
+    usedHeadingIds.set(baseId, seenCount);
+    const id = seenCount === 1 ? baseId : `${baseId}_${seenCount}`;
 
     if (level === 2) {
       headingCounters[0]++;
