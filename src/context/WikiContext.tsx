@@ -1,7 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from '../services/firebase';
-import { WikiSkin, WikiSettings, WikiUser, UserRightsRecord } from '../types/wiki';
+import {
+  WikiSkin,
+  WikiSettings,
+  WikiUser,
+  UserRightsRecord,
+  TwoFactorGateStatus,
+  UserTwoFactorRecord,
+} from '../types/wiki';
 import {
   subscribeToAllPages,
   subscribeToWikiSettings,
@@ -12,6 +19,12 @@ import {
   subscribeToRecentChanges,
   DEFAULT_SUPER_ADMIN_EMAIL,
 } from '../services/wikiService';
+import {
+  getUserTwoFactorRecord,
+  detectIsLegacyAccount,
+  checkTwoFactorServerSession,
+  clearTwoFactorServerSession,
+} from '../services/twoFactorService';
 import {
   syncCodebaseExtensionsToFirestore,
   subscribeToExtensions,
@@ -106,6 +119,22 @@ interface WikiContextType {
   isCreateArticleModalOpen: boolean;
   openCreateArticleModal: () => void;
   closeCreateArticleModal: () => void;
+  twoFactorGate: TwoFactorGateStatus;
+  twoFactorRecord: UserTwoFactorRecord | null;
+  twoFactorPendingUser: {
+    uid: string;
+    username: string;
+    email?: string;
+    avatarUrl?: string;
+    creationTime?: string;
+  } | null;
+  firebaseAuthUser: User | null;
+  completeTwoFactorVerification: (record: UserTwoFactorRecord) => void;
+  updateTwoFactorRecordState: (record: UserTwoFactorRecord) => void;
+  cancelTwoFactorLogin: () => Promise<void>;
+  isTwoFactorSecurityOpen: boolean;
+  openTwoFactorSecurity: () => void;
+  closeTwoFactorSecurity: () => void;
 }
 
 const DEFAULT_SETTINGS: WikiSettings = {
@@ -159,6 +188,9 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userRights, setUserRights] = useState<UserRightsRecord | null>(null);
+  const [twoFactorGate, setTwoFactorGate] = useState<TwoFactorGateStatus>('idle');
+  const [twoFactorRecord, setTwoFactorRecord] = useState<UserTwoFactorRecord | null>(null);
+  const [isTwoFactorSecurityOpen, setIsTwoFactorSecurityOpen] = useState<boolean>(false);
   const [userPagesInfo, setUserPagesInfo] = useState<{
     userPageSlug: string;
     userTalkSlug: string;
@@ -245,52 +277,110 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Listen for auth state and automatically ensure user page and user talk page exist in Firestore
+  // Listen for auth state and evaluate mandatory Google Authenticator (TOTP 2FA) gate
   useEffect(() => {
     let unsubRights: (() => void) | null = null;
+    let checkSeq = 0;
 
     const unsubscribe = onAuthStateChanged(auth, async user => {
+      const currentSeq = ++checkSeq;
       setFirebaseUser(user);
+
       if (user && !user.isAnonymous) {
-        // Subscribe to real-time rights for this user
         if (unsubRights) unsubRights();
         unsubRights = subscribeToUserRights(user.uid, rights => {
           setUserRights(rights);
         });
 
+        setTwoFactorGate('checking');
         try {
-          await seedInitialPagesIfNeeded();
-          const res = await ensureUserPagesExist({
-            uid: user.uid,
-            displayName: user.displayName,
-            email: user.email,
-            photoURL: user.photoURL,
-            creationTime: user.metadata?.creationTime,
-          });
-          setUserPagesInfo(res);
-          if (res.welcomeMessageAdded) {
-            setWelcomeBanner({
-              userName: user.displayName || user.email?.split('@')[0] || 'Usuário',
-              userTalkSlug: res.userTalkSlug,
-              userPageSlug: res.userPageSlug,
+          const existing2FA = await getUserTwoFactorRecord(user.uid);
+          if (currentSeq !== checkSeq) return;
+
+          if (existing2FA && existing2FA.enabled) {
+            setTwoFactorRecord(existing2FA);
+            const sessionCheck = await checkTwoFactorServerSession(user);
+            if (currentSeq !== checkSeq) return;
+
+            if (sessionCheck.verified) {
+              setTwoFactorGate('verified');
+            } else {
+              setTwoFactorGate('needs_verification');
+            }
+          } else {
+            setTwoFactorRecord(null);
+            const isLegacy = await detectIsLegacyAccount({
+              uid: user.uid,
+              displayName: user.displayName,
+              email: user.email,
+              creationTime: user.metadata?.creationTime,
             });
+            if (currentSeq !== checkSeq) return;
+            setTwoFactorGate(isLegacy ? 'needs_enrollment_legacy' : 'needs_enrollment_new');
           }
         } catch (err) {
-          console.warn('Could not auto-create user pages on login:', err);
+          console.warn('Falha ao verificar status 2FA no login:', err);
+          if (currentSeq !== checkSeq) return;
+          setTwoFactorRecord(null);
+          setTwoFactorGate('needs_enrollment_legacy');
         }
       } else {
         if (unsubRights) unsubRights();
         setUserRights(null);
         setUserPagesInfo(null);
         setWelcomeBanner(null);
+        setTwoFactorRecord(null);
+        setTwoFactorGate('idle');
+        setIsTwoFactorSecurityOpen(false);
       }
     });
 
     return () => {
+      checkSeq++;
       unsubscribe();
       if (unsubRights) unsubRights();
     };
   }, []);
+
+  const isTwoFactorVerified = Boolean(
+    firebaseUser && !firebaseUser.isAnonymous && twoFactorGate === 'verified'
+  );
+
+  // Only seed and auto-create user pages AFTER Google Authenticator 2FA has been verified
+  useEffect(() => {
+    if (!firebaseUser || firebaseUser.isAnonymous || !isTwoFactorVerified) {
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        await seedInitialPagesIfNeeded();
+        const res = await ensureUserPagesExist({
+          uid: firebaseUser.uid,
+          displayName: firebaseUser.displayName,
+          email: firebaseUser.email,
+          photoURL: firebaseUser.photoURL,
+          creationTime: firebaseUser.metadata?.creationTime,
+        });
+        if (cancelled) return;
+        setUserPagesInfo(res);
+        if (res.welcomeMessageAdded) {
+          setWelcomeBanner({
+            userName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Usuário',
+            userTalkSlug: res.userTalkSlug,
+            userPageSlug: res.userPageSlug,
+          });
+        }
+      } catch (err) {
+        console.warn('Could not auto-create user pages after 2FA verification:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser, isTwoFactorVerified]);
 
   // REAL-TIME: Listen to all pages, settings, and extensions collections
   useEffect(() => {
@@ -419,11 +509,32 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
+      await clearTwoFactorServerSession();
+      setTwoFactorRecord(null);
+      setTwoFactorGate('idle');
+      setIsTwoFactorSecurityOpen(false);
       await signOut(auth);
     } catch (error) {
       console.error('Sign Out Error:', error);
     }
   };
+
+  const completeTwoFactorVerification = useCallback((record: UserTwoFactorRecord) => {
+    setTwoFactorRecord(record);
+    setTwoFactorGate('verified');
+  }, []);
+
+  const updateTwoFactorRecordState = useCallback((record: UserTwoFactorRecord) => {
+    setTwoFactorRecord(record);
+  }, []);
+
+  const cancelTwoFactorLogin = useCallback(async () => {
+    await clearTwoFactorServerSession();
+    setTwoFactorRecord(null);
+    setTwoFactorGate('idle');
+    setIsTwoFactorSecurityOpen(false);
+    await signOut(auth);
+  }, []);
 
   const setGuestNickname = (name: string) => {
     const clean = name.trim() || 'Colaborador_Anônimo';
@@ -480,24 +591,27 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
   };
 
   const isSuperAdminEmail = Boolean(
-    firebaseUser?.email && firebaseUser.email.toLowerCase() === DEFAULT_SUPER_ADMIN_EMAIL.toLowerCase()
+    isTwoFactorVerified &&
+      firebaseUser?.email &&
+      firebaseUser.email.toLowerCase() === DEFAULT_SUPER_ADMIN_EMAIL.toLowerCase()
   );
 
-  const rawGroups = userRights?.groups || [];
-  const assignedGroups = isSuperAdminEmail && !rawGroups.includes('burocrata')
-    ? (['burocrata', ...rawGroups] as typeof rawGroups)
-    : rawGroups;
+  const rawGroups = isTwoFactorVerified ? userRights?.groups || [] : [];
+  const assignedGroups =
+    isSuperAdminEmail && !rawGroups.includes('burocrata')
+      ? (['burocrata', ...rawGroups] as typeof rawGroups)
+      : rawGroups;
 
-  const isBureaucrat = isSuperAdminEmail || assignedGroups.includes('burocrata');
-  const isAdmin = isBureaucrat || assignedGroups.includes('administrador');
-  const isBlocked = assignedGroups.includes('bloqueado');
+  const isBureaucrat = isTwoFactorVerified && (isSuperAdminEmail || assignedGroups.includes('burocrata'));
+  const isAdmin = isTwoFactorVerified && (isBureaucrat || assignedGroups.includes('administrador'));
+  const isBlocked = isTwoFactorVerified && assignedGroups.includes('bloqueado');
 
-  // Auto-sync codebase extensions to Firestore whenever a Bureaucrat session becomes active
+  // Auto-sync codebase extensions to Firestore whenever a verified Bureaucrat session becomes active
   useEffect(() => {
-    if (isBureaucrat && firebaseUser && !firebaseUser.isAnonymous) {
+    if (isBureaucrat && isTwoFactorVerified) {
       syncCodebaseExtensionsToFirestore(true).catch(() => {});
     }
-  }, [isBureaucrat, firebaseUser]);
+  }, [isBureaucrat, isTwoFactorVerified]);
 
   // Fallback active skin if the current skin extension was deactivated by a Bureaucrat
   useEffect(() => {
@@ -511,41 +625,55 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
     }
   }, [skin, isExtensionActive]);
 
-  const currentUser: WikiUser = firebaseUser
-    ? {
-        uid: firebaseUser.uid,
-        username: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Usuário MediaWiki',
-        email: firebaseUser.email || undefined,
-        isAnonymous: false,
-        avatarUrl: firebaseUser.photoURL || undefined,
-        editCount: 1,
-        joinedAt: firebaseUser.metadata.creationTime || new Date().toISOString(),
-        userPageSlug: userPagesInfo?.userPageSlug,
-        userTalkSlug: userPagesInfo?.userTalkSlug,
-        userPageTitle: userPagesInfo?.userPageTitle,
-        userTalkTitle: userPagesInfo?.userTalkTitle,
-        groups: assignedGroups,
-        isBureaucrat,
-        isAdmin,
-        isBlocked,
-      }
-    : {
-        uid: `anon_${guestName}`,
-        username: guestName,
-        isAnonymous: true,
-        editCount: 0,
-        joinedAt: new Date().toISOString(),
-        groups: [],
-        isBureaucrat: false,
-        isAdmin: false,
-        isBlocked: false,
-      };
+  const twoFactorPendingUser =
+    firebaseUser && !firebaseUser.isAnonymous
+      ? {
+          uid: firebaseUser.uid,
+          username: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Usuário MediaWiki',
+          email: firebaseUser.email || undefined,
+          avatarUrl: firebaseUser.photoURL || undefined,
+          creationTime: firebaseUser.metadata?.creationTime,
+        }
+      : null;
+
+  const currentUser: WikiUser =
+    isTwoFactorVerified && firebaseUser
+      ? {
+          uid: firebaseUser.uid,
+          username: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Usuário MediaWiki',
+          email: firebaseUser.email || undefined,
+          isAnonymous: false,
+          avatarUrl: firebaseUser.photoURL || undefined,
+          editCount: 1,
+          joinedAt: firebaseUser.metadata.creationTime || new Date().toISOString(),
+          userPageSlug: userPagesInfo?.userPageSlug,
+          userTalkSlug: userPagesInfo?.userTalkSlug,
+          userPageTitle: userPagesInfo?.userPageTitle,
+          userTalkTitle: userPagesInfo?.userTalkTitle,
+          groups: assignedGroups,
+          isBureaucrat,
+          isAdmin,
+          isBlocked,
+          twoFactorEnabled: Boolean(twoFactorRecord?.enabled),
+        }
+      : {
+          uid: `anon_${guestName}`,
+          username: guestName,
+          isAnonymous: true,
+          editCount: 0,
+          joinedAt: new Date().toISOString(),
+          groups: [],
+          isBureaucrat: false,
+          isAdmin: false,
+          isBlocked: false,
+          twoFactorEnabled: false,
+        };
 
   // ========================================================================
   // MONITORED PAGES WATCHLIST & BROWSER PUSH NOTIFICATIONS
   // ========================================================================
   const storageUserKey =
-    firebaseUser && !firebaseUser.isAnonymous ? firebaseUser.uid : 'guest';
+    isTwoFactorVerified && firebaseUser ? firebaseUser.uid : 'guest';
 
   const [watchlistState, setWatchlistState] = useState<WatchlistPreferences>(() =>
     loadLocalWatchlistState('guest')
@@ -616,13 +744,13 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
     return () => navigator.serviceWorker.removeEventListener('message', handleSwMessage);
   }, []);
 
-  // Load and sync Watchlist + Alert History when auth user changes
+  // Load and sync Watchlist + Alert History when auth user changes and 2FA is verified
   useEffect(() => {
     const localState = loadLocalWatchlistState(storageUserKey);
     setWatchlistState(localState);
     setPushAlertHistory(loadPushAlertHistory(storageUserKey));
 
-    if (!firebaseUser || firebaseUser.isAnonymous) {
+    if (!isTwoFactorVerified || !firebaseUser || firebaseUser.isAnonymous) {
       return;
     }
 
@@ -657,7 +785,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsubWatchlist();
-  }, [firebaseUser, storageUserKey]);
+  }, [firebaseUser, storageUserKey, isTwoFactorVerified]);
 
   const persistWatchlistState = useCallback(
     async (nextState: WatchlistPreferences) => {
@@ -671,7 +799,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
       setWatchlistState(normalized);
       saveLocalWatchlistState(storageUserKeyRef.current, normalized);
 
-      if (firebaseUser && !firebaseUser.isAnonymous) {
+      if (isTwoFactorVerified && firebaseUser && !firebaseUser.isAnonymous) {
         try {
           await saveUserWatchlistToFirestore(firebaseUser.uid, normalized);
         } catch (err) {
@@ -679,7 +807,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [firebaseUser]
+    [firebaseUser, isTwoFactorVerified]
   );
 
   const isPageWatched = useCallback(
@@ -964,6 +1092,16 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         isCreateArticleModalOpen,
         openCreateArticleModal: () => setIsCreateArticleModalOpen(true),
         closeCreateArticleModal: () => setIsCreateArticleModalOpen(false),
+        twoFactorGate,
+        twoFactorRecord,
+        twoFactorPendingUser,
+        firebaseAuthUser: firebaseUser,
+        completeTwoFactorVerification,
+        updateTwoFactorRecordState,
+        cancelTwoFactorLogin,
+        isTwoFactorSecurityOpen,
+        openTwoFactorSecurity: () => setIsTwoFactorSecurityOpen(true),
+        closeTwoFactorSecurity: () => setIsTwoFactorSecurityOpen(false),
       }}
     >
       {children}

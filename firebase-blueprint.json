@@ -288,7 +288,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "enum": ["page_delete", "site_notice_update", "maintenance_toggle", "backup_export", "backup_import", "article_import", "general_data_import", "bot_patrol", "user_notify", "system_resync", "settings_update"]
+          "enum": ["page_delete", "site_notice_update", "maintenance_toggle", "backup_export", "backup_import", "article_import", "general_data_import", "bot_patrol", "user_notify", "two_factor_reset", "system_resync", "settings_update"]
         },
         "target": { "type": "string", "maxLength": 200 },
         "details": { "type": "string", "maxLength": 2000 },
@@ -334,6 +334,24 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["title", "category", "content", "author", "authorUid", "authorRole", "status", "replies", "createdAt", "updatedAt"]
+    },
+    "UserTwoFactor": {
+      "title": "UserTwoFactor",
+      "description": "Mandatory per-user Google Authenticator (TOTP) 2FA enrollment and recovery verification state",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "username": { "type": "string", "maxLength": 100 },
+        "enabled": { "type": "boolean" },
+        "accountOrigin": { "type": "string", "enum": ["new", "legacy_migrated"] },
+        "secret": { "type": "string", "maxLength": 128, "pattern": "^[A-Z2-7]+=*$" },
+        "recoveryCodeHashes": { "type": "array" },
+        "enrolledAt": { "type": "string", "maxLength": 64 },
+        "lastVerifiedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "username", "enabled", "accountOrigin", "secret", "recoveryCodeHashes", "enrolledAt", "lastVerifiedAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -400,6 +418,10 @@
     "/admin_discussions/{topicId}": {
       "schema": { "$ref": "#/entities/AdminDiscussionTopic" },
       "description": "Restricted discussion board strictly for wiki administrators and bureaucrats"
+    },
+    "/user_two_factor/{userId}": {
+      "schema": { "$ref": "#/entities/UserTwoFactor" },
+      "description": "Owner-isolated Google Authenticator (TOTP) 2FA configuration for mandatory login verification"
     }
   }
 }

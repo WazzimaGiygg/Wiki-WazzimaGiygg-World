@@ -32,6 +32,8 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { Footer } from './components/Footer';
 import { LocalSettingsModal } from './components/LocalSettingsModal';
 import { CreateArticleModal } from './components/CreateArticleModal';
+import { TwoFactorAuthModal } from './components/TwoFactorAuthModal';
+import { TwoFactorSettingsModal } from './components/TwoFactorSettingsModal';
 import { subscribeToPage } from './services/wikiService';
 import { WikiPage } from './types/wiki';
 import { Loader2, Blocks, Lock, BellRing, X, MessageSquare } from 'lucide-react';
@@ -513,6 +515,8 @@ function WikiMain() {
         isOpen={isCreateArticleModalOpen}
         onClose={closeCreateArticleModal}
       />
+      <TwoFactorAuthModal />
+      <TwoFactorSettingsModal />
       {isExtensionActive('lgpd-privacy-suite') && <ConsentBanner />}
       {isExtensionActive('pwa-app') && <OfflineIndicator />}
 

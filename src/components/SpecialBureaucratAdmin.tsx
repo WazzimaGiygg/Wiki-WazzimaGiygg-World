@@ -25,6 +25,7 @@ import {
   DownloadCloud,
   FileSpreadsheet,
   Bot,
+  KeyRound,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import {
@@ -54,6 +55,7 @@ import { FirebaseAdminPanel } from './admin/FirebaseAdminPanel';
 import { LgpdRequestsPanel } from './admin/LgpdRequestsPanel';
 import { AdminDiscussionPanel } from './admin/AdminDiscussionPanel';
 import { BotPatrolPanel } from './admin/BotPatrolPanel';
+import { resetUserTwoFactorByBureaucrat } from '../services/twoFactorService';
 
 export type BureaucratAdminTab =
   | 'manage'
@@ -181,6 +183,16 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
   const [selectedPageForProtection, setSelectedPageForProtection] = useState<WikiPage | null>(null);
   const [pageToProtectQuery, setPageToProtectQuery] = useState<string>('');
   const [pageProtectError, setPageProtectError] = useState<string | null>(null);
+  const [pending2FAResetUser, setPending2FAResetUser] = useState<{
+    uid: string;
+    username: string;
+  } | null>(null);
+  const [twoFactorResetReason, setTwoFactorResetReason] = useState<string>('');
+  const [resetting2FA, setResetting2FA] = useState<boolean>(false);
+  const [twoFactorFeedback, setTwoFactorFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   // Real-time subscriptions to Firestore
   useEffect(() => {
@@ -308,6 +320,35 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
       setSaveError(err?.message || 'Falha ao salvar privilégios no Firestore.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConfirm2FAReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isBureaucrat || !pending2FAResetUser) return;
+    setResetting2FA(true);
+    setTwoFactorFeedback(null);
+    try {
+      await resetUserTwoFactorByBureaucrat({
+        targetUid: pending2FAResetUser.uid,
+        targetUsername: pending2FAResetUser.username,
+        reason: twoFactorResetReason.trim() || 'Recuperação administrativa de acesso 2FA',
+        performedBy: currentUser.username,
+        performedByUid: currentUser.uid,
+      });
+      setTwoFactorFeedback({
+        type: 'ok',
+        text: `Google Autenticador (2FA) de "${pending2FAResetUser.username}" redefinido. O usuário deverá configurar um novo autenticador no próximo login.`,
+      });
+      setPending2FAResetUser(null);
+      setTwoFactorResetReason('');
+    } catch (err: unknown) {
+      setTwoFactorFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Falha ao redefinir 2FA do usuário.',
+      });
+    } finally {
+      setResetting2FA(false);
     }
   };
 
@@ -970,31 +1011,108 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
             </div>
           </div>
 
+          {twoFactorFeedback && (
+            <div
+              className={`p-3 rounded border flex items-center gap-2 ${
+                twoFactorFeedback.type === 'ok'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-800 text-red-900 dark:text-red-200'
+              }`}
+            >
+              {twoFactorFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+              )}
+              <span>{twoFactorFeedback.text}</span>
+            </div>
+          )}
+
+          {pending2FAResetUser && isBureaucrat && (
+            <form
+              onSubmit={handleConfirm2FAReset}
+              className="p-3.5 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 space-y-2.5"
+            >
+              <div className="font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+                <KeyRound className="w-4 h-4 text-amber-600" />
+                <span>
+                  Confirmar redefinição do Google Autenticador de &quot;{pending2FAResetUser.username}&quot;
+                </span>
+              </div>
+              <p className="text-[11px] text-amber-900 dark:text-amber-200/90">
+                Isso removerá o vínculo atual de 2FA dessa conta e exigirá uma nova configuração do Google Autenticador no próximo login.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={twoFactorResetReason}
+                  onChange={e => setTwoFactorResetReason(e.target.value)}
+                  placeholder="Motivo para auditoria (ex: perda de celular)..."
+                  className="flex-1 min-w-[220px] px-2.5 py-1.5 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-950 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPending2FAResetUser(null);
+                    setTwoFactorResetReason('');
+                  }}
+                  className="px-3 py-1.5 rounded bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetting2FA}
+                  className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
+                >
+                  {resetting2FA ? 'Redefinindo...' : 'Confirmar redefinição de 2FA'}
+                </button>
+              </div>
+            </form>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {allRights.map(record => (
               <div
                 key={record.uid}
                 className="p-3 bg-white dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded shadow-xs space-y-2"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => navigateToPage(`Usuário:${record.username}`)}
-                    className="font-bold text-sm text-[#0645ad] dark:text-[#6ba4ff] hover:underline"
+                    className="font-bold text-sm text-[#0645ad] dark:text-[#6ba4ff] hover:underline truncate"
                   >
                     {record.username}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleSelectUser(record);
-                      setActiveTab('manage');
-                    }}
-                    className="px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 hover:bg-purple-100 text-[11px] font-medium"
-                  >
-                    Gerenciar direitos
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isBureaucrat && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPending2FAResetUser({ uid: record.uid, username: record.username });
+                          setTwoFactorResetReason('');
+                          setTwoFactorFeedback(null);
+                        }}
+                        className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 hover:bg-amber-100 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                        title="Redefinir vínculo do Google Autenticador deste usuário"
+                      >
+                        <KeyRound className="w-3 h-3" />
+                        <span>Redefinir 2FA</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectUser(record);
+                        setActiveTab('manage');
+                      }}
+                      className="px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 hover:bg-purple-100 text-[11px] font-medium cursor-pointer"
+                    >
+                      Gerenciar direitos
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">

@@ -23,6 +23,7 @@ import {
   Scale,
   Flag,
   FilePlus2,
+  KeyRound,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { subscribeToSearchPageTitles, subscribeToRecentPages, searchWikiPages } from '../services/wikiService';
@@ -51,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
     unreadAlertsCount,
     notificationPermission,
     openCreateArticleModal,
+    openTwoFactorSecurity,
   } = useWiki();
 
   const extGlobalSearch = isExtensionActive('global-search');
@@ -842,6 +844,24 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
                         <span>Denúncias</span>
                       </button>
                     </>
+                  )}
+                  {!currentUser.isAnonymous && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openTwoFactorSecurity();
+                        setShowUserMenu(false);
+                      }}
+                      className="text-left py-1 text-emerald-700 dark:text-emerald-400 hover:underline flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                        <span>Google Autenticador (2FA)</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                        Ativo
+                      </span>
+                    </button>
                   )}
                   <button
                     type="button"

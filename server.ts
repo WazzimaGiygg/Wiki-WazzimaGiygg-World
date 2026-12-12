@@ -16,6 +16,22 @@ import {
   type PopularArticleCandidate,
   type ArticleSourceKind,
 } from './server/articleImporter';
+import {
+  verifyFirebaseIdToken,
+  generateTotpSecret,
+  generateRecoveryCodes,
+  buildOtpAuthUri,
+  generateQrDataUrl,
+  verifyTotpCode,
+  verifyRecoveryCode,
+  checkTotpRateLimit,
+  recordTotpFailure,
+  clearTotpFailures,
+  signTwoFactorSessionCookie,
+  verifyTwoFactorSessionCookie,
+  buildTwoFactorCookieHeader,
+  SESSION_TTL_SECONDS,
+} from './server/totpAuth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,6 +58,7 @@ function getGeminiClient(): GoogleGenAI | null {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
   app.use((_req, res, next) => {
     const allowedFrameAncestors = [
@@ -63,6 +80,160 @@ async function startServer() {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('X-Privacy-Compliance', 'LGPD-13709-2018; MarcoCivil-12965-2014');
     next();
+  });
+
+  // ========================================================================
+  // GOOGLE AUTHENTICATOR (TOTP 2FA) API ROUTES
+  // ========================================================================
+  const isHttpsRequest = (req: Request): boolean => {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '');
+    return req.secure || forwardedProto.toLowerCase().includes('https');
+  };
+
+  app.post('/api/auth/totp/setup', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const user = await verifyFirebaseIdToken(req.headers.authorization);
+      const { accountLabel, issuer } = (req.body || {}) as {
+        accountLabel?: string;
+        issuer?: string;
+      };
+
+      const cleanIssuer = (issuer || 'WikiWazzimaGiygg').trim().slice(0, 60) || 'WikiWazzimaGiygg';
+      const cleanLabel =
+        (accountLabel || user.email || user.name || user.uid).trim().slice(0, 120) || user.uid;
+
+      const secret = generateTotpSecret(20);
+      const otpauthUri = buildOtpAuthUri({
+        issuer: cleanIssuer,
+        accountLabel: cleanLabel,
+        secret,
+      });
+      const qrDataUrl = await generateQrDataUrl(otpauthUri);
+      const { plainCodes, hashedCodes } = generateRecoveryCodes(8);
+
+      res.json({
+        secret,
+        otpauthUri,
+        qrDataUrl,
+        recoveryCodes: plainCodes,
+        recoveryCodeHashes: hashedCodes,
+      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Falha na autenticação da requisição.';
+      res.status(401).json({ error: msg });
+    }
+  });
+
+  app.post('/api/auth/totp/verify', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    let userUid = '';
+    try {
+      const user = await verifyFirebaseIdToken(req.headers.authorization);
+      userUid = user.uid;
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Token Firebase inválido.';
+      res.status(401).json({ error: msg });
+      return;
+    }
+
+    const rate = checkTotpRateLimit(userUid);
+    if (!rate.allowed) {
+      res.status(429).json({
+        error: `Muitas tentativas incorretas. Aguarde ${rate.retryAfterSeconds}s antes de tentar novamente.`,
+      });
+      return;
+    }
+
+    try {
+      const {
+        secret,
+        code,
+        recoveryCode,
+        recoveryCodeHashes,
+      } = (req.body || {}) as {
+        secret?: string;
+        code?: string;
+        recoveryCode?: string;
+        recoveryCodeHashes?: string[];
+      };
+
+      let valid = false;
+      let usedRecoveryIndex = -1;
+
+      if (typeof recoveryCode === 'string' && recoveryCode.trim().length > 0) {
+        usedRecoveryIndex = verifyRecoveryCode(
+          recoveryCode,
+          Array.isArray(recoveryCodeHashes) ? recoveryCodeHashes : []
+        );
+        valid = usedRecoveryIndex >= 0;
+      } else if (typeof secret === 'string' && typeof code === 'string') {
+        valid = verifyTotpCode(secret, code, 1);
+      } else {
+        res.status(400).json({ error: 'Informe o código de 6 dígitos ou código de recuperação.' });
+        return;
+      }
+
+      if (!valid) {
+        const failState = recordTotpFailure(userUid);
+        if (failState.locked) {
+          res.status(429).json({
+            error: `Código incorreto. Limite de tentativas atingido; aguarde ${failState.retryAfterSeconds}s.`,
+          });
+          return;
+        }
+        res.status(400).json({
+          error:
+            typeof recoveryCode === 'string' && recoveryCode.trim().length > 0
+              ? 'Código de recuperação inválido ou já utilizado.'
+              : 'Código do Google Autenticador inválido ou expirado. Verifique o horário do dispositivo e tente novamente.',
+        });
+        return;
+      }
+
+      clearTotpFailures(userUid);
+      const verifiedAt = new Date().toISOString();
+      const sessionToken = signTwoFactorSessionCookie(userUid);
+      res.setHeader(
+        'Set-Cookie',
+        buildTwoFactorCookieHeader(sessionToken, SESSION_TTL_SECONDS, isHttpsRequest(req))
+      );
+
+      res.json({
+        valid: true,
+        verifiedAt,
+        usedRecoveryIndex,
+      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Erro ao verificar código 2FA.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/auth/totp/session', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const user = await verifyFirebaseIdToken(req.headers.authorization);
+      const check = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid);
+      res.json(check);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Não autenticado.';
+      res.status(401).json({ verified: false, error: msg });
+    }
+  });
+
+  app.post('/api/auth/totp/logout', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const hasCustomHeader = Boolean(req.headers['x-requested-with'] || req.headers.authorization);
+    if (!hasCustomHeader) {
+      res.status(403).json({ error: 'Cabeçalho de proteção CSRF ausente.' });
+      return;
+    }
+    res.setHeader(
+      'Set-Cookie',
+      buildTwoFactorCookieHeader('', 0, isHttpsRequest(req))
+    );
+    res.json({ ok: true });
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {

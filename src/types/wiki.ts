@@ -102,6 +102,7 @@ export interface WikiUser {
   isBureaucrat?: boolean;
   isAdmin?: boolean;
   isBlocked?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 export type UserGroup =
@@ -366,6 +367,7 @@ export type AdminAuditAction =
   | 'general_data_import'
   | 'bot_patrol'
   | 'user_notify'
+  | 'two_factor_reset'
   | 'system_resync'
   | 'settings_update';
 
@@ -415,3 +417,28 @@ export interface AdminDiscussionTopic {
   createdAt: string;
   updatedAt: string;
 }
+
+// 8. Autenticação de Dois Fatores (Google Autenticador / TOTP)
+export type TwoFactorAccountOrigin = 'new' | 'legacy_migrated';
+
+export type TwoFactorGateStatus =
+  | 'idle'
+  | 'checking'
+  | 'needs_enrollment_new'
+  | 'needs_enrollment_legacy'
+  | 'needs_verification'
+  | 'verified';
+
+export interface UserTwoFactorRecord {
+  uid: string;
+  email?: string;
+  username: string;
+  enabled: boolean;
+  accountOrigin: TwoFactorAccountOrigin;
+  secret: string;
+  recoveryCodeHashes: string[];
+  enrolledAt: string;
+  lastVerifiedAt: string;
+  updatedAt: string;
+}
+

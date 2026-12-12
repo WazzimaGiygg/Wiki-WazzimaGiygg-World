@@ -43,6 +43,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/wiki_settings/global).data.maintenanceMode == true;
     }
 
+    function hasActiveTwoFactor() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/user_two_factor/$(request.auth.uid))
+        && get(/databases/$(database)/documents/user_two_factor/$(request.auth.uid)).data.enabled == true;
+    }
+
     function isValidPage(data) {
       return data.slug is string && data.slug.size() <= 200
         && data.title is string && data.title.size() <= 250
@@ -83,31 +89,34 @@ service cloud.firestore {
         && data.description is string && data.description.size() <= 2000;
     }
 
-    // Wiki Pages collection — strictly authenticated, non-blocked users only (bureaucrats bypass maintenance)
+    // Wiki Pages collection — strictly authenticated + Google Authenticator 2FA active, non-blocked users only (bureaucrats bypass maintenance)
     match /wiki_pages/{pageId} {
       allow read: if true;
-      allow create, update: if (isBureaucrat() || isNotBlocked())
+      allow create, update: if hasActiveTwoFactor()
+        && (isBureaucrat() || isNotBlocked())
         && isValidPage(request.resource.data)
         && (isBureaucrat() || !isMaintenanceMode());
-      allow delete: if isAdminOrBureaucrat();
+      allow delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
 
       // Revisions subcollection (immutable for regular users; bureaucrat may restore backup)
       match /revisions/{revId} {
         allow read: if true;
-        allow create: if (isBureaucrat() || isNotBlocked())
+        allow create: if hasActiveTwoFactor()
+          && (isBureaucrat() || isNotBlocked())
           && isValidRevision(request.resource.data)
           && (isBureaucrat() || !isMaintenanceMode());
-        allow update: if isBureaucrat() && isValidRevision(request.resource.data);
-        allow delete: if isBureaucrat();
+        allow update: if hasActiveTwoFactor() && isBureaucrat() && isValidRevision(request.resource.data);
+        allow delete: if hasActiveTwoFactor() && isBureaucrat();
       }
 
       // Talks subcollection (discussion comments, authenticated non-blocked only)
       match /talks/{talkId} {
         allow read: if true;
-        allow create: if (isBureaucrat() || isNotBlocked()) && isValidTalk(request.resource.data);
-        allow update: if (isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid))
+        allow create: if hasActiveTwoFactor() && (isBureaucrat() || isNotBlocked()) && isValidTalk(request.resource.data);
+        allow update: if hasActiveTwoFactor()
+          && (isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid))
           && isValidTalk(request.resource.data);
-        allow delete: if isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid);
+        allow delete: if hasActiveTwoFactor() && (isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid));
       }
     }
 
@@ -123,46 +132,46 @@ service cloud.firestore {
     // Recent changes log (authenticated non-blocked only; bureaucrat may restore backup)
     match /recent_changes/{changeId} {
       allow read: if true;
-      allow create: if (isBureaucrat() || isNotBlocked()) && isValidRecentChange(request.resource.data);
-      allow update: if isBureaucrat() && isValidRecentChange(request.resource.data);
-      allow delete: if isBureaucrat();
+      allow create: if hasActiveTwoFactor() && (isBureaucrat() || isNotBlocked()) && isValidRecentChange(request.resource.data);
+      allow update: if hasActiveTwoFactor() && isBureaucrat() && isValidRecentChange(request.resource.data);
+      allow delete: if hasActiveTwoFactor() && isBureaucrat();
     }
 
     // Wiki settings configuration — STRICTLY BUREAUCRAT ONLY
     match /wiki_settings/{settingId} {
       allow read: if true;
-      allow create, update: if isBureaucrat() && isValidSettings(request.resource.data);
+      allow create, update: if hasActiveTwoFactor() && isBureaucrat() && isValidSettings(request.resource.data);
       allow delete: if false;
     }
 
     // User roles / permissions — STRICTLY BUREAUCRAT ONLY (prevents privilege escalation)
     match /user_roles/{userId} {
       allow read: if true;
-      allow create, update, delete: if isBureaucrat();
+      allow create, update, delete: if hasActiveTwoFactor() && isBureaucrat();
     }
 
     // Bureaucrat logs — STRICTLY BUREAUCRAT ONLY, append-only
     match /bureaucrat_logs/{logId} {
       allow read: if true;
-      allow create: if isBureaucrat();
+      allow create: if hasActiveTwoFactor() && isBureaucrat();
       allow update, delete: if false;
     }
 
     // Page protection logs — ADMIN/BUREAUCRAT ONLY, append-only
     match /page_protection_logs/{logId} {
       allow read: if true;
-      allow create: if isAdminOrBureaucrat();
+      allow create: if hasActiveTwoFactor() && isAdminOrBureaucrat();
       allow update, delete: if false;
     }
 
     // Wiki extensions — Bureaucrats manage all; Administrators can configure extension settings (e.g., Blaze Plan on upload-wizard)
     match /wiki_extensions/{extensionId} {
       allow read: if true;
-      allow create: if isValidExtension(request.resource.data) && (
+      allow create: if hasActiveTwoFactor() && isValidExtension(request.resource.data) && (
         isBureaucrat()
         || (isAdminOrBureaucrat() && extensionId == 'upload-wizard')
       );
-      allow update: if isValidExtension(request.resource.data) && (
+      allow update: if hasActiveTwoFactor() && isValidExtension(request.resource.data) && (
         isBureaucrat()
         || (
           isAdminOrBureaucrat()
@@ -171,36 +180,36 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['config', 'updatedAt', 'updatedBy'])
         )
       );
-      allow delete: if isBureaucrat();
+      allow delete: if hasActiveTwoFactor() && isBureaucrat();
     }
 
     // CheckUser / Sockpuppet cases — authenticated submit, admin/bureaucrat manage
     match /checkuser_cases/{caseId} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if isAdminOrBureaucrat();
+      allow create: if hasActiveTwoFactor();
+      allow update, delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
     }
 
     // Unblock discussion requests — authenticated users can submit/comment, bureaucrats decide
     match /unblock_requests/{requestId} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isAdminOrBureaucrat() || (isSignedIn() && resource.data.userUid == request.auth.uid);
-      allow delete: if isBureaucrat();
+      allow create: if hasActiveTwoFactor();
+      allow update: if hasActiveTwoFactor() && (isAdminOrBureaucrat() || resource.data.userUid == request.auth.uid);
+      allow delete: if hasActiveTwoFactor() && isBureaucrat();
     }
 
     // Arbitration Committee (ArbCom) cases
     match /arbcom_cases/{caseId} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if isAdminOrBureaucrat();
+      allow create: if hasActiveTwoFactor();
+      allow update, delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
     }
 
     // Universal Code of Conduct (UCoC) reports
     match /ucoc_reports/{reportId} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if isAdminOrBureaucrat();
+      allow create: if hasActiveTwoFactor();
+      allow update, delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
     }
 
     function isValidWikiFile(data) {
@@ -221,14 +230,16 @@ service cloud.firestore {
         && (!('height' in data) || (data.height is number && data.height > 0));
     }
 
-    // Wiki files and uploaded images (requires authenticated non-blocked user; bureaucrat may restore backup)
+    // Wiki files and uploaded images (requires authenticated non-blocked user with active 2FA; bureaucrat may restore backup)
     match /wiki_files/{fileId} {
       allow read: if true;
-      allow create: if (isBureaucrat() || (isNotBlocked() && request.resource.data.uploadedByUid == request.auth.uid))
+      allow create: if hasActiveTwoFactor()
+        && (isBureaucrat() || (isNotBlocked() && request.resource.data.uploadedByUid == request.auth.uid))
         && isValidWikiFile(request.resource.data);
-      allow update: if isBureaucrat()
+      allow update: if hasActiveTwoFactor()
+        && isBureaucrat()
         && isValidWikiFile(request.resource.data);
-      allow delete: if isBureaucrat();
+      allow delete: if hasActiveTwoFactor() && isBureaucrat();
     }
 
     function isValidPrivacyRequest(data) {
@@ -272,24 +283,27 @@ service cloud.firestore {
         resource.data.requesterUid == request.auth.uid
         || isAdminOrBureaucrat()
       );
-      allow create: if (
-        isBureaucrat()
-        && isValidPrivacyRequest(request.resource.data)
-      ) || (
-        isSignedIn()
-        && request.resource.data.requesterUid == request.auth.uid
-        && request.resource.data.status == 'recebida'
-        && isValidPrivacyRequest(request.resource.data)
+      allow create: if hasActiveTwoFactor() && (
+        (
+          isBureaucrat()
+          && isValidPrivacyRequest(request.resource.data)
+        ) || (
+          request.resource.data.requesterUid == request.auth.uid
+          && request.resource.data.status == 'recebida'
+          && isValidPrivacyRequest(request.resource.data)
+        )
       );
-      allow update: if (
-        isBureaucrat()
-        && isValidPrivacyRequest(request.resource.data)
-      ) || (
-        isAdminOrBureaucrat()
-        && request.resource.data.requesterUid == resource.data.requesterUid
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'responseNote', 'handledBy', 'updatedAt'])
-        && isValidPrivacyRequest(request.resource.data)
+      allow update: if hasActiveTwoFactor() && (
+        (
+          isBureaucrat()
+          && isValidPrivacyRequest(request.resource.data)
+        ) || (
+          isAdminOrBureaucrat()
+          && request.resource.data.requesterUid == resource.data.requesterUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'responseNote', 'handledBy', 'updatedAt'])
+          && isValidPrivacyRequest(request.resource.data)
+        )
       );
       allow delete: if false;
     }
@@ -297,7 +311,7 @@ service cloud.firestore {
     function isValidAdminAuditLog(data) {
       return data.keys().hasAll(['action', 'target', 'details', 'performedBy', 'performedByUid', 'timestamp'])
         && data.keys().hasOnly(['action', 'target', 'details', 'performedBy', 'performedByUid', 'timestamp'])
-        && data.action in ['page_delete', 'site_notice_update', 'maintenance_toggle', 'backup_export', 'backup_import', 'article_import', 'general_data_import', 'bot_patrol', 'user_notify', 'system_resync', 'settings_update']
+        && data.action in ['page_delete', 'site_notice_update', 'maintenance_toggle', 'backup_export', 'backup_import', 'article_import', 'general_data_import', 'bot_patrol', 'user_notify', 'two_factor_reset', 'system_resync', 'settings_update']
         && data.target is string && data.target.size() > 0 && data.target.size() <= 200
         && data.details is string && data.details.size() > 0 && data.details.size() <= 2000
         && data.performedBy is string && data.performedBy.size() > 0 && data.performedBy.size() <= 100
@@ -309,7 +323,7 @@ service cloud.firestore {
     // Centralized Firebase admin audit logs (bureaucrat/admin only, append-only)
     match /admin_audit_logs/{logId} {
       allow read: if isAdminOrBureaucrat();
-      allow create: if isAdminOrBureaucrat() && isValidAdminAuditLog(request.resource.data);
+      allow create: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidAdminAuditLog(request.resource.data);
       allow update, delete: if false;
     }
 
@@ -332,21 +346,22 @@ service cloud.firestore {
     match /user_watchlists/{userId} {
       allow get: if (isSignedIn() && isValidUserWatchlistId(userId) && request.auth.uid == userId) || isBureaucrat();
       allow list: if isFounderBureaucrat();
-      allow create: if isValidUserWatchlistId(userId)
+      allow create: if hasActiveTwoFactor()
+        && isValidUserWatchlistId(userId)
         && isValidUserWatchlist(request.resource.data, userId)
-        && ((isSignedIn() && request.auth.uid == userId) || isBureaucrat());
-      allow update: if isValidUserWatchlistId(userId)
+        && (request.auth.uid == userId || isBureaucrat());
+      allow update: if hasActiveTwoFactor()
+        && isValidUserWatchlistId(userId)
         && isValidUserWatchlist(request.resource.data, userId)
         && (
           isBureaucrat()
           || (
-            isSignedIn()
-            && request.auth.uid == userId
+            request.auth.uid == userId
             && request.resource.data.userId == resource.data.userId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slugs', 'notifyEnabled', 'notifyOwnEdits', 'updatedAt'])
           )
         );
-      allow delete: if (isSignedIn() && isValidUserWatchlistId(userId) && request.auth.uid == userId) || isBureaucrat();
+      allow delete: if hasActiveTwoFactor() && ((isValidUserWatchlistId(userId) && request.auth.uid == userId) || isBureaucrat());
     }
 
     function isValidAdminDiscussionId(id) {
@@ -371,11 +386,13 @@ service cloud.firestore {
     // Internal Administrator & Bureaucrat Discussion Area (strictly staff-only; bureaucrat may restore backup)
     match /admin_discussions/{topicId} {
       allow get, list: if isAdminOrBureaucrat();
-      allow create: if isAdminOrBureaucrat()
+      allow create: if hasActiveTwoFactor()
+        && isAdminOrBureaucrat()
         && isValidAdminDiscussionId(topicId)
         && isValidAdminDiscussion(request.resource.data)
         && (isBureaucrat() || request.resource.data.authorUid == request.auth.uid);
-      allow update: if isAdminOrBureaucrat()
+      allow update: if hasActiveTwoFactor()
+        && isAdminOrBureaucrat()
         && isValidAdminDiscussionId(topicId)
         && isValidAdminDiscussion(request.resource.data)
         && (
@@ -386,7 +403,45 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies', 'status', 'updatedAt'])
           )
         );
-      allow delete: if isBureaucrat() && isValidAdminDiscussionId(topicId);
+      allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidAdminDiscussionId(topicId);
+    }
+
+    function isValidUserTwoFactorId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserTwoFactor(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'enabled', 'accountOrigin', 'secret', 'recoveryCodeHashes', 'enrolledAt', 'lastVerifiedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'username', 'enabled', 'accountOrigin', 'secret', 'recoveryCodeHashes', 'enrolledAt', 'lastVerifiedAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == userId
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 100
+        && data.enabled is bool
+        && data.accountOrigin in ['new', 'legacy_migrated']
+        && data.secret is string && data.secret.size() >= 16 && data.secret.size() <= 128 && data.secret.matches('^[A-Z2-7]+=*$')
+        && data.recoveryCodeHashes is list && data.recoveryCodeHashes.size() <= 16
+        && (data.recoveryCodeHashes.size() == 0 || (data.recoveryCodeHashes[0] is string && data.recoveryCodeHashes[0].size() == 64))
+        && data.enrolledAt is string && data.enrolledAt.size() > 0 && data.enrolledAt.size() <= 64
+        && data.lastVerifiedAt is string && data.lastVerifiedAt.size() > 0 && data.lastVerifiedAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    // Google Authenticator (TOTP) 2FA per-user enrollment — strictly owner-isolated (secrets never listable)
+    match /user_two_factor/{userId} {
+      allow get: if isSignedIn() && isValidUserTwoFactorId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidUserTwoFactorId(userId)
+        && request.auth.uid == userId
+        && isValidUserTwoFactor(request.resource.data, userId);
+      allow update: if isSignedIn()
+        && isValidUserTwoFactorId(userId)
+        && request.auth.uid == userId
+        && isValidUserTwoFactor(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.enrolledAt == resource.data.enrolledAt;
+      allow delete: if (isSignedIn() && isValidUserTwoFactorId(userId) && request.auth.uid == userId)
+        || (isBureaucrat() && hasActiveTwoFactor() && isValidUserTwoFactorId(userId));
     }
 
     // Default deny
