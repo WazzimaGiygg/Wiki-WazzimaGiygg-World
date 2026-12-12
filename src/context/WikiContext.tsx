@@ -77,6 +77,8 @@ interface WikiContextType {
   existingPageSlugs: Set<string>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
+  authError: { code: string; message: string; hostname?: string } | null;
+  clearAuthError: () => void;
   setGuestNickname: (name: string) => void;
   navigateToPage: (target: string, tab?: 'view' | 'edit' | 'history' | 'talk') => void;
   navigateToDiff: (target: string, diffRevId: string, oldRevId?: string) => void;
@@ -165,6 +167,11 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
   const [isCreateArticleModalOpen, setIsCreateArticleModalOpen] = useState<boolean>(false);
   const [existingPageSlugs, setExistingPageSlugs] = useState<Set<string>>(new Set());
   const [isRealtimeConnected, setIsRealtimeConnected] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<{
+    code: string;
+    message: string;
+    hostname?: string;
+  } | null>(null);
 
   const [settings, setSettings] = useState<WikiSettings>(() => {
     const saved = localStorage.getItem('mw_settings');
@@ -499,10 +506,45 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loginWithGoogle = async () => {
+    setAuthError(null);
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-    } catch (error) {
+    } catch (error: unknown) {
+      const errCode =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code || '')
+          : '';
+      if (errCode === 'auth/popup-closed-by-user' || errCode === 'auth/cancelled-popup-request') {
+        return;
+      }
+
+      const hostname =
+        typeof window !== 'undefined' ? window.location.hostname : undefined;
+
+      if (errCode === 'auth/unauthorized-domain') {
+        setAuthError({
+          code: errCode,
+          hostname,
+          message:
+            'Este domínio ainda não está autorizado nas configurações do Firebase Authentication para realizar login com Google.',
+        });
+      } else if (errCode === 'auth/popup-blocked') {
+        setAuthError({
+          code: errCode,
+          hostname,
+          message:
+            'O navegador bloqueou a janela de login do Google. Libere pop-ups para este site e tente novamente.',
+        });
+      } else {
+        const msg =
+          error instanceof Error ? error.message : 'Erro ao iniciar sessão com a conta Google.';
+        setAuthError({
+          code: errCode || 'auth/unknown',
+          hostname,
+          message: msg,
+        });
+      }
       console.error('Google Sign In Error:', error);
     }
   };
@@ -1102,6 +1144,8 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         isTwoFactorSecurityOpen,
         openTwoFactorSecurity: () => setIsTwoFactorSecurityOpen(true),
         closeTwoFactorSecurity: () => setIsTwoFactorSecurityOpen(false),
+        authError,
+        clearAuthError: () => setAuthError(null),
       }}
     >
       {children}

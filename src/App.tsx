@@ -36,8 +36,20 @@ import { TwoFactorAuthModal } from './components/TwoFactorAuthModal';
 import { TwoFactorSettingsModal } from './components/TwoFactorSettingsModal';
 import { subscribeToPage } from './services/wikiService';
 import { WikiPage } from './types/wiki';
-import { Loader2, Blocks, Lock, BellRing, X, MessageSquare } from 'lucide-react';
+import {
+  Loader2,
+  Blocks,
+  Lock,
+  BellRing,
+  X,
+  MessageSquare,
+  AlertTriangle,
+  Copy,
+  Check,
+  ExternalLink,
+} from 'lucide-react';
 import { updateDocumentSEO } from './utils/seo';
+import firebaseConfig from '../firebase-applet-config.json';
 
 function WikiMain() {
   const {
@@ -57,12 +69,15 @@ function WikiMain() {
     dismissWelcomeBanner,
     isCreateArticleModalOpen,
     closeCreateArticleModal,
+    authError,
+    clearAuthError,
   } = useWiki();
 
   const [currentPage, setCurrentPage] = useState<WikiPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editSection, setEditSection] = useState<number | undefined>(undefined);
+  const [copiedAuthDomain, setCopiedAuthDomain] = useState(false);
 
   // REAL-TIME: Subscribe to current page changes via onSnapshot
   useEffect(() => {
@@ -517,6 +532,95 @@ function WikiMain() {
       />
       <TwoFactorAuthModal />
       <TwoFactorSettingsModal />
+      {authError && (
+        <div
+          className="print:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-error-modal-title"
+        >
+          <div className="w-full max-w-lg bg-white dark:bg-[#1a1f2c] border border-red-300 dark:border-red-800 rounded-md shadow-2xl overflow-hidden text-xs">
+            <div className="px-4 py-3 bg-red-50 dark:bg-red-950/50 border-b border-red-200 dark:border-red-900 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold text-red-900 dark:text-red-200 text-sm">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                <h2 id="auth-error-modal-title" className="font-serif">
+                  {authError.code === 'auth/unauthorized-domain'
+                    ? 'Domínio ainda não autorizado no Firebase Authentication'
+                    : 'Falha ao iniciar sessão com Google'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                className="p-1 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 rounded cursor-pointer"
+                aria-label="Fechar aviso de erro de login"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-gray-800 dark:text-gray-200 leading-relaxed">
+              <p>{authError.message}</p>
+              {authError.code === 'auth/unauthorized-domain' && authError.hostname && (
+                <div className="p-3 rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 space-y-2">
+                  <div className="text-[11px] font-semibold text-gray-700 dark:text-gray-300">
+                    Adicione este domínio em Firebase Console → Authentication → Settings → Authorized domains:
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 px-2.5 py-1.5 rounded bg-white dark:bg-gray-950 border border-gray-300 dark:border-gray-700 font-mono text-[11px] break-all select-all">
+                      {authError.hostname}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(authError.hostname || '');
+                          setCopiedAuthDomain(true);
+                          setTimeout(() => setCopiedAuthDomain(false), 2000);
+                        } catch {
+                          // ignore clipboard error
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      {copiedAuthDomain ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copiar</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  {firebaseConfig.projectId && (
+                    <a
+                      href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[#0645ad] dark:text-[#6ba4ff] hover:underline font-medium pt-0.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Abrir configurações de Authentication ({firebaseConfig.projectId})</span>
+                    </a>
+                  )}
+                </div>
+              )}
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={clearAuthError}
+                  className="px-4 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] text-white font-medium cursor-pointer"
+                >
+                  Entendi
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {isExtensionActive('lgpd-privacy-suite') && <ConsentBanner />}
       {isExtensionActive('pwa-app') && <OfflineIndicator />}
 
