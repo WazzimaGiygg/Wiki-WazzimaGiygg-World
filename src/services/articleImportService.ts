@@ -1,4 +1,5 @@
 import { WikiPage, WikiUser } from '../types/wiki';
+import { auth } from './firebase';
 import { slugify } from '../core/parser';
 import { getPage, savePage } from './wikiService';
 import { recordAdminAuditLog } from './firebaseAdminService';
@@ -128,10 +129,28 @@ export function isWikipediaOrSisterUrl(rawUrl: string): boolean {
   }
 }
 
+async function buildImportAuthHeaders(hasJsonBody = false): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous) {
+    throw new Error(
+      'Sessão Google autenticada obrigatória para acessar o importador administrativo.'
+    );
+  }
+  const idToken = await user.getIdToken();
+  return {
+    Authorization: `Bearer ${idToken}`,
+    ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
+  };
+}
+
 export async function fetchPopularInternetArticles(
   category: PopularFeedCategory = 'all'
 ): Promise<{ articles: PopularArticleCandidate[]; activeSources: string[] }> {
-  const res = await fetch(`/api/import/popular?category=${encodeURIComponent(category)}`);
+  const headers = await buildImportAuthHeaders(false);
+  const res = await fetch(`/api/import/popular?category=${encodeURIComponent(category)}`, {
+    headers,
+    credentials: 'include',
+  });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data?.error || 'Falha ao carregar artigos populares da internet.');
@@ -146,9 +165,11 @@ export async function searchPopularInternetArticles(params: {
   query: string;
   includeWebGrounding?: boolean;
 }): Promise<{ articles: PopularArticleCandidate[]; activeSources: string[] }> {
+  const headers = await buildImportAuthHeaders(true);
   const res = await fetch('/api/import/search-popular', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   const data = await res.json();
@@ -165,9 +186,11 @@ export async function searchExternalWikiArticles(params: {
   query: string;
   includeWebGrounding?: boolean;
 }): Promise<{ articles: PopularArticleCandidate[]; activeSources: string[] }> {
+  const headers = await buildImportAuthHeaders(true);
   const res = await fetch('/api/import/search-external-wikis', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
+    credentials: 'include',
     body: JSON.stringify(params),
   });
   const data = await res.json();
@@ -219,9 +242,11 @@ export async function extractExternalArticle(
       ? '/api/import/extract-wiki'
       : '/api/import/extract-url';
 
+  const headers = await buildImportAuthHeaders(true);
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
+    credentials: 'include',
     body: JSON.stringify(payload),
   });
   const data = await res.json();
@@ -250,9 +275,11 @@ export async function extractExternalWikiFromUrl(
           fallbackSiteName: candidateOrUrl.wikiSiteName || candidateOrUrl.sourceName,
         };
 
+  const headers = await buildImportAuthHeaders(true);
   const res = await fetch('/api/import/extract-wiki', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
+    credentials: 'include',
     body: JSON.stringify(body),
   });
   const data = await res.json();

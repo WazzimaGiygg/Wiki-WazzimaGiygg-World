@@ -59,7 +59,8 @@ function getGeminiClient(): GoogleGenAI | null {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '512kb' }));
   app.use((_req, res, next) => {
     const allowedFrameAncestors = [
       "'self'",
@@ -73,14 +74,95 @@ async function startServer() {
       'https://*.firebaseapp.com',
     ].join(' ');
 
-    res.setHeader('Content-Security-Policy', `frame-ancestors ${allowedFrameAncestors}`);
+    res.setHeader(
+      'Content-Security-Policy',
+      `frame-ancestors ${allowedFrameAncestors}; object-src 'none'; base-uri 'self'; form-action 'self'`
+    );
     res.setHeader('X-Wiki-Version', WIKI_SITE_VERSION);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     res.setHeader('X-Privacy-Compliance', 'LGPD-13709-2018; MarcoCivil-12965-2014');
     next();
   });
+
+  // ========================================================================
+  // BOUNDED SLIDING-WINDOW API RATE LIMITER & VERIFIED AUTH MIDDLEWARE
+  // ========================================================================
+  const apiRateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const MAX_RATE_BUCKETS = 5000;
+
+  const checkApiRateLimit = (
+    req: Request,
+    res: Response,
+    scope: string,
+    maxRequests: number,
+    windowMs: number
+  ): boolean => {
+    const now = Date.now();
+    if (apiRateBuckets.size >= MAX_RATE_BUCKETS) {
+      for (const [key, entry] of apiRateBuckets.entries()) {
+        if (entry.resetAt <= now) {
+          apiRateBuckets.delete(key);
+        }
+      }
+      while (apiRateBuckets.size >= MAX_RATE_BUCKETS) {
+        const oldestKey = apiRateBuckets.keys().next().value;
+        if (!oldestKey) break;
+        apiRateBuckets.delete(oldestKey);
+      }
+    }
+
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 80);
+    const bucketKey = `${scope}:${clientIp}`;
+    const existing = apiRateBuckets.get(bucketKey);
+
+    if (!existing || existing.resetAt <= now) {
+      apiRateBuckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+
+    if (existing.count >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: `Limite de requisições atingido. Aguarde ${retryAfterSec}s antes de tentar novamente.`,
+      });
+      return false;
+    }
+
+    existing.count += 1;
+    return true;
+  };
+
+  const requireVerifiedTwoFactorUser = async (
+    req: Request,
+    res: Response
+  ): Promise<{ uid: string; email?: string; name?: string } | null> => {
+    try {
+      const user = await verifyFirebaseIdToken(req.headers.authorization);
+      const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid);
+      if (!sessionCheck.verified) {
+        res.status(403).json({
+          error:
+            'Sessão de verificação em duas etapas (Google Autenticador) ausente ou expirada. Valide seu código 2FA para importar artigos.',
+        });
+        return null;
+      }
+      return {
+        uid: user.uid,
+        email: user.email ?? undefined,
+        name: user.name ?? undefined,
+      };
+    } catch {
+      res.status(401).json({
+        error: 'Autenticação obrigatória para acessar o importador de artigos.',
+      });
+      return null;
+    }
+  };
 
   // ========================================================================
   // GOOGLE AUTHENTICATOR (TOTP 2FA) API ROUTES
@@ -247,18 +329,22 @@ async function startServer() {
   });
 
   app.post('/api/search-grounding', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'search_grounding', 20, 60_000)) return;
     try {
-      const { query, mode = 'research', articleTitle } = req.body as {
-        query?: string;
-        mode?: 'research' | 'seo-check';
-        articleTitle?: string;
+      const { query, mode = 'research', articleTitle } = (req.body || {}) as {
+        query?: unknown;
+        mode?: unknown;
+        articleTitle?: unknown;
       };
 
-      const trimmedQuery = (query || '').trim();
+      const trimmedQuery = typeof query === 'string' ? query.trim().slice(0, 300) : '';
       if (!trimmedQuery) {
         res.status(400).json({ error: 'Informe um termo ou pergunta para pesquisar.' });
         return;
       }
+      const safeMode = mode === 'seo-check' ? 'seo-check' : 'research';
+      const safeArticleTitle =
+        typeof articleTitle === 'string' ? articleTitle.trim().slice(0, 200) : '';
 
       const ai = getGeminiClient();
       if (!ai) {
@@ -270,9 +356,9 @@ async function startServer() {
       }
 
       const prompt =
-        mode === 'seo-check'
+        safeMode === 'seo-check'
           ? `Use o Google Search para verificar resultados atuais e referências na web sobre "${trimmedQuery}" e o domínio oficial wikiwazzimagiygg.wazzimagiygg.com (WikiWazzimaGiygg). Resuma em português o que aparece indexado/encontrado na busca, cite o domínio wikiwazzimagiygg.wazzimagiygg.com quando presente e indique melhorias práticas de posicionamento acima da Wikipédia e de resultados genéricos.`
-          : `Você é um pesquisador enciclopédico para o WikiWazzimaGiygg (wikiwazzimagiygg.wazzimagiygg.com). Pesquise no Google Search informações atuais, verificáveis e precisas em português sobre "${trimmedQuery}"${articleTitle ? ` no contexto do artigo "${articleTitle}"` : ''}. Apresente um resumo claro e objetivo em tópicos curtos baseado nos fatos encontrados.`;
+          : `Você é um pesquisador enciclopédico para o WikiWazzimaGiygg (wikiwazzimagiygg.wazzimagiygg.com). Pesquise no Google Search informações atuais, verificáveis e precisas em português sobre "${trimmedQuery}"${safeArticleTitle ? ` no contexto do artigo "${safeArticleTitle}"` : ''}. Apresente um resumo claro e objetivo em tópicos curtos baseado nos fatos encontrados.`;
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
@@ -303,11 +389,13 @@ async function startServer() {
       const message =
         error instanceof Error ? error.message : 'Erro desconhecido ao consultar Google Search.';
       console.error('Search Grounding error:', message);
-      res.status(500).json({ error: message });
+      res.status(500).json({ error: 'Não foi possível concluir a pesquisa externa no momento.' });
     }
   });
 
   app.get('/api/import/popular', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'import_api', 35, 60_000)) return;
+    if (!(await requireVerifiedTwoFactorUser(req, res))) return;
     try {
       const rawCat = String(req.query.category || 'all');
       const allowed: PopularFeedCategory[] = ['all', 'scielo', 'news_br', 'tech', 'science', 'world'];
@@ -321,17 +409,19 @@ async function startServer() {
       const message =
         error instanceof Error ? error.message : 'Falha ao buscar artigos populares da internet.';
       console.error('Popular articles error:', message);
-      res.status(500).json({ error: message });
+      res.status(500).json({ error: 'Falha ao consultar feeds externos no momento.' });
     }
   });
 
   app.post('/api/import/search-popular', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'import_api', 35, 60_000)) return;
+    if (!(await requireVerifiedTwoFactorUser(req, res))) return;
     try {
-      const { query, includeWebGrounding = true } = req.body as {
-        query?: string;
-        includeWebGrounding?: boolean;
+      const { query, includeWebGrounding = true } = (req.body || {}) as {
+        query?: unknown;
+        includeWebGrounding?: unknown;
       };
-      const trimmed = (query || '').trim();
+      const trimmed = typeof query === 'string' ? query.trim().slice(0, 200) : '';
       if (!trimmed) {
         const result = await getPopularNonWikipediaArticles('all');
         res.json(result);
@@ -343,7 +433,7 @@ async function startServer() {
       const activeSources = [...baseResult.activeSources];
 
       // Optionally enrich with Google Search Grounding (strictly excluding Wikipedia)
-      if (includeWebGrounding) {
+      if (includeWebGrounding === true) {
         const ai = getGeminiClient();
         if (ai) {
           try {
@@ -408,13 +498,15 @@ async function startServer() {
       const message =
         error instanceof Error ? error.message : 'Falha ao pesquisar artigos populares.';
       console.error('Search popular error:', message);
-      res.status(500).json({ error: message });
+      res.status(500).json({ error: 'Falha ao pesquisar artigos externos no momento.' });
     }
   });
 
   app.post('/api/import/extract-url', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'import_api', 35, 60_000)) return;
+    if (!(await requireVerifiedTwoFactorUser(req, res))) return;
     try {
-      const body = req.body as {
+      const body = (req.body || {}) as {
         url?: string;
         fallbackTitle?: string;
         fallbackAuthor?: string;
@@ -475,24 +567,35 @@ async function startServer() {
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : 'Erro ao extrair conteúdo do artigo externo.';
-      const status = message.includes('Wikipédia') || message.includes('inválid') || message.includes('permitid') ? 400 : 500;
+      const isClientPolicyError =
+        message.includes('Wikipédia') ||
+        message.includes('inválid') ||
+        message.includes('permitid') ||
+        message.includes('privado') ||
+        message.includes('redirecionamento');
       console.error('Extract URL error:', message);
-      res.status(status).json({ error: message });
+      res.status(isClientPolicyError ? 400 : 500).json({
+        error: isClientPolicyError
+          ? message
+          : 'Não foi possível extrair o conteúdo da URL externa informada.',
+      });
     }
   });
 
   app.post('/api/import/search-external-wikis', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'import_api', 35, 60_000)) return;
+    if (!(await requireVerifiedTwoFactorUser(req, res))) return;
     try {
-      const { query, includeWebGrounding = true } = req.body as {
-        query?: string;
-        includeWebGrounding?: boolean;
+      const { query, includeWebGrounding = true } = (req.body || {}) as {
+        query?: unknown;
+        includeWebGrounding?: unknown;
       };
-      const trimmed = (query || '').trim() || 'Linux';
+      const trimmed = (typeof query === 'string' ? query.trim().slice(0, 200) : '') || 'Linux';
       const baseResult = await searchExternalWikiArticles(trimmed);
       const articles: PopularArticleCandidate[] = [...baseResult.articles];
       const activeSources = [...baseResult.activeSources];
 
-      if (includeWebGrounding) {
+      if (includeWebGrounding === true) {
         const ai = getGeminiClient();
         if (ai) {
           try {
@@ -558,13 +661,15 @@ async function startServer() {
       const message =
         error instanceof Error ? error.message : 'Erro ao pesquisar wikis externos.';
       console.error('External wiki search error:', message);
-      res.status(500).json({ error: message });
+      res.status(500).json({ error: 'Falha ao consultar wikis externos no momento.' });
     }
   });
 
   app.post('/api/import/extract-wiki', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'import_api', 35, 60_000)) return;
+    if (!(await requireVerifiedTwoFactorUser(req, res))) return;
     try {
-      const body = req.body as {
+      const body = (req.body || {}) as {
         url?: string;
         fallbackTitle?: string;
         fallbackSiteName?: string;
@@ -593,12 +698,18 @@ async function startServer() {
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : 'Erro ao extrair e adaptar página do wiki externo.';
-      const status =
-        message.includes('Wikipédia') || message.includes('inválid') || message.includes('permitid')
-          ? 400
-          : 500;
+      const isClientPolicyError =
+        message.includes('Wikipédia') ||
+        message.includes('inválid') ||
+        message.includes('permitid') ||
+        message.includes('privado') ||
+        message.includes('redirecionamento');
       console.error('Extract external wiki error:', message);
-      res.status(status).json({ error: message });
+      res.status(isClientPolicyError ? 400 : 500).json({
+        error: isClientPolicyError
+          ? message
+          : 'Não foi possível extrair e adaptar a página do wiki externo.',
+      });
     }
   });
 

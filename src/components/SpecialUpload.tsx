@@ -59,8 +59,9 @@ export const SpecialUpload: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Por favor, selecione um arquivo de imagem válido (PNG, JPG, SVG, GIF, WebP).');
+    const allowedRaster = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif'];
+    if (!allowedRaster.includes(file.type.toLowerCase())) {
+      setUploadError('Por segurança da wiki, selecione uma imagem raster válida (PNG, JPG, GIF, WebP ou AVIF).');
       return;
     }
 
@@ -383,7 +384,7 @@ export const SpecialUpload: React.FC = () => {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileChange}
-                  accept="image/png,image/jpeg,image/gif,image/svg+xml,image/webp"
+                  accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
                   className="hidden"
                 />
 

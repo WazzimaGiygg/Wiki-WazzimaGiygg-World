@@ -49,32 +49,40 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/user_two_factor/$(request.auth.uid)).data.enabled == true;
     }
 
+    function isValidDocId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlugId(id) {
+      return id is string && id.size() > 0 && id.size() <= 200;
+    }
+
     function isValidPage(data) {
-      return data.slug is string && data.slug.size() <= 200
-        && data.title is string && data.title.size() <= 250
+      return data.slug is string && data.slug.size() > 0 && data.slug.size() <= 200
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 250
         && data.content is string && data.content.size() <= 500000
-        && data.author is string && data.author.size() <= 100;
+        && data.author is string && data.author.size() > 0 && data.author.size() <= 100;
     }
 
     function isValidRevision(data) {
-      return data.revId is string && data.revId.size() <= 128
-        && data.pageId is string && data.pageId.size() <= 200
-        && data.pageTitle is string && data.pageTitle.size() <= 250
+      return data.revId is string && data.revId.size() > 0 && data.revId.size() <= 128
+        && data.pageId is string && data.pageId.size() > 0 && data.pageId.size() <= 200
+        && data.pageTitle is string && data.pageTitle.size() > 0 && data.pageTitle.size() <= 250
         && data.content is string && data.content.size() <= 500000
-        && data.author is string && data.author.size() <= 100;
+        && data.author is string && data.author.size() > 0 && data.author.size() <= 100;
     }
 
     function isValidRecentChange(data) {
-      return data.pageId is string && data.pageId.size() <= 200
-        && data.pageTitle is string && data.pageTitle.size() <= 250
-        && data.author is string && data.author.size() <= 100;
+      return data.pageId is string && data.pageId.size() > 0 && data.pageId.size() <= 200
+        && data.pageTitle is string && data.pageTitle.size() > 0 && data.pageTitle.size() <= 250
+        && data.author is string && data.author.size() > 0 && data.author.size() <= 100;
     }
 
     function isValidTalk(data) {
-      return data.pageId is string && data.pageId.size() <= 200
-        && data.topicTitle is string && data.topicTitle.size() <= 250
-        && data.content is string && data.content.size() <= 50000
-        && data.author is string && data.author.size() <= 100;
+      return data.pageId is string && data.pageId.size() > 0 && data.pageId.size() <= 200
+        && data.topicTitle is string && data.topicTitle.size() > 0 && data.topicTitle.size() <= 250
+        && data.content is string && data.content.size() > 0 && data.content.size() <= 50000
+        && data.author is string && data.author.size() > 0 && data.author.size() <= 100;
     }
 
     function isValidSettings(data) {
@@ -84,39 +92,121 @@ service cloud.firestore {
     }
 
     function isValidExtension(data) {
-      return data.id is string && data.id.size() <= 128
-        && data.name is string && data.name.size() <= 200
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
         && data.description is string && data.description.size() <= 2000;
+    }
+
+    function isValidUserRole(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'groups', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['uid', 'username', 'email', 'groups', 'updatedAt', 'updatedBy', 'updatedByUid'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == userId
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 100
+        && (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 200))
+        && data.groups is list && data.groups.size() <= 12
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64
+        && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 100
+        && (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128));
+    }
+
+    function isValidBureaucratLog(data) {
+      return data.keys().hasAll(['timestamp', 'bureaucratUid', 'bureaucratName', 'targetUid', 'targetName', 'addedGroups', 'removedGroups', 'reason', 'expiry'])
+        && data.keys().hasOnly(['id', 'timestamp', 'bureaucratUid', 'bureaucratName', 'targetUid', 'targetName', 'addedGroups', 'removedGroups', 'reason', 'expiry'])
+        && data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 64
+        && data.bureaucratUid is string && data.bureaucratUid.size() > 0 && data.bureaucratUid.size() <= 128
+        && data.bureaucratName is string && data.bureaucratName.size() > 0 && data.bureaucratName.size() <= 100
+        && data.targetUid is string && data.targetUid.size() > 0 && data.targetUid.size() <= 200
+        && data.targetName is string && data.targetName.size() > 0 && data.targetName.size() <= 260
+        && data.addedGroups is list && data.addedGroups.size() <= 12
+        && data.removedGroups is list && data.removedGroups.size() <= 12
+        && data.reason is string && data.reason.size() <= 1000
+        && data.expiry is string && data.expiry.size() <= 100;
+    }
+
+    function isValidPageProtectionLog(data) {
+      return data.keys().hasAll(['pageSlug', 'pageTitle', 'action', 'previousLevel', 'newLevel', 'reason', 'expiry', 'performedBy', 'performedByUid', 'timestamp'])
+        && data.keys().hasOnly(['id', 'pageSlug', 'pageTitle', 'action', 'previousLevel', 'newLevel', 'reason', 'expiry', 'performedBy', 'performedByUid', 'timestamp'])
+        && data.pageSlug is string && data.pageSlug.size() > 0 && data.pageSlug.size() <= 200
+        && data.pageTitle is string && data.pageTitle.size() > 0 && data.pageTitle.size() <= 250
+        && data.action in ['protect', 'unprotect', 'modify']
+        && data.previousLevel in ['unprotected', 'semi_protected', 'locked']
+        && data.newLevel in ['unprotected', 'semi_protected', 'locked']
+        && data.reason is string && data.reason.size() <= 500
+        && data.expiry is string && data.expiry.size() <= 100
+        && data.performedBy is string && data.performedBy.size() > 0 && data.performedBy.size() <= 100
+        && data.performedByUid is string && data.performedByUid.size() > 0 && data.performedByUid.size() <= 128
+        && data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 64;
+    }
+
+    function isValidCheckUserCase(data) {
+      return data.keys().hasAll(['suspectedMaster', 'suspectedPuppets', 'evidence', 'status', 'timestamp'])
+        && data.suspectedMaster is string && data.suspectedMaster.size() > 0 && data.suspectedMaster.size() <= 100
+        && data.suspectedPuppets is list && data.suspectedPuppets.size() <= 50
+        && data.evidence is string && data.evidence.size() <= 15000
+        && data.status in ['aberto', 'investigando', 'confirmado_fantoche', 'inocente', 'inconclusivo', 'encerrado']
+        && data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 64;
+    }
+
+    function isValidUnblockRequest(data) {
+      return data.keys().hasAll(['blockReason', 'appealReason', 'status', 'votes', 'createdAt', 'updatedAt'])
+        && data.blockReason is string && data.blockReason.size() <= 1500
+        && data.appealReason is string && data.appealReason.size() > 0 && data.appealReason.size() <= 5000
+        && data.status in ['pendente', 'em_discussao', 'aprovado', 'recusado', 'rejeitado', 'encerrado']
+        && data.votes is list && data.votes.size() <= 200
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidArbComCase(data) {
+      return data.keys().hasAll(['title', 'plaintiff', 'respondent', 'status', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 250
+        && data.plaintiff is string && data.plaintiff.size() > 0 && data.plaintiff.size() <= 100
+        && data.respondent is string && data.respondent.size() > 0 && data.respondent.size() <= 100
+        && data.status in ['admissibilidade', 'instrucao', 'deliberacao', 'aberto', 'em_deliberacao', 'decidido', 'rejeitado', 'arquivado', 'encerrado']
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidUCoCReport(data) {
+      return data.keys().hasAll(['reportedUser', 'category', 'description', 'status', 'createdAt'])
+        && data.reportedUser is string && data.reportedUser.size() > 0 && data.reportedUser.size() <= 100
+        && data.category in ['assedio', 'assedio_perseguicao', 'discriminacao', 'discriminacao_odio', 'abuso_de_poder', 'guerra_de_edicoes', 'incitacao_ao_odio', 'vandalismo_psicologico', 'doxxing', 'outros']
+        && data.description is string && data.description.size() > 0 && data.description.size() <= 5000
+        && data.status in ['pendente', 'sob_analise', 'em_analise', 'sancionado', 'resolvido', 'improcedente', 'arquivado']
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
     }
 
     // Wiki Pages collection — strictly authenticated + Google Authenticator 2FA active, non-blocked users only (bureaucrats bypass maintenance)
     match /wiki_pages/{pageId} {
       allow read: if true;
       allow create, update: if hasActiveTwoFactor()
+        && isValidSlugId(pageId)
         && (isBureaucrat() || isNotBlocked())
         && isValidPage(request.resource.data)
         && (isBureaucrat() || !isMaintenanceMode());
-      allow delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
+      allow delete: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidSlugId(pageId);
 
       // Revisions subcollection (immutable for regular users; bureaucrat may restore backup)
       match /revisions/{revId} {
         allow read: if true;
         allow create: if hasActiveTwoFactor()
+          && isValidDocId(revId)
           && (isBureaucrat() || isNotBlocked())
           && isValidRevision(request.resource.data)
           && (isBureaucrat() || !isMaintenanceMode());
-        allow update: if hasActiveTwoFactor() && isBureaucrat() && isValidRevision(request.resource.data);
-        allow delete: if hasActiveTwoFactor() && isBureaucrat();
+        allow update: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(revId) && isValidRevision(request.resource.data);
+        allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(revId);
       }
 
       // Talks subcollection (discussion comments, authenticated non-blocked only)
       match /talks/{talkId} {
         allow read: if true;
-        allow create: if hasActiveTwoFactor() && (isBureaucrat() || isNotBlocked()) && isValidTalk(request.resource.data);
+        allow create: if hasActiveTwoFactor() && isValidDocId(talkId) && (isBureaucrat() || isNotBlocked()) && isValidTalk(request.resource.data);
         allow update: if hasActiveTwoFactor()
+          && isValidDocId(talkId)
           && (isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid))
           && isValidTalk(request.resource.data);
-        allow delete: if hasActiveTwoFactor() && (isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid));
+        allow delete: if hasActiveTwoFactor() && isValidDocId(talkId) && (isBureaucrat() || (isNotBlocked() && resource.data.authorId == request.auth.uid));
       }
     }
 
@@ -132,46 +222,51 @@ service cloud.firestore {
     // Recent changes log (authenticated non-blocked only; bureaucrat may restore backup)
     match /recent_changes/{changeId} {
       allow read: if true;
-      allow create: if hasActiveTwoFactor() && (isBureaucrat() || isNotBlocked()) && isValidRecentChange(request.resource.data);
-      allow update: if hasActiveTwoFactor() && isBureaucrat() && isValidRecentChange(request.resource.data);
-      allow delete: if hasActiveTwoFactor() && isBureaucrat();
+      allow create: if hasActiveTwoFactor() && isValidDocId(changeId) && (isBureaucrat() || isNotBlocked()) && isValidRecentChange(request.resource.data);
+      allow update: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(changeId) && isValidRecentChange(request.resource.data);
+      allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(changeId);
     }
 
     // Wiki settings configuration — STRICTLY BUREAUCRAT ONLY
     match /wiki_settings/{settingId} {
       allow read: if true;
-      allow create, update: if hasActiveTwoFactor() && isBureaucrat() && isValidSettings(request.resource.data);
+      allow create, update: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(settingId) && isValidSettings(request.resource.data);
       allow delete: if false;
     }
 
-    // User roles / permissions — STRICTLY BUREAUCRAT ONLY (prevents privilege escalation)
+    // User roles / permissions — PII isolated (owner + staff read; strictly bureaucrat write)
     match /user_roles/{userId} {
-      allow read: if true;
-      allow create, update, delete: if hasActiveTwoFactor() && isBureaucrat();
+      allow get: if isSignedIn() && isValidDocId(userId) && (request.auth.uid == userId || isAdminOrBureaucrat());
+      allow list: if isAdminOrBureaucrat();
+      allow create, update: if hasActiveTwoFactor()
+        && isBureaucrat()
+        && isValidDocId(userId)
+        && isValidUserRole(request.resource.data, userId);
+      allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(userId);
     }
 
     // Bureaucrat logs — STRICTLY BUREAUCRAT ONLY, append-only
     match /bureaucrat_logs/{logId} {
       allow read: if true;
-      allow create: if hasActiveTwoFactor() && isBureaucrat();
+      allow create: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(logId) && isValidBureaucratLog(request.resource.data);
       allow update, delete: if false;
     }
 
     // Page protection logs — ADMIN/BUREAUCRAT ONLY, append-only
     match /page_protection_logs/{logId} {
       allow read: if true;
-      allow create: if hasActiveTwoFactor() && isAdminOrBureaucrat();
+      allow create: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidDocId(logId) && isValidPageProtectionLog(request.resource.data);
       allow update, delete: if false;
     }
 
     // Wiki extensions — Bureaucrats manage all; Administrators can configure extension settings (e.g., Blaze Plan on upload-wizard)
     match /wiki_extensions/{extensionId} {
       allow read: if true;
-      allow create: if hasActiveTwoFactor() && isValidExtension(request.resource.data) && (
+      allow create: if hasActiveTwoFactor() && isValidDocId(extensionId) && isValidExtension(request.resource.data) && (
         isBureaucrat()
         || (isAdminOrBureaucrat() && extensionId == 'upload-wizard')
       );
-      allow update: if hasActiveTwoFactor() && isValidExtension(request.resource.data) && (
+      allow update: if hasActiveTwoFactor() && isValidDocId(extensionId) && isValidExtension(request.resource.data) && (
         isBureaucrat()
         || (
           isAdminOrBureaucrat()
@@ -180,36 +275,56 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['config', 'updatedAt', 'updatedBy'])
         )
       );
-      allow delete: if hasActiveTwoFactor() && isBureaucrat();
+      allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(extensionId);
     }
 
-    // CheckUser / Sockpuppet cases — authenticated submit, admin/bureaucrat manage
+    // CheckUser / Sockpuppet cases — authenticated read/submit, admin/bureaucrat manage
     match /checkuser_cases/{caseId} {
-      allow read: if true;
-      allow create: if hasActiveTwoFactor();
-      allow update, delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
+      allow read: if isSignedIn();
+      allow create: if hasActiveTwoFactor() && isValidDocId(caseId) && isValidCheckUserCase(request.resource.data);
+      allow update: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidDocId(caseId) && isValidCheckUserCase(request.resource.data);
+      allow delete: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidDocId(caseId);
     }
 
-    // Unblock discussion requests — authenticated users can submit/comment, bureaucrats decide
+    // Unblock discussion requests — authenticated read/submit/vote, admin/bureaucrat resolve
     match /unblock_requests/{requestId} {
-      allow read: if true;
-      allow create: if hasActiveTwoFactor();
-      allow update: if hasActiveTwoFactor() && (isAdminOrBureaucrat() || resource.data.userUid == request.auth.uid);
-      allow delete: if hasActiveTwoFactor() && isBureaucrat();
+      allow read: if isSignedIn();
+      allow create: if hasActiveTwoFactor() && isValidDocId(requestId) && isValidUnblockRequest(request.resource.data);
+      allow update: if hasActiveTwoFactor()
+        && isValidDocId(requestId)
+        && isValidUnblockRequest(request.resource.data)
+        && (
+          isAdminOrBureaucrat()
+          || (
+            resource.data.userUid == request.auth.uid
+            && request.resource.data.userUid == resource.data.userUid
+            && request.resource.data.status in ['pendente', 'em_discussao']
+          )
+          || (
+            isNotBlocked()
+            && request.resource.data.userUid == resource.data.userUid
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes', 'status', 'updatedAt'])
+            && request.resource.data.status in ['pendente', 'em_discussao']
+          )
+        );
+      allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidDocId(requestId);
     }
 
     // Arbitration Committee (ArbCom) cases
     match /arbcom_cases/{caseId} {
       allow read: if true;
-      allow create: if hasActiveTwoFactor();
-      allow update, delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
+      allow create: if hasActiveTwoFactor() && isValidDocId(caseId) && isValidArbComCase(request.resource.data);
+      allow update: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidDocId(caseId) && isValidArbComCase(request.resource.data);
+      allow delete: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidDocId(caseId);
     }
 
-    // Universal Code of Conduct (UCoC) reports
+    // Universal Code of Conduct (UCoC) reports — authenticated read/submit, admin/bureaucrat manage
     match /ucoc_reports/{reportId} {
-      allow read: if true;
-      allow create: if hasActiveTwoFactor();
-      allow update, delete: if hasActiveTwoFactor() && isAdminOrBureaucrat();
+      allow read: if isSignedIn();
+      allow create: if hasActiveTwoFactor() && isValidDocId(reportId) && isValidUCoCReport(request.resource.data);
+      allow update: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidDocId(reportId) && isValidUCoCReport(request.resource.data);
+      allow delete: if hasActiveTwoFactor() && isAdminOrBureaucrat() && isValidDocId(reportId);
     }
 
     function isValidWikiFile(data) {
@@ -219,7 +334,11 @@ service cloud.firestore {
         && data.title is string && data.title.size() > 0 && data.title.size() <= 250
         && data.fileName is string && data.fileName.size() > 0 && data.fileName.size() <= 200
         && data.url is string && data.url.size() > 0 && data.url.size() <= 950000
-        && data.mimeType is string && data.mimeType.size() > 0 && data.mimeType.size() <= 100
+        && (
+          data.url.matches('^data:image/(png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$')
+          || data.url.matches('^https?://.*')
+        )
+        && data.mimeType in ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif']
         && data.size is number && data.size > 0 && data.size <= 10485760
         && data.uploadedBy is string && data.uploadedBy.size() > 0 && data.uploadedBy.size() <= 100
         && data.uploadedByUid is string && data.uploadedByUid.size() > 0 && data.uploadedByUid.size() <= 128
@@ -234,12 +353,14 @@ service cloud.firestore {
     match /wiki_files/{fileId} {
       allow read: if true;
       allow create: if hasActiveTwoFactor()
+        && isValidSlugId(fileId)
         && (isBureaucrat() || (isNotBlocked() && request.resource.data.uploadedByUid == request.auth.uid))
         && isValidWikiFile(request.resource.data);
       allow update: if hasActiveTwoFactor()
+        && isValidSlugId(fileId)
         && isBureaucrat()
         && isValidWikiFile(request.resource.data);
-      allow delete: if hasActiveTwoFactor() && isBureaucrat();
+      allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidSlugId(fileId);
     }
 
     function isValidPrivacyRequest(data) {

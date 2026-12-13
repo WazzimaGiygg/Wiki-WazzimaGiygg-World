@@ -32,10 +32,17 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
  * preserving dimensions and automatically optimizing large raster images
  * so the encoded payload stays safely below Firestore's 1 MB document limit.
  */
+const ALLOWED_RASTER_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif']);
+
 export async function prepareImageForWikiUpload(file: File): Promise<PreparedImageResult> {
+  const mime = (file.type || '').toLowerCase();
+  if (!ALLOWED_RASTER_MIMES.has(mime)) {
+    throw new Error(
+      'Por segurança da wiki, apenas imagens raster (PNG, JPEG, WebP, GIF ou AVIF) são permitidas no envio.'
+    );
+  }
   const rawDataUrl = await readFileAsDataUrl(file);
-  const mime = file.type || 'image/png';
-  const isSvgOrGif = mime === 'image/svg+xml' || mime === 'image/gif';
+  const isGif = mime === 'image/gif';
 
   let width: number | undefined;
   let height: number | undefined;
@@ -60,9 +67,9 @@ export async function prepareImageForWikiUpload(file: File): Promise<PreparedIma
     };
   }
 
-  if (isSvgOrGif) {
+  if (isGif) {
     throw new Error(
-      'Arquivos SVG ou GIF muito grandes excedem o limite de 1 MB por documento no Firestore. Reduza o arquivo para menos de 500 KB e tente novamente.'
+      'Arquivos GIF muito grandes excedem o limite de 1 MB por documento no Firestore. Reduza o arquivo para menos de 500 KB e tente novamente.'
     );
   }
 

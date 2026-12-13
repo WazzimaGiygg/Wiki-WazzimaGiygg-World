@@ -1857,6 +1857,24 @@ export const EditView: React.FC<EditViewProps> = ({
                 { label: '{{Pódio}}', code: '{{Pódio|1}}' },
                 { label: '{{Consenso_obtido}}', code: '{{Consenso_obtido|Síntese do consenso.}}\n' },
                 { label: '{{Bloqueio_parcial}}', code: '{{Bloqueio_parcial|escopo=|prazo=14 dias|administrador=|motivo=}}\n' },
+                { label: '{{Info/Banco_de_dados}}', code: '{{Info/Banco_de_dados|nome=|desenvolvedor=|lançamento=|versão=|linguagem=|arquitetura=|licença=}}\n' },
+                { label: '{{Info/Framework}}', code: '{{Info/Framework|nome=|criador=|lançamento=|versão=|linguagem=|paradigma=|licença=}}\n' },
+                { label: '{{Info/Inteligência_artificial}}', code: '{{Info/Inteligência_artificial|nome=|desenvolvedor=|arquitetura=|parâmetros=|modalidades=|lançamento=|licença=}}\n' },
+                { label: '{{Info/Processador}}', code: '{{Info/Processador|nome=|fabricante=|arquitetura=|núcleos=|frequência=|litografia=|lançamento=}}\n' },
+                { label: '{{Info/Criptomoeda}}', code: '{{Info/Criptomoeda|nome=|símbolo=|criador=|lançamento=|algoritmo_consenso=|fornecimento_máximo=}}\n' },
+                { label: '{{Info/Algoritmo}}', code: '{{Info/Algoritmo|nome=|classe=|criador=|ano=|melhor_caso=|caso_médio=|pior_caso=|complexidade_espacial=}}\n' },
+                { label: '{{Info/Composto_químico}}', code: '{{Info/Composto_químico|nome=|iupac=|fórmula_molecular=|massa_molar=|densidade=|ponto_fusão=|ponto_ebulição=|cas=}}\n' },
+                { label: '{{Info/Vacina}}', code: '{{Info/Vacina|nome=|doença_alvo=|tipo_vacina=|via_administração=|eficácia=|esquema_doses=|aprovação=}}\n' },
+                { label: '{{Info/Vírus}}', code: '{{Info/Vírus|nome=|grupo_baltimore=|família_viral=|genoma=|hospedeiros=|doença=}}\n' },
+                { label: '{{Info/Anatomia}}', code: '{{Info/Anatomia|nome=|nome_latim=|sistema=|vascularização=|inervação=|função=}}\n' },
+                { label: '{{Info/Planta}}', code: '{{Info/Planta|nome=|nome_científico=|família=|origem=|altura=|bioma=|iucn=}}\n' },
+                { label: '{{Info/Asteroide}}', code: '{{Info/Asteroide|nome=|descobridor=|descoberta=|categoria=|diâmetro=|período_orbital=}}\n' },
+                { label: '{{Info/Cometa}}', code: '{{Info/Cometa|nome=|designação=|periélio=|afélio=|excentricidade=|período_orbital=}}\n' },
+                { label: '{{Info/Tratado}}', code: '{{Info/Tratado|nome=|tipo=|assinatura=|local=|vigência=|signatários=}}\n' },
+                { label: '{{Info/Constituição}}', code: '{{Info/Constituição|nome=|jurisdição=|promulgação=|autores=|sistema_governo=}}\n' },
+                { label: '{{Info/Império}}', code: '{{Info/Império|nome=|período=|capital=|idiomas=|governo=|dinastia=|moeda=}}\n' },
+                { label: '{{Info/Esporte}}', code: '{{Info/Esporte|nome=|federação=|origens=|participantes=|equipamento=|olímpico=}}\n' },
+                { label: '{{Info/Jogos_Olímpicos}}', code: '{{Info/Jogos_Olímpicos|nome=|sede=|país=|delegações=|atletas=|abertura=|encerramento=}}\n' },
               ].map(item => (
                 <button
                   key={item.label}
@@ -2701,7 +2719,7 @@ export const EditView: React.FC<EditViewProps> = ({
                       <input
                         ref={modalFileInputRef}
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                         className="hidden"
                         onChange={e => {
                           const file = e.target.files?.[0];
@@ -2719,7 +2737,7 @@ export const EditView: React.FC<EditViewProps> = ({
                             Clique para selecionar uma imagem do computador
                           </div>
                           <div className="text-[11px] text-gray-500 mt-1">
-                            Formatos suportados: PNG, JPG, WebP, SVG, GIF (máx. 10MB)
+                            Formatos suportados: PNG, JPG, WebP, GIF, AVIF (máx. 10MB)
                           </div>
                         </div>
                       ) : (

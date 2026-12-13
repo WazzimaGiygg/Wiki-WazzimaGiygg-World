@@ -142,8 +142,15 @@ export function parseWikitext(
     // Protect literal <code>...</code> spans so wikitext/category examples inside code tags are preserved verbatim
     out = out.replace(/<code([^>]*)>([\s\S]*?)<\/code>/gi, (_, attrs, inner) => {
       const placeholder = `__INLINE_CODE_${inlineCodeBlocks.length}__`;
-      const safeAttrs = attrs && attrs.trim() ? attrs : ' class="px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-pink-600 dark:text-pink-400 font-mono text-xs"';
-      inlineCodeBlocks.push(`<code${safeAttrs}>${inner}</code>`);
+      const defaultClass =
+        'px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-pink-600 dark:text-pink-400 font-mono text-xs';
+      const classMatch = attrs ? attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/i) : null;
+      const rawClass = (classMatch?.[1] ?? classMatch?.[2] ?? '').trim();
+      const safeClass = rawClass.replace(/[^a-zA-Z0-9\s_:\/\[\]\-]/g, '').trim() || defaultClass;
+      const escapedInner = String(inner || '')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      inlineCodeBlocks.push(`<code class="${escapeHtml(safeClass)}">${escapedInner}</code>`);
       return placeholder;
     });
 
@@ -210,9 +217,9 @@ export function parseWikitext(
     });
   }
 
-  // 6. Process Infoboxes: {{Infobox ... | key = val }}
+  // 6. Process Infoboxes: {{Infobox ... | key = val }} and {{Infobox_generico ...}}
   if (isExtActive('scribunto')) {
-    text = text.replace(/\{\{Infobox([\s\S]*?)\}\}/gi, (_, boxContent) => {
+    text = text.replace(/\{\{Infobox(?:_generico|_genérico)?([\s\S]*?)\}\}/gi, (_, boxContent) => {
       return parseInfobox(boxContent);
     });
   }
@@ -329,22 +336,23 @@ export function parseWikitext(
 
     const baseClass =
       'group font-serif font-medium text-gray-900 dark:text-gray-100 flex items-baseline justify-between';
+    const safeId = escapeHtml(id);
     if (level === 1) {
-      return `<h1 id="${id}" class="${baseClass} text-2xl pb-1 mb-3 border-b border-gray-300 dark:border-gray-700">
+      return `<h1 id="${safeId}" class="${baseClass} text-2xl pb-1 mb-3 border-b border-gray-300 dark:border-gray-700">
         <span>${escapeHtml(cleanTitle)}</span>
       </h1>`;
     } else if (level === 2) {
-      return `<h2 id="${id}" class="${baseClass} text-xl mt-6 pb-1 mb-2 border-b border-gray-300 dark:border-gray-700">
+      return `<h2 id="${safeId}" class="${baseClass} text-xl mt-6 pb-1 mb-2 border-b border-gray-300 dark:border-gray-700">
         <span class="mw-headline">${escapeHtml(cleanTitle)}</span>
         <button type="button" data-section="${currentSection}" class="mw-section-edit text-xs font-sans text-blue-600 dark:text-blue-400 opacity-60 group-hover:opacity-100 hover:underline cursor-pointer ml-3">[editar]</button>
       </h2>`;
     } else if (level === 3) {
-      return `<h3 id="${id}" class="${baseClass} text-lg font-semibold mt-4 mb-1">
+      return `<h3 id="${safeId}" class="${baseClass} text-lg font-semibold mt-4 mb-1">
         <span class="mw-headline">${escapeHtml(cleanTitle)}</span>
         <button type="button" data-section="${currentSection}" class="mw-section-edit text-xs font-sans text-blue-600 dark:text-blue-400 opacity-60 group-hover:opacity-100 hover:underline cursor-pointer ml-3">[editar]</button>
       </h3>`;
     } else {
-      return `<h4 id="${id}" class="${baseClass} text-base font-semibold mt-3 mb-1">
+      return `<h4 id="${safeId}" class="${baseClass} text-base font-semibold mt-3 mb-1">
         <span class="mw-headline">${escapeHtml(cleanTitle)}</span>
         <button type="button" data-section="${currentSection}" class="mw-section-edit text-xs font-sans text-blue-600 dark:text-blue-400 opacity-60 group-hover:opacity-100 hover:underline cursor-pointer ml-3">[editar]</button>
       </h4>`;
@@ -913,7 +921,7 @@ function expandTemplatesAndFunctions(input: string, ctx: ExpansionContext): stri
         const trimmedInner = inner.trim();
 
         // Keep Infobox and reflist intact for their dedicated post-steps, expanding inner templates inside Infobox
-        if (/^infobox\b/i.test(trimmedInner)) {
+        if (/^infobox(?:_generico|_genérico)?\b/i.test(trimmedInner)) {
           const expandedInfoboxInner = expandTemplatesAndFunctions(inner, {
             ...ctx,
             depth: ctx.depth + 1,
@@ -1134,13 +1142,58 @@ export function expandSubstTemplates(wikitext: string, pageTitle?: string): stri
   return out;
 }
 
-// Lightweight HTML sanitizer permitting safe MediaWiki layout tags while blocking XSS vectors
+function sanitizeMediaUrl(rawUrl: string): string {
+  const cleaned = (rawUrl || '').trim();
+  if (!cleaned || /[\s"'<>\\]/.test(cleaned)) {
+    return '';
+  }
+  if (/^https?:\/\/[^\s<>]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  if (/^\/assets\/[a-zA-Z0-9._\-\/]+$/i.test(cleaned) || /^\/images\/[a-zA-Z0-9._\-\/]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  return '';
+}
+
+function sanitizeExternalHref(rawUrl: string): string {
+  const cleaned = (rawUrl || '').trim();
+  if (!cleaned || /[\s"'<>\\]/.test(cleaned)) {
+    return '#';
+  }
+  if (/^https?:\/\/[^\s<>]+$/i.test(cleaned) || /^mailto:[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  return '#';
+}
+
+// Strict HTML sanitizer permitting safe MediaWiki layout tags while blocking XSS & unsafe URIs
 function sanitizeWikiHtml(html: string): string {
   return html
-    .replace(/<\s*(script|iframe|object|embed|form|input|button[^>]*\bon|meta|link|base)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
-    .replace(/<\s*(script|iframe|object|embed|input|meta|link|base)\b[^>]*\/?>/gi, '')
+    .replace(
+      /<\s*(script|iframe|object|embed|form|input|textarea|select|svg|style|template|noscript|frame|frameset|applet|meta|link|base)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi,
+      ''
+    )
+    .replace(
+      /<\s*(script|iframe|object|embed|form|input|textarea|select|svg|style|template|noscript|frame|frameset|applet|meta|link|base)\b[^>]*\/?>/gi,
+      ''
+    )
     .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript):[\s\S]*?\2/gi, '$1=$2#$2');
+    .replace(/\s+(?:formaction|srcdoc|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(
+      /\b(href|src|action|poster)\s*=\s*(["'])\s*(?:javascript|vbscript|data\s*:\s*(?:text\/html|application\/|image\/svg\+xml))[\s\S]*?\2/gi,
+      '$1=$2#$2'
+    )
+    .replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi, (_m, quote, cssBody: string) => {
+      const safeCss = cssBody
+        .replace(/expression\s*\(/gi, 'blocked(')
+        .replace(/url\s*\(/gi, 'blocked(')
+        .replace(/-moz-binding|behavior\s*:/gi, 'blocked:');
+      return `style=${quote}${safeCss}${quote}`;
+    });
 }
 
 function parseInlineWikitext(input: string, existingPages: Set<string>): string {
@@ -1170,7 +1223,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
 
       const paramsList = rawParams ? rawParams.split('|').map((p: string) => p.trim()) : [];
       let align = 'right';
-      let widthStr = '';
+      let widthPx: number | null = null;
       let caption = '';
 
       paramsList.forEach((param: string) => {
@@ -1186,7 +1239,10 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
         } else if (lower === 'none' || lower === 'nenhum') {
           align = 'none';
         } else if (/^\d+px$/.test(lower)) {
-          widthStr = lower;
+          const parsedPx = parseInt(lower, 10);
+          if (Number.isFinite(parsedPx)) {
+            widthPx = Math.min(Math.max(parsedPx, 24), 1200);
+          }
         } else {
           caption = param;
         }
@@ -1194,14 +1250,13 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
 
       let imgSrc = getCachedFileUrl(cleanFileName) || getCachedFileUrl(fileTargetSlug) || '';
       if (!imgSrc) {
-        if (/^(https?:|\/\/|data:)/.test(fileName)) {
+        if (/^(https?:|data:)/.test(fileName)) {
           imgSrc = fileName;
         } else if (fileName.includes('image_19fe7a14')) {
           imgSrc = '/assets/aistudio/image_19fe7a14.png';
-        } else {
-          imgSrc = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200"><rect width="300" height="200" fill="%23f1f3f5"/><text x="50%" y="45%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="14" fill="%236c757d">📁 ${encodeURIComponent(cleanFileName)}</text><text x="50%" y="65%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="11" fill="%23adb5bd">Clique para detalhes do ficheiro</text></svg>`;
         }
       }
+      const safeImgSrc = sanitizeMediaUrl(imgSrc);
 
       const alignClasses =
         align === 'left'
@@ -1212,11 +1267,18 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
           ? 'inline-block align-top my-1'
           : 'md:float-right md:ml-4 ml-auto mr-0 clear-right';
 
-      const widthStyle = widthStr ? `style="max-width: ${widthStr};"` : 'style="max-width: 320px;"';
+      const widthStyle = widthPx ? `style="max-width: ${widthPx}px;"` : 'style="max-width: 320px;"';
+
+      const mediaBody = safeImgSrc
+        ? `<img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(caption || fileName)}" referrerpolicy="no-referrer" class="mx-auto h-auto object-contain max-h-80 w-auto rounded group-hover:opacity-95 transition-opacity" />`
+        : `<div class="px-3 py-8 rounded bg-[#f1f3f5] dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-700 text-center">
+            <div class="text-xs font-semibold text-gray-700 dark:text-gray-300 break-all">📁 ${escapeHtml(cleanFileName)}</div>
+            <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Clique para detalhes ou envio do ficheiro</div>
+          </div>`;
 
       return `<figure class="mw-halign-${align} mw-image-thumb border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-800 p-1.5 rounded my-3 ${alignClasses}" ${widthStyle}>
         <a href="#/wiki/${encodeURIComponent(fileTargetSlug)}" class="block overflow-hidden rounded bg-white dark:bg-black/30 text-center cursor-pointer group" title="${escapeHtml(caption || fileName)}">
-          <img src="${imgSrc}" alt="${escapeHtml(caption || fileName)}" class="mx-auto h-auto object-contain max-h-80 w-auto rounded group-hover:opacity-95 transition-opacity" />
+          ${mediaBody}
         </a>
         ${caption ? `<figcaption class="text-xs text-gray-600 dark:text-gray-300 mt-1.5 px-1 leading-snug text-left">${escapeHtml(caption)}</figcaption>` : ''}
       </figure>`;
@@ -1239,9 +1301,10 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
 
   // External & Mailto Links: [https://example.com Label] or [mailto:a@b.com Label]
   text = text.replace(/\[((?:https?:\/\/|mailto:)[^\s\]]+)(?:\s+([^\]]+))?\]/gi, (_, url, label) => {
+    const safeHref = sanitizeExternalHref(url);
     const textLabel = label ? label.trim() : url.replace(/^mailto:/i, '');
-    const isMailto = /^mailto:/i.test(url);
-    return `<a href="${escapeHtml(url)}" ${isMailto ? '' : 'target="_blank" rel="noopener noreferrer" '}class="mw-external-link text-[#3366cc] dark:text-[#729fcf] hover:underline inline-flex items-center gap-0.5"><span>${escapeHtml(textLabel)}</span>${isMailto ? '' : '<span class="text-[10px] opacity-70">↗</span>'}</a>`;
+    const isMailto = /^mailto:/i.test(safeHref);
+    return `<a href="${escapeHtml(safeHref)}" ${isMailto || safeHref === '#' ? '' : 'target="_blank" rel="noopener noreferrer" '}class="mw-external-link text-[#3366cc] dark:text-[#729fcf] hover:underline inline-flex items-center gap-0.5"><span>${escapeHtml(textLabel)}</span>${isMailto || safeHref === '#' ? '' : '<span class="text-[10px] opacity-70">↗</span>'}</a>`;
   });
 
   // Inline code `code` (fallback for any generated dynamically)
@@ -1815,6 +1878,146 @@ const INFOBOX_LABEL_MAP: Record<string, string> = {
   calibre: 'Calibre',
   servico: 'Em serviço',
   'serviço': 'Em serviço',
+  arquitetura: 'Arquitetura',
+  microarquitetura: 'Microarquitetura',
+  nucleos: 'Núcleos',
+  'núcleos': 'Núcleos',
+  litografia: 'Litografia',
+  soquete: 'Soquete',
+  parametros: 'Parâmetros',
+  'parâmetros': 'Parâmetros',
+  modalidades: 'Modalidades',
+  protocolo: 'Protocolo',
+  'algoritmo consenso': 'Algoritmo de consenso',
+  'fornecimento maximo': 'Fornecimento máximo',
+  'fornecimento máximo': 'Fornecimento máximo',
+  atuacao: 'Atuação / Locomoção',
+  'atuação': 'Atuação / Locomoção',
+  sensores: 'Sensores',
+  peso: 'Peso',
+  'estrutura dados': 'Estrutura de dados',
+  'melhor caso': 'Melhor caso',
+  'caso medio': 'Caso médio',
+  'caso médio': 'Caso médio',
+  'pior caso': 'Pior caso',
+  'complexidade espacial': 'Complexidade espacial',
+  'demografia leitura': 'Demografia',
+  revista: 'Revista / Serialização',
+  formato: 'Formato',
+  roteirista: 'Roteirista',
+  desenhista: 'Desenhista',
+  edicoes: 'Edições',
+  'edições': 'Edições',
+  narrador: 'Narrador(a)',
+  tema: 'Tema',
+  dramaturgo: 'Dramaturgo(a)',
+  teatro: 'Teatro de estreia',
+  personagens: 'Personagens principais',
+  letrista: 'Letrista',
+  'baseado em': 'Baseado em',
+  designer: 'Designer',
+  dublador: 'Dublador(a) / Voz',
+  habilidades: 'Habilidades',
+  'nomenclatura iupac': 'Nomenclatura IUPAC',
+  'formula molecular': 'Fórmula molecular',
+  'fórmula molecular': 'Fórmula molecular',
+  'massa molar': 'Massa molar',
+  aparencia: 'Aparência',
+  'aparência': 'Aparência',
+  'ponto fusao': 'Ponto de fusão',
+  'ponto fusão': 'Ponto de fusão',
+  'ponto ebulicao': 'Ponto de ebulição',
+  'ponto ebulição': 'Ponto de ebulição',
+  solubilidade: 'Solubilidade',
+  cas: 'Número CAS',
+  'doenca alvo': 'Doença-alvo',
+  'doença alvo': 'Doença-alvo',
+  'tipo vacina': 'Tipo de vacina',
+  eficacia: 'Eficácia',
+  'eficácia': 'Eficácia',
+  'esquema doses': 'Esquema de doses',
+  armazenamento: 'Armazenamento',
+  aprovacao: 'Aprovação / Ano',
+  'aprovação': 'Aprovação / Ano',
+  'grupo baltimore': 'Grupo de Baltimore',
+  'familia viral': 'Família viral',
+  'família viral': 'Família viral',
+  genoma: 'Genoma',
+  hospedeiros: 'Hospedeiros',
+  transmissao: 'Transmissão',
+  'transmissão': 'Transmissão',
+  'doenca associada': 'Doença associada',
+  'doença associada': 'Doença associada',
+  'nome latim': 'Nome em latim',
+  sistema: 'Sistema anatômico',
+  vascularizacao: 'Vascularização',
+  'vascularização': 'Vascularização',
+  'drenagem venosa': 'Drenagem venosa',
+  inervacao: 'Inervação',
+  'inervação': 'Inervação',
+  'terminologia anatomica': 'Terminologia Anatômica',
+  porte: 'Porte',
+  temperamento: 'Temperamento',
+  registros: 'Registros felinos',
+  'nome cientifico': 'Nome científico',
+  'nome científico': 'Nome científico',
+  floracao: 'Floração',
+  'floração': 'Floração',
+  'periodo orbital': 'Período orbital',
+  'período orbital': 'Período orbital',
+  excentricidade: 'Excentricidade',
+  inclinacao: 'Inclinação orbital',
+  'inclinação': 'Inclinação orbital',
+  'espectro tipo': 'Classe espectral',
+  designacao: 'Designação oficial',
+  'designação': 'Designação oficial',
+  perielio: 'Periélio',
+  'periélio': 'Periélio',
+  afelio: 'Afélio',
+  'afélio': 'Afélio',
+  'ultimo perielio': 'Último periélio',
+  'último periélio': 'Último periélio',
+  'proximo perielio': 'Próximo periélio',
+  'próximo periélio': 'Próximo periélio',
+  'regioes afetadas': 'Regiões afetadas',
+  'regiões afetadas': 'Regiões afetadas',
+  precipitacao: 'Precipitação',
+  'precipitação': 'Precipitação',
+  assinatura: 'Data de assinatura',
+  vigencia: 'Vigência',
+  'vigência': 'Vigência',
+  signatarios: 'Signatários',
+  'signatários': 'Signatários',
+  ratificacao: 'Ratificação',
+  'ratificação': 'Ratificação',
+  depositario: 'Depositário',
+  'depositário': 'Depositário',
+  jurisdicao: 'Jurisdição',
+  'jurisdição': 'Jurisdição',
+  promulgacao: 'Promulgação',
+  'promulgação': 'Promulgação',
+  autores: 'Autores / Constituinte',
+  emendas: 'Emendas',
+  'sistema governo': 'Sistema de governo',
+  antecessora: 'Antecessora',
+  lideres: 'Líderes',
+  'líderes': 'Líderes',
+  'taxa basica': 'Taxa básica de juros',
+  'taxa básica': 'Taxa básica de juros',
+  federacao: 'Federação internacional',
+  'federação': 'Federação internacional',
+  origens: 'Origens',
+  equipamento: 'Equipamento',
+  olimpico: 'Status olímpico',
+  'olímpico': 'Status olímpico',
+  delegacoes: 'Delegações',
+  'delegações': 'Delegações',
+  atletas: 'Atletas',
+  eventos: 'Eventos',
+  encerramento: 'Encerramento',
+  foco: 'Foco / Estilo',
+  ancestralidade: 'Ancestralidade',
+  descendentes: 'Descendentes',
 };
 
 function formatInfoboxValue(value: string): string {
@@ -1841,10 +2044,10 @@ function resolveInfoboxImage(rawValue: string): string {
   if (mediaMatch) {
     const fileName = mediaMatch[1].trim().replace(/\s+/g, '_');
     const cached = getCachedFileUrl(fileName) || getCachedFileUrl(`Ficheiro:${fileName}`);
-    if (cached) return cached;
+    if (cached) return sanitizeMediaUrl(cached);
     if (fileName.includes('image_19fe7a14')) return '/assets/aistudio/image_19fe7a14.png';
   }
-  return cleaned;
+  return sanitizeMediaUrl(cleaned);
 }
 
 function parseInfobox(content: string): string {
@@ -1872,8 +2075,10 @@ function parseInfobox(content: string): string {
 
         if (lowerKey === 'nome' || lowerKey === 'título' || lowerKey === 'titulo') {
           title = value;
-        } else if (lowerKey === 'subtítulo' || lowerKey === 'subtitulo') {
-          subtitle = value;
+        } else if (lowerKey === 'subtítulo' || lowerKey === 'subtitulo' || lowerKey === 'tipo infobox') {
+          if (!subtitle || lowerKey !== 'tipo infobox') {
+            subtitle = value;
+          }
         } else if (
           lowerKey === 'logo' ||
           lowerKey === 'logotipo' ||

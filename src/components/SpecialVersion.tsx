@@ -4,7 +4,7 @@ import { fetchWikiRepoInfo, fetchRecentCommits, GitHubRepoInfo, GitHubCommit, OF
 import { useWiki } from '../context/WikiContext';
 import { subscribeToExtensions } from '../services/extensionService';
 import { WikiExtensionDoc } from '../extensions/types';
-import { WIKI_SITE_VERSION, WIKI_VERSION_INFO, WZM19_UPDATES, WC507_UPDATES } from '../core/version';
+import { WIKI_SITE_VERSION, WIKI_VERSION_INFO, WZW_C_C_UPDATES, WZM19_UPDATES, WC507_UPDATES } from '../core/version';
 
 export const SpecialVersion: React.FC = () => {
   const { navigateToPage } = useWiki();
@@ -96,6 +96,49 @@ export const SpecialVersion: React.FC = () => {
               <div className="font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff]">{'{{VERSÃO}}'}</div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* WZW.C.C System Updates — 12/12/2026 */}
+      <div className="mb-5">
+        <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
+          Central de Updates — WikiWazzimaGiygg (12/12/2026)
+        </h2>
+        <div className="overflow-x-auto border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 text-xs">
+          <table className="wikitable w-full text-left">
+            <thead>
+              <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
+                <th className="p-2 font-semibold w-40">ID Update</th>
+                <th className="p-2 font-semibold w-36">Projeto / Aba</th>
+                <th className="p-2 font-semibold">Descrição</th>
+                <th className="p-2 font-semibold w-24">Categoria</th>
+                <th className="p-2 font-semibold w-28">Status</th>
+                <th className="p-2 font-semibold w-36">Registrado em</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              {WZW_C_C_UPDATES.map(item => (
+                <tr key={item.code}>
+                  <td className="p-2 font-mono font-bold text-[#0f766e] dark:text-emerald-400 whitespace-nowrap">
+                    {item.code}
+                  </td>
+                  <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">
+                    {item.project}
+                  </td>
+                  <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
+                  <td className="p-2 text-gray-700 dark:text-gray-300">{item.category}</td>
+                  <td className="p-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">
+                      {item.status}
+                    </span>
+                  </td>
+                  <td className="p-2 font-mono text-[11px] text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                    {item.registeredAt}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

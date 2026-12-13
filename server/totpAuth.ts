@@ -242,27 +242,35 @@ export function computeTotpForCounter(secret: string, counter: number): string {
 }
 
 export function verifyTotpCode(secret: string, code: string, windowSteps = 1): boolean {
-  const normalizedCode = code.replace(/\s+/g, '');
+  const normalizedSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (!normalizedSecret || normalizedSecret.length > 128) {
+    return false;
+  }
+  const normalizedCode = typeof code === 'string' ? code.replace(/\s+/g, '') : '';
   if (!/^\d{6}$/.test(normalizedCode)) {
     return false;
   }
 
-  const currentCounter = Math.floor(Date.now() / 1000 / 30);
-  const candidateBuf = Buffer.from(normalizedCode, 'utf8');
-  let matched = false;
+  try {
+    const currentCounter = Math.floor(Date.now() / 1000 / 30);
+    const candidateBuf = Buffer.from(normalizedCode, 'utf8');
+    let matched = false;
 
-  for (let offset = -windowSteps; offset <= windowSteps; offset++) {
-    const expected = computeTotpForCounter(secret, currentCounter + offset);
-    const expectedBuf = Buffer.from(expected, 'utf8');
-    if (
-      expectedBuf.length === candidateBuf.length &&
-      crypto.timingSafeEqual(expectedBuf, candidateBuf)
-    ) {
-      matched = true;
+    for (let offset = -windowSteps; offset <= windowSteps; offset++) {
+      const expected = computeTotpForCounter(normalizedSecret, currentCounter + offset);
+      const expectedBuf = Buffer.from(expected, 'utf8');
+      if (
+        expectedBuf.length === candidateBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, candidateBuf)
+      ) {
+        matched = true;
+      }
     }
-  }
 
-  return matched;
+    return matched;
+  } catch {
+    return false;
+  }
 }
 
 // ============================================================================
@@ -369,6 +377,21 @@ const attemptMap = new Map<string, AttemptState>();
 const MAX_FAILS = 5;
 const WINDOW_MS = 5 * 60 * 1000;
 const LOCK_MS = 5 * 60 * 1000;
+const MAX_TRACKED_ATTEMPT_KEYS = 5000;
+
+function pruneAttemptMap(now: number): void {
+  if (attemptMap.size < MAX_TRACKED_ATTEMPT_KEYS) return;
+  for (const [key, state] of attemptMap.entries()) {
+    if (state.lockedUntil <= now && now - state.windowStart > WINDOW_MS) {
+      attemptMap.delete(key);
+    }
+  }
+  while (attemptMap.size >= MAX_TRACKED_ATTEMPT_KEYS) {
+    const oldestKey = attemptMap.keys().next().value;
+    if (!oldestKey) break;
+    attemptMap.delete(oldestKey);
+  }
+}
 
 export function checkTotpRateLimit(uid: string): { allowed: boolean; retryAfterSeconds?: number } {
   const now = Date.now();
@@ -391,6 +414,7 @@ export function checkTotpRateLimit(uid: string): { allowed: boolean; retryAfterS
 
 export function recordTotpFailure(uid: string): { locked: boolean; retryAfterSeconds?: number } {
   const now = Date.now();
+  pruneAttemptMap(now);
   const prev = attemptMap.get(uid);
   if (!prev || now - prev.windowStart > WINDOW_MS) {
     attemptMap.set(uid, { fails: 1, windowStart: now, lockedUntil: 0 });
@@ -512,7 +536,7 @@ export function buildTwoFactorCookieHeader(
 ): string {
   const parts = [
     `${TWO_FACTOR_COOKIE_NAME}=${encodeURIComponent(value)}`,
-    'Path=/api/auth/totp',
+    'Path=/api',
     'HttpOnly',
     `Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`,
   ];

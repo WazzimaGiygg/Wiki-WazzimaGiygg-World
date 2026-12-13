@@ -13533,6 +13533,934 @@ Predefinição utilizada pelo sistema de registro automático em páginas de dis
 [[Categoria:Predefinições de administração e burocratas]]
 </noinclude>`,
   },
+
+  // =========================================================================
+  // 38. NOVOS INFOBOXES AINDA NÃO CADASTRADOS (WZW.C.C.2137.7EA - 30 modelos)
+  // =========================================================================
+  {
+    slug: 'Predefinição:Info/Banco_de_dados',
+    title: 'Predefinição:Info/Banco de dados',
+    revId: 'rev_wp_tpl_info_banco_de_dados',
+    summary: 'Infobox para sistemas gerenciadores de bancos de dados (SQL, NoSQL, NewSQL e séries temporais)',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox banco de dados
+| subtítulo = {{{subtítulo|Sistema Gerenciador de Banco de Dados}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| desenvolvedor = {{{desenvolvedor|}}}
+| lançamento = {{{lançamento|{{{lancamento|}}}}}}
+| versão = {{{versão|{{{versao|}}}}}}
+| linguagem = {{{linguagem|}}}
+| arquitetura = {{{arquitetura|}}}
+| protocolo = {{{protocolo|}}}
+| licença = {{{licença|{{{licenca|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Banco de dados}}\` para documentação de SGBDs relacionais, NoSQL e distribuídos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Banco_de_dados|nome=PostgreSQL|desenvolvedor=PostgreSQL Global Development Group|lançamento=1996|versão=17|linguagem=C|arquitetura=Objeto-relacional|licença=PostgreSQL License|site=https://www.postgresql.org}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Framework',
+    title: 'Predefinição:Info/Framework',
+    revId: 'rev_wp_tpl_info_framework',
+    summary: 'Infobox para frameworks, bibliotecas e plataformas de desenvolvimento de software',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox framework
+| subtítulo = {{{subtítulo|Framework / Biblioteca}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| criador = {{{criador|{{{desenvolvedor|}}}}}}
+| lançamento = {{{lançamento|{{{lancamento|}}}}}}
+| versão = {{{versão|{{{versao|}}}}}}
+| linguagem = {{{linguagem|}}}
+| paradigma = {{{paradigma|}}}
+| plataforma = {{{plataforma|}}}
+| licença = {{{licença|{{{licenca|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Framework}}\` para frameworks web, mobile e backend.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Framework|nome=React|criador=Meta Open Source|lançamento=2013|linguagem=TypeScript / JavaScript|paradigma=Declarativo, Baseado em Componentes|licença=MIT|site=https://react.dev}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Inteligência_artificial',
+    title: 'Predefinição:Info/Inteligência artificial',
+    revId: 'rev_wp_tpl_info_ia',
+    summary: 'Infobox para modelos de linguagem, redes neurais e sistemas de inteligência artificial',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox inteligência artificial
+| subtítulo = {{{subtítulo|Modelo / Sistema de IA}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| desenvolvedor = {{{desenvolvedor|}}}
+| arquitetura = {{{arquitetura|}}}
+| parâmetros = {{{parâmetros|{{{parametros|}}}}}}
+| modalidades = {{{modalidades|}}}
+| lançamento = {{{lançamento|{{{lancamento|}}}}}}
+| licença = {{{licença|{{{licenca|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Infobox para catalogar modelos fundacionais, sistemas de aprendizagem de máquina e ferramentas de IA.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Inteligência_artificial|nome=Modelo Exemplo|desenvolvedor=Laboratório Aberto|arquitetura=Transformer|parâmetros=70B|modalidades=Texto, Imagem, Código|lançamento=2026|licença=Apache 2.0}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Processador',
+    title: 'Predefinição:Info/Processador',
+    revId: 'rev_wp_tpl_info_processador',
+    summary: 'Infobox para microprocessadores (CPUs), placas gráficas (GPUs) e chips ARM/RISC-V',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox processador
+| subtítulo = {{{subtítulo|Microprocessador / CPU}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| fabricante = {{{fabricante|}}}
+| arquitetura = {{{arquitetura|}}}
+| microarquitetura = {{{microarquitetura|}}}
+| núcleos = {{{núcleos|{{{nucleos|}}}}}}
+| frequência = {{{frequência|{{{clock|}}}}}}
+| litografia = {{{litografia|}}}
+| soquete = {{{soquete|}}}
+| lançamento = {{{lançamento|{{{lancamento|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Processador}}\` para microarquiteturas de hardware e chips.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Processador|nome=Processador RISC-V X1|fabricante=Consórcio Aberto|arquitetura=RISC-V 64-bit|núcleos=16|frequência=3,8 GHz|litografia=5 nm|lançamento=2026}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Criptomoeda',
+    title: 'Predefinição:Info/Criptomoeda',
+    revId: 'rev_wp_tpl_info_criptomoeda',
+    summary: 'Infobox para criptomoedas, redes blockchain, algoritmos de consenso e tokens digitais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox criptomoeda
+| subtítulo = {{{subtítulo|Ativo Digital / Blockchain}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| símbolo = {{{símbolo|{{{simbolo|}}}}}}
+| criador = {{{criador|}}}
+| lançamento = {{{lançamento|{{{lancamento|}}}}}}
+| algoritmo_consenso = {{{algoritmo_consenso|{{{consenso|}}}}}}
+| linguagem = {{{linguagem|}}}
+| fornecimento_máximo = {{{fornecimento_máximo|{{{fornecimento|}}}}}}
+| licença = {{{licença|{{{licenca|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Criptomoeda}}\` para redes descentralizadas e moedas criptográficas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Criptomoeda|nome=Bitcoin|símbolo=BTC|criador=Satoshi Nakamoto|lançamento=2009|algoritmo_consenso=Prova de Trabalho (SHA-256)|fornecimento_máximo=21.000.000 BTC}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Robô',
+    title: 'Predefinição:Info/Robô',
+    revId: 'rev_wp_tpl_info_robo',
+    summary: 'Infobox para robôs autônomos, humanoides, industriais e sondas robóticas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox robô
+| subtítulo = {{{subtítulo|Sistema Robótico}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| fabricante = {{{fabricante|{{{criador|}}}}}}
+| país = {{{país|{{{pais|}}}}}}
+| propósito = {{{propósito|{{{proposito|}}}}}}
+| atuação = {{{atuação|{{{atuacao|}}}}}}
+| sensores = {{{sensores|}}}
+| altura = {{{altura|}}}
+| peso = {{{peso|}}}
+| lançamento = {{{lançamento|{{{ano|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Robô}}\` para robótica industrial, médica, humanoide e espacial.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Robô|nome=Perseverance|fabricante=NASA / JPL|país=Estados Unidos|propósito=Exploração marciana|atuação=6 rodas autônomas|peso=1.025 kg|lançamento=2020}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Algoritmo',
+    title: 'Predefinição:Info/Algoritmo',
+    revId: 'rev_wp_tpl_info_algoritmo',
+    summary: 'Infobox para algoritmos de ordenação, grafos, criptografia e estruturas computacionais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox algoritmo
+| subtítulo = {{{subtítulo|Algoritmo Computacional}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| classe = {{{classe|}}}
+| estrutura_dados = {{{estrutura_dados|}}}
+| criador = {{{criador|}}}
+| ano = {{{ano|}}}
+| melhor_caso = {{{melhor_caso|}}}
+| caso_médio = {{{caso_médio|{{{caso_medio|}}}}}}
+| pior_caso = {{{pior_caso|}}}
+| complexidade_espacial = {{{complexidade_espacial|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Algoritmo}}\` para análise assintótica e catalogação de algoritmos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Algoritmo|nome=Merge Sort|classe=Algoritmo de ordenação|criador=John von Neumann|ano=1945|melhor_caso=O(n log n)|caso_médio=O(n log n)|pior_caso=O(n log n)|complexidade_espacial=O(n)}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Mangá',
+    title: 'Predefinição:Info/Mangá',
+    revId: 'rev_wp_tpl_info_manga',
+    summary: 'Infobox para séries de mangá, webtoons e light novels com editora, demografia e volumes',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox mangá
+| subtítulo = {{{subtítulo|Série de Mangá}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| autor = {{{autor|{{{roteiro|}}}}}}
+| ilustrador = {{{ilustrador|{{{arte|}}}}}}
+| gênero = {{{gênero|{{{genero|}}}}}}
+| demografia_leitura = {{{demografia|}}}
+| editora = {{{editora|}}}
+| revista = {{{revista|}}}
+| exibição = {{{publicação|{{{publicacao|}}}}}}
+| volumes = {{{volumes|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Mangá}}\` para publicações de quadrinhos japoneses e asiáticos.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Mangá|nome=Obra Exemplo|autor=Autor(a)|gênero=Aventura, Ficção Científica|demografia=Shōnen|editora=Editora Exemplo|volumes=24}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/História_em_quadrinhos',
+    title: 'Predefinição:Info/História em quadrinhos',
+    revId: 'rev_wp_tpl_info_hq',
+    summary: 'Infobox para histórias em quadrinhos (HQs), graphic novels, tiras e álbuns gráficos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox história em quadrinhos
+| subtítulo = {{{subtítulo|História em Quadrinhos}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| editora = {{{editora|}}}
+| formato = {{{formato|}}}
+| gênero = {{{gênero|{{{genero|}}}}}}
+| roteirista = {{{roteirista|{{{autor|}}}}}}
+| desenhista = {{{desenhista|{{{ilustrador|}}}}}}
+| idioma = {{{idioma|}}}
+| país = {{{país|{{{pais|}}}}}}
+| lançamento = {{{lançamento|{{{publicação|}}}}}}
+| edições = {{{edições|{{{edicoes|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/História em quadrinhos}}\` para HQs brasileiras, europeias e americanas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/História_em_quadrinhos|nome=Turma da Mônica|editora=Panini / MSP|roteirista=Mauricio de Sousa|país=Brasil|idioma=Português|lançamento=1970}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Documentário',
+    title: 'Predefinição:Info/Documentário',
+    revId: 'rev_wp_tpl_info_documentario',
+    summary: 'Infobox para filmes e séries documentais jornalísticas, científicas e históricas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox documentário
+| subtítulo = {{{subtítulo|Documentário}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| diretor = {{{diretor|}}}
+| produtor = {{{produtor|}}}
+| narrador = {{{narrador|}}}
+| tema = {{{tema|}}}
+| país = {{{país|{{{pais|}}}}}}
+| idioma = {{{idioma|}}}
+| duração = {{{duração|{{{duracao|}}}}}}
+| lançamento = {{{lançamento|{{{ano|}}}}}}
+| prêmios = {{{prêmios|{{{premios|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Documentário}}\` para produções documentais audiovisuais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Documentário|nome=Cosmos|diretor=Carl Sagan|narrador=Carl Sagan|tema=Astronomia e Divulgação Científica|país=Estados Unidos|lançamento=1980}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Peça_teatral',
+    title: 'Predefinição:Info/Peça teatral',
+    revId: 'rev_wp_tpl_info_peca_teatral',
+    summary: 'Infobox para obras dramatúrgicas e peças de teatro',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox peça teatral
+| subtítulo = {{{subtítulo|Peça de Teatro}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| dramaturgo = {{{dramaturgo|{{{autor|}}}}}}
+| gênero = {{{gênero|{{{genero|}}}}}}
+| idioma = {{{idioma|}}}
+| atos = {{{atos|}}}
+| estreia = {{{estreia|}}}
+| teatro = {{{teatro|}}}
+| personagens = {{{personagens|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Peça teatral}}\` para textos teatrais e encenações clássicas ou contemporâneas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Peça_teatral|nome=O Auto da Compadecida|dramaturgo=Ariano Suassuna|gênero=Comédia dramática|idioma=Português|atos=3|estreia=1956}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Musical',
+    title: 'Predefinição:Info/Musical',
+    revId: 'rev_wp_tpl_info_musical',
+    summary: 'Infobox para espetáculos e produções de teatro musical',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox musical
+| subtítulo = {{{subtítulo|Teatro Musical}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| compositor = {{{compositor|{{{música|}}}}}}
+| letrista = {{{letrista|}}}
+| libretista = {{{libretista|}}}
+| baseado_em = {{{baseado_em|}}}
+| estreia = {{{estreia|}}}
+| teatro = {{{teatro|}}}
+| prêmios = {{{prêmios|{{{premios|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Musical}}\` para musicais da Broadway, West End e produções nacionais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Musical|nome=O Fantasma da Ópera|compositor=Andrew Lloyd Webber|letrista=Charles Hart|libretista=Richard Stilgoe|estreia=9 de outubro de 1986|teatro=Her Majesty's Theatre}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Personagem_de_videogame',
+    title: 'Predefinição:Info/Personagem de videogame',
+    revId: 'rev_wp_tpl_info_personagem_jogo',
+    summary: 'Infobox para personagens jogáveis, protagonistas e antagonistas de jogos eletrônicos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox personagem de videogame
+| subtítulo = {{{subtítulo|Personagem de Jogo Eletrônico}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| série = {{{série|{{{franquia|}}}}}}
+| estreia = {{{estreia|{{{primeira_aparição|}}}}}}
+| criador = {{{criador|}}}
+| designer = {{{designer|}}}
+| dublador = {{{dublador|}}}
+| espécie = {{{espécie|{{{especie|}}}}}}
+| habilidades = {{{habilidades|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Personagem de videogame}}\` para enciclopédias de jogos digitais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Personagem_de_videogame|nome=Link|série=The Legend of Zelda|estreia=1986|criador=Shigeru Miyamoto|espécie=Hylian}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Composto_químico',
+    title: 'Predefinição:Info/Composto químico',
+    revId: 'rev_wp_tpl_info_composto_quimico',
+    summary: 'Infobox para compostos químicos, moléculas orgânicas e substâncias inorgânicas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox composto químico
+| subtítulo = {{{subtítulo|Composto Químico}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| nomenclatura_iupac = {{{iupac|{{{nomenclatura_iupac|}}}}}}
+| fórmula_molecular = {{{fórmula|{{{fórmula_molecular|}}}}}}
+| massa_molar = {{{massa_molar|}}}
+| aparência = {{{aparência|{{{aparencia|}}}}}}
+| densidade = {{{densidade|}}}
+| ponto_fusão = {{{ponto_fusão|{{{ponto_fusao|}}}}}}
+| ponto_ebulição = {{{ponto_ebulição|{{{ponto_ebulicao|}}}}}}
+| solubilidade = {{{solubilidade|}}}
+| cas = {{{cas|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Composto químico}}\` da Wikipédia para substâncias químicas e propriedades físico-químicas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Composto_químico|nome=Água|iupac=Oxidano|fórmula_molecular=H₂O|massa_molar=18,015 g/mol|densidade=0,998 g/cm³|ponto_fusão=0 °C|ponto_ebulição=100 °C|cas=7732-18-5}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Vacina',
+    title: 'Predefinição:Info/Vacina',
+    revId: 'rev_wp_tpl_info_vacina',
+    summary: 'Infobox para imunizantes e vacinas médicas com alvo patogênico, tecnologia e eficácia',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox vacina
+| subtítulo = {{{subtítulo|Imunizante / Vacina}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| doença_alvo = {{{doença_alvo|{{{alvo|}}}}}}
+| tipo_vacina = {{{tipo|{{{tipo_vacina|}}}}}}
+| via_administração = {{{via_administração|{{{via|}}}}}}
+| eficácia = {{{eficácia|{{{eficacia|}}}}}}
+| esquema_doses = {{{doses|{{{esquema_doses|}}}}}}
+| armazenamento = {{{armazenamento|}}}
+| desenvolvedor = {{{desenvolvedor|}}}
+| aprovação = {{{aprovação|{{{aprovacao|}}}}}}
+}}</includeonly><noinclude>
+Infobox para artigos de imunologia e saúde pública sobre vacinas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Vacina|nome=Vacina BCG|doença_alvo=Tuberculose|tipo_vacina=Bactéria viva atenuada|via_administração=Intradérmica|esquema_doses=Dose única|aprovação=1921}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Vírus',
+    title: 'Predefinição:Info/Vírus',
+    revId: 'rev_wp_tpl_info_virus',
+    summary: 'Infobox virológico seguindo a classificação do ICTV com genoma e hospedeiros',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox vírus
+| subtítulo = {{{subtítulo|Taxonomia Viral (ICTV)}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| grupo_baltimore = {{{grupo_baltimore|{{{baltimore|}}}}}}
+| família_viral = {{{família|{{{família_viral|}}}}}}
+| gênero = {{{gênero|{{{genero|}}}}}}
+| espécie = {{{espécie|{{{especie|}}}}}}
+| genoma = {{{genoma|}}}
+| hospedeiros = {{{hospedeiros|}}}
+| transmissão = {{{transmissão|{{{transmissao|}}}}}}
+| doença_associada = {{{doença|{{{doenca|}}}}}}
+}}</includeonly><noinclude>
+Infobox para microbiologia e virologia com taxonomia viral e tipo de material genético.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Vírus|nome=Influenza A|grupo_baltimore=Grupo V ((-)ssRNA)|família_viral=Orthomyxoviridae|gênero=Alphainfluenzavirus|hospedeiros=Humanos, aves, suínos|doença=Gripe}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Anatomia',
+    title: 'Predefinição:Info/Anatomia',
+    revId: 'rev_wp_tpl_info_anatomia',
+    summary: 'Infobox para órgãos, ossos, músculos, artérias, nervos e estruturas anatômicas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox anatomia
+| subtítulo = {{{subtítulo|Estrutura Anatômica}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| nome_latim = {{{latim|{{{nome_latim|}}}}}}
+| sistema = {{{sistema|}}}
+| vascularização = {{{vascularização|{{{arteria|}}}}}}
+| drenagem_venosa = {{{drenagem_venosa|{{{veia|}}}}}}
+| inervação = {{{inervação|{{{nervo|}}}}}}
+| função = {{{função|{{{funcao|}}}}}}
+| terminologia_anatomica = {{{ta98|{{{terminologia|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Anatomia}}\` para medicina, biologia humana e anatomia comparada.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Anatomia|nome=Coração|nome_latim=Cor|sistema=Sistema cardiovascular|vascularização=Artérias coronárias|inervação=Plexo cardíaco|função=Bombeamento sanguíneo}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Raça_de_gato',
+    title: 'Predefinição:Info/Raça de gato',
+    revId: 'rev_wp_tpl_info_raca_gato',
+    summary: 'Infobox para raças felinas com origem, pelagem, porte e associações reconhecidas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox raça de gato
+| subtítulo = {{{subtítulo|Raça Felina}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| origem = {{{origem|{{{país|}}}}}}
+| porte = {{{porte|}}}
+| pelagem = {{{pelagem|}}}
+| peso = {{{peso|}}}
+| expectativa_vida = {{{expectativa_vida|}}}
+| temperamento = {{{temperamento|}}}
+| registros = {{{registros|{{{fife|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Raça de gato}}\` para catalogação de raças domésticas felinas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Raça_de_gato|nome=Siamês|origem=Tailândia|porte=Médio|pelagem=Curta, padrão colorpoint|expectativa_vida=15 a 20 anos|temperamento=Vocal, sociável e ativo}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Planta',
+    title: 'Predefinição:Info/Planta',
+    revId: 'rev_wp_tpl_info_planta',
+    summary: 'Infobox botânico para espécies vegetais, árvores, flores, cultivares e flora nativa',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox planta
+| subtítulo = {{{subtítulo|Botânica / Espécie Vegetal}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| nome_científico = {{{nome_científico|{{{binomial|}}}}}}
+| família = {{{família|{{{familia|}}}}}}
+| gênero = {{{gênero|{{{genero|}}}}}}
+| origem = {{{origem|{{{região|}}}}}}
+| altura = {{{altura|}}}
+| floração = {{{floração|{{{floracao|}}}}}}
+| bioma = {{{bioma|}}}
+| iucn = {{{iucn|}}}
+}}</includeonly><noinclude>
+Infobox dedicado à botânica, agricultura e floricultura.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Planta|nome=Ipê-amarelo|nome_científico=Handroanthus albus|família=Bignoniaceae|origem=América do Sul|altura=20–30 m|floração=Agosto a outubro|bioma=Cerrado e Mata Atlântica}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Asteroide',
+    title: 'Predefinição:Info/Asteroide',
+    revId: 'rev_wp_tpl_info_asteroide',
+    summary: 'Infobox astronômico para asteroides, objetos transnetunianos e corpos menores do Sistema Solar',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox asteroide
+| subtítulo = {{{subtítulo|Corpo Menor do Sistema Solar}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| descobridor = {{{descobridor|}}}
+| descoberta = {{{descoberta|{{{data|}}}}}}
+| categoria = {{{categoria|{{{grupo|}}}}}}
+| diâmetro = {{{diâmetro|{{{diametro|}}}}}}
+| período_orbital = {{{período_orbital|{{{periodo|}}}}}}
+| excentricidade = {{{excentricidade|}}}
+| inclinação = {{{inclinação|{{{inclinacao|}}}}}}
+| espectro_tipo = {{{espectro|{{{classe_espectral|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Asteroide}}\` para astronomia planetária.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Asteroide|nome=4 Vesta|descobridor=Heinrich Wilhelm Olbers|descoberta=29 de março de 1807|categoria=Cinturão de Asteroides|diâmetro=525,4 km|período_orbital=3,63 anos}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Cometa',
+    title: 'Predefinição:Info/Cometa',
+    revId: 'rev_wp_tpl_info_cometa',
+    summary: 'Infobox astronômico para cometas periódicos e interestelares com periélio e afélio',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox cometa
+| subtítulo = {{{subtítulo|Cometa}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| designação = {{{designação|{{{designacao|}}}}}}
+| descobridor = {{{descobridor|}}}
+| descoberta = {{{descoberta|}}}
+| periélio = {{{periélio|{{{perielio|}}}}}}
+| afélio = {{{afélio|{{{afelio|}}}}}}
+| excentricidade = {{{excentricidade|}}}
+| período_orbital = {{{período_orbital|{{{periodo|}}}}}}
+| último_periélio = {{{último_periélio|}}}
+| próximo_periélio = {{{próximo_periélio|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Cometa}}\` para registro orbital de cometas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Cometa|nome=Cometa Halley|designação=1P/Halley|periélio=0,586 UA|afélio=35,08 UA|período_orbital=75,3 anos|próximo_periélio=2061}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Fenômeno_meteorológico',
+    title: 'Predefinição:Info/Fenômeno meteorológico',
+    revId: 'rev_wp_tpl_info_fenomeno_meteo',
+    summary: 'Infobox para eventos climáticos, frentes frias, ciclones extratropicais, tornados e fenômenos atmosféricos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox fenômeno meteorológico
+| subtítulo = {{{subtítulo|Fenômeno Meteorológico}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| tipo = {{{tipo|}}}
+| data = {{{data|{{{período|}}}}}}
+| regiões_afetadas = {{{regiões_afetadas|{{{local|}}}}}}
+| vento_máximo = {{{vento_máximo|}}}
+| pressão_mínima = {{{pressão_mínima|}}}
+| precipitação = {{{precipitação|{{{chuva|}}}}}}
+| danos = {{{danos|}}}
+}}</includeonly><noinclude>
+Infobox para catalogar eventos atmosféricos e climáticos extremos ou sazonais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Fenômeno_meteorológico|nome=Ciclone Extratropical Exemplo|tipo=Ciclone extratropical|data=2026|regiões_afetadas=Região Sul do Brasil|vento_máximo=120 km/h|pressão_mínima=982 hPa}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Tratado',
+    title: 'Predefinição:Info/Tratado',
+    revId: 'rev_wp_tpl_info_tratado',
+    summary: 'Infobox para tratados internacionais, convenções multilaterais, acordos comerciais e pactos',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox tratado
+| subtítulo = {{{subtítulo|Tratado / Acordo Internacional}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| tipo = {{{tipo|}}}
+| assinatura = {{{assinatura|{{{data|}}}}}}
+| local = {{{local|}}}
+| vigência = {{{vigência|{{{vigencia|}}}}}}
+| signatários = {{{signatários|{{{signatarios|}}}}}}
+| ratificação = {{{ratificação|{{{ratificacao|}}}}}}
+| depositário = {{{depositário|{{{depositario|}}}}}}
+| idiomas = {{{idiomas|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Tratado}}\` para direito internacional público e história diplomática.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Tratado|nome=Acordo de Paris|tipo=Tratado ambiental (CQNUMC)|assinatura=22 de abril de 2016|local=Nova Iorque / Paris|vigência=4 de novembro de 2016|signatários=195 partes|depositário=Secretário-Geral da ONU}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Constituição',
+    title: 'Predefinição:Info/Constituição',
+    revId: 'rev_wp_tpl_info_constituicao',
+    summary: 'Infobox para cartas magnas, constituições nacionais e leis fundamentais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox constituição
+| subtítulo = {{{subtítulo|Lei Fundamental / Constituição}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| jurisdição = {{{jurisdição|{{{país|}}}}}}
+| promulgação = {{{promulgação|{{{data|}}}}}}
+| vigência = {{{vigência|}}}
+| autores = {{{autores|{{{assembleia|}}}}}}
+| emendas = {{{emendas|}}}
+| sistema_governo = {{{sistema_governo|}}}
+| antecessora = {{{antecessora|}}}
+}}</includeonly><noinclude>
+Infobox para direito constitucional e história política.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Constituição|nome=Constituição da República Federativa do Brasil de 1988|jurisdição=Brasil|promulgação=5 de outubro de 1988|autores=Assembleia Nacional Constituinte|sistema_governo=República federativa presidencialista|antecessora=Constituição de 1967}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Império',
+    title: 'Predefinição:Info/Império',
+    revId: 'rev_wp_tpl_info_imperio',
+    summary: 'Infobox histórico para impérios, reinos antigos e potências históricas extintas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox império
+| subtítulo = {{{subtítulo|Estado Histórico}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{bandeira|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| período = {{{período|{{{periodo|}}}}}}
+| capital = {{{capital|}}}
+| idiomas = {{{idiomas|}}}
+| religião = {{{religião|{{{religiao|}}}}}}
+| governo = {{{governo|}}}
+| dinastia = {{{dinastia|}}}
+| área = {{{área|{{{area|}}}}}}
+| moeda = {{{moeda|}}}
+| antecessor = {{{antecessor|}}}
+| sucessor = {{{sucessor|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Império}}\` / \`{{Info/Antigo país}}\` para historiografia.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Império|nome=Império do Brasil|período=1822–1889|capital=Rio de Janeiro|idiomas=Português|governo=Monarquia constitucional parlamentarista|dinastia=Casa de Bragança|moeda=Réis|antecessor=Reino Unido de Portugal, Brasil e Algarves|sucessor=República dos Estados Unidos do Brasil}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Revolução',
+    title: 'Predefinição:Info/Revolução',
+    revId: 'rev_wp_tpl_info_revolucao',
+    summary: 'Infobox histórico para revoluções, movimentos políticos, insurreições e transformações sociais',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox revolução
+| subtítulo = {{{subtítulo|Movimento Histórico}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| data = {{{data|{{{período|}}}}}}
+| local = {{{local|}}}
+| participantes = {{{participantes|}}}
+| líderes = {{{líderes|{{{lideres|}}}}}}
+| causas = {{{causas|}}}
+| resultado = {{{resultado|{{{consequências|}}}}}}
+}}</includeonly><noinclude>
+Infobox para acontecimentos revolucionários e grandes movimentos sociais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Revolução|nome=Revolução Industrial|data=Séculos XVIII–XIX|local=Grã-Bretanha e Europa Ocidental|causas=Inovações tecnológicas, energia a vapor e acúmulo de capital|resultado=Industrialização global e urbanização acelerada}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Banco_central',
+    title: 'Predefinição:Info/Banco central',
+    revId: 'rev_wp_tpl_info_banco_central',
+    summary: 'Infobox para bancos centrais, autoridades monetárias e órgãos reguladores financeiros',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox banco central
+| subtítulo = {{{subtítulo|Autoridade Monetária}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| país = {{{país|{{{jurisdição|}}}}}}
+| sede = {{{sede|}}}
+| fundação = {{{fundação|{{{fundacao|}}}}}}
+| presidente = {{{presidente|{{{governador|}}}}}}
+| moeda = {{{moeda|}}}
+| taxa_básica = {{{taxa_básica|{{{juros|}}}}}}
+| site = {{{site|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Banco central}}\` para instituições financeiras estatais e supranacionais.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Banco_central|nome=Banco Central do Brasil|país=Brasil|sede=Brasília|fundação=31 de dezembro de 1964|moeda=Real (BRL)|site=https://www.bcb.gov.br}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Esporte',
+    title: 'Predefinição:Info/Esporte',
+    revId: 'rev_wp_tpl_info_esporte',
+    summary: 'Infobox para modalidades esportivas coletivas, individuais e olímpicas',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox esporte
+| subtítulo = {{{subtítulo|Modalidade Esportiva}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| federação = {{{federação|{{{federacao|}}}}}}
+| origens = {{{origens|{{{origem|}}}}}}
+| participantes = {{{participantes|{{{jogadores|}}}}}}
+| equipamento = {{{equipamento|}}}
+| local = {{{local|{{{recinto|}}}}}}
+| olímpico = {{{olímpico|{{{olimpico|}}}}}}
+| características = {{{características|}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Esporte}}\` para regras e características gerais de modalidades esportivas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Esporte|nome=Voleibol|federação=FIVB|origens=1895, Massachusetts (EUA)|participantes=6 jogadores por equipe|equipamento=Bola de vôlei e rede|olímpico=Desde 1964}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Jogos_Olímpicos',
+    title: 'Predefinição:Info/Jogos Olímpicos',
+    revId: 'rev_wp_tpl_info_jogos_olimpicos',
+    summary: 'Infobox para edições dos Jogos Olímpicos e Paralímpicos de Verão ou Inverno',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox jogos olímpicos
+| subtítulo = {{{subtítulo|Edição Olímpica}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{logotipo|{{{imagem|}}}}}}
+| legenda = {{{legenda|}}}
+| sede = {{{sede|{{{cidade|}}}}}}
+| país = {{{país|{{{pais|}}}}}}
+| lema = {{{lema|}}}
+| delegações = {{{delegações|{{{paises|}}}}}}
+| atletas = {{{atletas|}}}
+| eventos = {{{eventos|}}}
+| abertura = {{{abertura|}}}
+| encerramento = {{{encerramento|}}}
+| estádio = {{{estádio|{{{estadio|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Jogos Olímpicos}}\` para edições olímpicas e multiesportivas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Jogos_Olímpicos|nome=Jogos Olímpicos de Verão de 2016|sede=Rio de Janeiro|país=Brasil|delegações=207|atletas=11.238|eventos=306|abertura=5 de agosto de 2016|encerramento=21 de agosto de 2016|estádio=Estádio do Maracanã}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:Info/Arte_marcial',
+    title: 'Predefinição:Info/Arte marcial',
+    revId: 'rev_wp_tpl_info_arte_marcial',
+    summary: 'Infobox para artes marciais, lutas tradicionais e sistemas de defesa pessoal',
+    extraCategories: ['Predefinições de infobox'],
+    content: `<includeonly>{{Infobox arte marcial
+| subtítulo = {{{subtítulo|Arte Marcial}}}
+| nome = {{{nome|{{PAGENAME}}}}}
+| imagem = {{{imagem|}}}
+| legenda = {{{legenda|}}}
+| origens = {{{origens|{{{país|}}}}}}
+| criador = {{{criador|{{{fundador|}}}}}}
+| foco = {{{foco|{{{estilo|}}}}}}
+| características = {{{características|{{{tecnicas|}}}}}}
+| ancestralidade = {{{ancestralidade|}}}
+| descendentes = {{{descendentes|}}}
+| olímpico = {{{olímpico|{{{olimpico|}}}}}}
+}}</includeonly><noinclude>
+Equivalente à \`{{Info/Arte marcial}}\` para artes marciais orientais, brasileiras e olímpicas.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Info/Arte_marcial|nome=Capoeira|origens=Brasil (séculos XVI–XVII)|foco=Golpes acrobáticos, esquivas, rasteiras e musicalidade|características=Roda de capoeira, berimbau e ginga|olímpico=Patrimônio Cultural Imaterial (UNESCO)}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de infobox]]
+</noinclude>`,
+  },
 ];
 
 export const WIKIPEDIA_DEFAULT_TEMPLATES: Record<string, WikiPage> = Object.fromEntries(

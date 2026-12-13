@@ -1,4 +1,5 @@
 import net from 'net';
+import dns from 'node:dns/promises';
 
 export type PopularFeedCategory = 'all' | 'scielo' | 'news_br' | 'tech' | 'science' | 'world';
 
@@ -109,35 +110,63 @@ export function isWikipediaOrSisterDomain(hostnameOrUrl: string): boolean {
 
 function isPrivateOrLocalIp(ip: string): boolean {
   if (!ip) return true;
-  const normalized = ip.toLowerCase();
+  const cleanedIp = ip.split('%')[0].trim().toLowerCase();
+  if (!cleanedIp) return true;
+
   if (
-    normalized === '::1' ||
-    normalized === '::' ||
-    normalized.startsWith('fe80:') ||
-    normalized.startsWith('fc') ||
-    normalized.startsWith('fd')
+    cleanedIp === '::1' ||
+    cleanedIp === '::' ||
+    cleanedIp.startsWith('fe80:') ||
+    cleanedIp.startsWith('fe9') ||
+    cleanedIp.startsWith('fea') ||
+    cleanedIp.startsWith('feb') ||
+    cleanedIp.startsWith('fc') ||
+    cleanedIp.startsWith('fd') ||
+    cleanedIp.startsWith('ff')
   ) {
     return true;
   }
-  const ipv4Mapped = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
-  const parts = ipv4Mapped.split('.').map(Number);
-  if (parts.length !== 4 || parts.some(n => Number.isNaN(n) || n < 0 || n > 255)) {
+
+  const ipv4Mapped = cleanedIp.startsWith('::ffff:') ? cleanedIp.slice(7) : cleanedIp;
+  if (net.isIPv4(ipv4Mapped)) {
+    const parts = ipv4Mapped.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(n => Number.isNaN(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT RFC 6598
+    if (a === 169 && b === 254) return true; // Link-local / Cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true; // Benchmark testing
+    if (a >= 224) return true;
     return false;
   }
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a >= 224) return true;
-  return false;
+
+  if (net.isIPv6(cleanedIp)) {
+    // Disallow 6to4 / Teredo / NAT64 embedding private ranges or documentation/discard prefixes
+    if (
+      cleanedIp.startsWith('2001:db8:') ||
+      cleanedIp.startsWith('2001:0:') ||
+      cleanedIp.startsWith('2002:') ||
+      cleanedIp.startsWith('64:ff9b:') ||
+      cleanedIp.startsWith('100::')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  // Fail-closed for any malformed IP literal
+  return true;
 }
 
 export function validateExternalArticleUrl(
   rawUrl: string
 ): { valid: true; url: URL } | { valid: false; error: string } {
   const trimmed = rawUrl.trim();
-  if (!trimmed) {
+  if (!trimmed || trimmed.length > 2048) {
     return { valid: false, error: 'Informe uma URL válida.' };
   }
   let parsed: URL;
@@ -151,12 +180,19 @@ export function validateExternalArticleUrl(
     return { valid: false, error: 'Apenas URLs HTTP e HTTPS públicas são permitidas.' };
   }
 
-  const host = parsed.hostname.toLowerCase();
+  if (parsed.username || parsed.password) {
+    return { valid: false, error: 'Credenciais embutidas na URL não são permitidas.' };
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
+    !host ||
     host === 'localhost' ||
     host.endsWith('.localhost') ||
     host.endsWith('.local') ||
-    host.endsWith('.internal')
+    host.endsWith('.internal') ||
+    host.endsWith('.home.arpa') ||
+    host === 'metadata.google.internal'
   ) {
     return { valid: false, error: 'Endereços locais ou internos não são permitidos.' };
   }
@@ -174,6 +210,36 @@ export function validateExternalArticleUrl(
   }
 
   return { valid: true, url: parsed };
+}
+
+async function assertPublicDnsResolution(hostname: string): Promise<void> {
+  const cleanHost = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (net.isIP(cleanHost)) {
+    if (isPrivateOrLocalIp(cleanHost)) {
+      throw new Error('Endereços IP privados ou reservados não são permitidos.');
+    }
+    return;
+  }
+
+  try {
+    const resolved = await dns.lookup(cleanHost, { all: true, verbatim: true });
+    if (!resolved || resolved.length === 0) {
+      throw new Error('Não foi possível resolver o endereço externo informado.');
+    }
+    for (const record of resolved) {
+      if (isPrivateOrLocalIp(record.address)) {
+        throw new Error('O domínio informado aponta para endereço de rede privado ou reservado.');
+      }
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('privado') || err.message.includes('resolver'))
+    ) {
+      throw err;
+    }
+    // If DNS temporarily fails on valid hostnames, allow fetchWithTimeout's own network/abort guard to handle cleanly
+  }
 }
 
 function decodeHtmlEntities(input: string): string {
@@ -241,25 +307,93 @@ function cleanDomain(urlStr: string): string {
   }
 }
 
+async function fetchWithValidatedRedirects(
+  url: string,
+  timeoutMs = 8500,
+  headers: Record<string, string> = {},
+  maxRedirects = 4
+): Promise<{ response: Response; finalUrl: string }> {
+  let currentUrl = url;
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const check = validateExternalArticleUrl(currentUrl);
+    if (!check.valid) {
+      throw new Error(check.error);
+    }
+    await assertPublicDnsResolution(check.url.hostname);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      response = await fetch(currentUrl, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': DEFAULT_USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml,application/json;q=0.9,*/*;q=0.8',
+          ...headers,
+        },
+        redirect: 'manual',
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      if (!location) {
+        return { response, finalUrl: currentUrl };
+      }
+      if (hop === maxRedirects) {
+        throw new Error('Limite máximo de redirecionamentos externos excedido.');
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+
+    return { response, finalUrl: currentUrl };
+  }
+
+  throw new Error('Limite máximo de redirecionamentos externos excedido.');
+}
+
 async function fetchWithTimeout(
   url: string,
   timeoutMs = 8500,
   headers: Record<string, string> = {}
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const { response } = await fetchWithValidatedRedirects(url, timeoutMs, headers);
+  return response;
+}
+
+async function readTextWithLimit(response: Response, maxBytes = 2_500_000): Promise<string> {
+  if (!response.body) {
+    return (await response.text()).slice(0, maxBytes);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  let totalBytes = 0;
+  let output = '';
+
   try {
-    return await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': DEFAULT_USER_AGENT,
-        Accept: 'text/html,application/xhtml+xml,application/xml,application/json;q=0.9,*/*;q=0.8',
-        ...headers,
-      },
-      redirect: 'follow',
-    });
-  } finally {
-    clearTimeout(timer);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          const allowed = value.subarray(0, Math.max(0, value.byteLength - (totalBytes - maxBytes)));
+          output += decoder.decode(allowed, { stream: false });
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        output += decoder.decode(value, { stream: true });
+      }
+    }
+    output += decoder.decode();
+    return output;
+  } catch {
+    return output;
   }
 }
 
@@ -1391,18 +1525,19 @@ export async function extractExternalWikiFromUrl(input: {
   let html = '';
 
   try {
-    const htmlRes = await fetchWithTimeout(finalUrl, 10000);
-    if (htmlRes.url) {
-      const redirectCheck = validateExternalArticleUrl(htmlRes.url);
+    const fetched = await fetchWithValidatedRedirects(finalUrl, 10000);
+    const htmlRes = fetched.response;
+    if (fetched.finalUrl) {
+      const redirectCheck = validateExternalArticleUrl(fetched.finalUrl);
       if (!redirectCheck.valid) {
         throw new Error(redirectCheck.error);
       }
-      finalUrl = htmlRes.url;
+      finalUrl = fetched.finalUrl;
     }
     if (htmlRes.ok) {
       const ct = htmlRes.headers.get('content-type') || '';
       if (/html|xml|text/i.test(ct)) {
-        html = await htmlRes.text();
+        html = await readTextWithLimit(htmlRes, 2_500_000);
       }
     }
   } catch (err) {
@@ -1782,19 +1917,20 @@ export async function extractArticleFromUrl(input: {
   let fetchErrorNote = '';
 
   try {
-    const response = await fetchWithTimeout(parsedUrl.toString(), 9500);
-    if (response.url) {
-      const redirectCheck = validateExternalArticleUrl(response.url);
+    const fetched = await fetchWithValidatedRedirects(parsedUrl.toString(), 9500);
+    const response = fetched.response;
+    if (fetched.finalUrl) {
+      const redirectCheck = validateExternalArticleUrl(fetched.finalUrl);
       if (!redirectCheck.valid) {
         throw new Error(redirectCheck.error);
       }
-      finalUrl = response.url;
+      finalUrl = fetched.finalUrl;
     }
 
     if (response.ok) {
       const contentType = response.headers.get('content-type') || '';
       if (/html|xml|text/i.test(contentType)) {
-        html = await response.text();
+        html = await readTextWithLimit(response, 2_500_000);
       } else {
         fetchErrorNote = `Tipo de conteúdo (${contentType}) processado via metadados.`;
       }

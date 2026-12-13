@@ -458,6 +458,14 @@ export async function saveUploadedFile(params: {
   if (!auth.currentUser || auth.currentUser.isAnonymous) {
     throw new Error('Autenticação obrigatória para enviar arquivos na wiki.');
   }
+  const allowedMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif'];
+  const normalizedMime = (params.mimeType || '').toLowerCase();
+  if (!allowedMimes.includes(normalizedMime)) {
+    throw new Error('Formato de imagem não permitido. Envie apenas PNG, JPEG, WebP, GIF ou AVIF.');
+  }
+  if (!/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(params.dataUrl)) {
+    throw new Error('Conteúdo de imagem inválido para gravação segura na wiki.');
+  }
   if (!params.dataUrl || params.dataUrl.length > 940_000) {
     throw new Error(
       'O arquivo codificado excede o limite suportado pelo documento no Firestore (1 MB). Use uma imagem menor.'

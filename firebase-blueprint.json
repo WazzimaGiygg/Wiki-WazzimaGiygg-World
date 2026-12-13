@@ -154,22 +154,28 @@
       "type": "object",
       "properties": {
         "title": { "type": "string", "maxLength": 250 },
+        "suspectedMaster": { "type": "string", "maxLength": 100 },
         "primarySuspect": { "type": "string", "maxLength": 100 },
         "suspectedPuppets": { "type": "array" },
-        "status": { "type": "string", "enum": ["aberto", "investigando", "confirmado_fantoche", "inocente", "encerrado"] },
+        "status": { "type": "string", "enum": ["aberto", "investigando", "confirmado_fantoche", "inocente", "inconclusivo", "encerrado"] },
         "checkType": { "type": "string", "enum": ["evasao_bloqueio", "manipulacao_votacao", "guerra_edicoes", "edicao_nao_declarada", "analise_comportamental"] },
         "confidenceLevel": { "type": "string", "enum": ["deterministica", "alta", "media", "baixa", "insuficiente"] },
         "correlationScore": { "type": "number" },
         "forensicSnapshot": { "type": "string", "maxLength": 15000 },
-        "evidence": { "type": "string", "maxLength": 10000 },
+        "evidence": { "type": "string", "maxLength": 15000 },
+        "reason": { "type": "string", "maxLength": 2000 },
+        "requestedBy": { "type": "string", "maxLength": 100 },
+        "requestedByUid": { "type": "string", "maxLength": 128 },
         "openedBy": { "type": "string", "maxLength": 100 },
         "openedByUid": { "type": "string", "maxLength": 128 },
         "verdict": { "type": "string", "maxLength": 5000 },
+        "verdictNotes": { "type": "string", "maxLength": 5000 },
+        "verifiedBy": { "type": "string", "maxLength": 100 },
         "investigatedBy": { "type": "string", "maxLength": 100 },
         "timestamp": { "type": "string" },
         "updatedAt": { "type": "string" }
       },
-      "required": ["title", "primarySuspect", "status", "openedBy", "timestamp"]
+      "required": ["suspectedMaster", "suspectedPuppets", "evidence", "status", "timestamp"]
     },
     "UnblockRequest": {
       "title": "UnblockRequest",
@@ -177,18 +183,19 @@
       "type": "object",
       "properties": {
         "username": { "type": "string", "maxLength": 100 },
+        "userName": { "type": "string", "maxLength": 100 },
         "userUid": { "type": "string", "maxLength": 128 },
         "blockedBy": { "type": "string", "maxLength": 100 },
-        "blockReason": { "type": "string", "maxLength": 1000 },
+        "blockReason": { "type": "string", "maxLength": 1500 },
         "appealReason": { "type": "string", "maxLength": 5000 },
-        "status": { "type": "string", "enum": ["pendente", "em_discussao", "aprovado", "recusado"] },
+        "status": { "type": "string", "enum": ["pendente", "em_discussao", "aprovado", "recusado", "rejeitado", "encerrado"] },
         "verdictNote": { "type": "string", "maxLength": 2000 },
         "reviewedBy": { "type": "string", "maxLength": 100 },
         "votes": { "type": "array" },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       },
-      "required": ["username", "userUid", "appealReason", "status", "createdAt"]
+      "required": ["blockReason", "appealReason", "status", "votes", "createdAt", "updatedAt"]
     },
     "ArbComCase": {
       "title": "ArbComCase",
@@ -198,16 +205,20 @@
         "caseNumber": { "type": "string", "maxLength": 50 },
         "title": { "type": "string", "maxLength": 250 },
         "plaintiff": { "type": "string", "maxLength": 100 },
+        "plaintiffUid": { "type": "string", "maxLength": 128 },
         "respondent": { "type": "string", "maxLength": 100 },
-        "status": { "type": "string", "enum": ["admissibilidade", "instrucao", "deliberacao", "encerrado"] },
+        "status": { "type": "string", "enum": ["admissibilidade", "instrucao", "deliberacao", "aberto", "em_deliberacao", "decidido", "rejeitado", "arquivado", "encerrado"] },
+        "summary": { "type": "string", "maxLength": 5000 },
         "description": { "type": "string", "maxLength": 10000 },
+        "evidence": { "type": "string", "maxLength": 10000 },
         "arbitrators": { "type": "array" },
+        "decision": { "type": "string", "maxLength": 5000 },
         "finalDecision": { "type": "string", "maxLength": 5000 },
         "remedies": { "type": "array" },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       },
-      "required": ["title", "plaintiff", "respondent", "status", "createdAt"]
+      "required": ["title", "plaintiff", "respondent", "status", "createdAt", "updatedAt"]
     },
     "UCoCReport": {
       "title": "UCoCReport",
@@ -215,28 +226,31 @@
       "type": "object",
       "properties": {
         "reportedUser": { "type": "string", "maxLength": 100 },
+        "reporter": { "type": "string", "maxLength": 100 },
         "reporterUser": { "type": "string", "maxLength": 100 },
-        "category": { "type": "string", "enum": ["assedio", "discriminacao", "abuso_de_poder", "incitacao_ao_odio", "vandalismo_psicologico"] },
+        "reporterUid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["assedio", "assedio_perseguicao", "discriminacao", "discriminacao_odio", "abuso_de_poder", "guerra_de_edicoes", "incitacao_ao_odio", "vandalismo_psicologico", "doxxing", "outros"] },
         "description": { "type": "string", "maxLength": 5000 },
+        "evidence": { "type": "string", "maxLength": 5000 },
         "pageRelated": { "type": "string", "maxLength": 250 },
-        "status": { "type": "string", "enum": ["pendente", "sob_analise", "sancionado", "arquivado"] },
+        "status": { "type": "string", "enum": ["pendente", "sob_analise", "em_analise", "sancionado", "resolvido", "improcedente", "arquivado"] },
         "resolution": { "type": "string", "maxLength": 2000 },
         "handledBy": { "type": "string", "maxLength": 100 },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       },
-      "required": ["reportedUser", "reporterUser", "category", "description", "status", "createdAt"]
+      "required": ["reportedUser", "category", "description", "status", "createdAt"]
     },
     "WikiFile": {
       "title": "WikiFile",
-      "description": "Uploaded image or media file in the wiki, conditioned on Blaze Plan enablement in extensions",
+      "description": "Uploaded safe raster image file in the wiki, conditioned on Blaze Plan enablement in extensions",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 200 },
         "title": { "type": "string", "maxLength": 250 },
         "fileName": { "type": "string", "maxLength": 200 },
-        "url": { "type": "string" },
-        "mimeType": { "type": "string", "maxLength": 100 },
+        "url": { "type": "string", "maxLength": 950000 },
+        "mimeType": { "type": "string", "enum": ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif", "image/avif"] },
         "size": { "type": "number" },
         "uploadedBy": { "type": "string", "maxLength": 100 },
         "uploadedByUid": { "type": "string", "maxLength": 128 },
@@ -352,6 +366,38 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["uid", "username", "enabled", "accountOrigin", "secret", "recoveryCodeHashes", "enrolledAt", "lastVerifiedAt", "updatedAt"]
+    },
+    "UserRole": {
+      "title": "UserRole",
+      "description": "PII-isolated RBAC user groups and rights assignments managed by bureaucrats",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "groups": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "username", "groups", "updatedAt", "updatedBy"]
+    },
+    "BureaucratLog": {
+      "title": "BureaucratLog",
+      "description": "Immutable append-only bureaucrat rights and enforcement log",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "bureaucratUid": { "type": "string", "maxLength": 128 },
+        "bureaucratName": { "type": "string", "maxLength": 100 },
+        "targetUid": { "type": "string", "maxLength": 200 },
+        "targetName": { "type": "string", "maxLength": 260 },
+        "addedGroups": { "type": "array" },
+        "removedGroups": { "type": "array" },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "expiry": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["timestamp", "bureaucratUid", "bureaucratName", "targetUid", "targetName", "addedGroups", "removedGroups", "reason", "expiry"]
     }
   },
   "firestore": {
@@ -422,6 +468,14 @@
     "/user_two_factor/{userId}": {
       "schema": { "$ref": "#/entities/UserTwoFactor" },
       "description": "Owner-isolated Google Authenticator (TOTP) 2FA configuration for mandatory login verification"
+    },
+    "/user_roles/{userId}": {
+      "schema": { "$ref": "#/entities/UserRole" },
+      "description": "PII-isolated user groups and permissions managed strictly by bureaucrats"
+    },
+    "/bureaucrat_logs/{logId}": {
+      "schema": { "$ref": "#/entities/BureaucratLog" },
+      "description": "Append-only bureaucrat rights and administrative log"
     }
   }
 }

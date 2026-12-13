@@ -11,6 +11,34 @@ export interface WikiUpdateChangelogItem {
   status: 'implementado';
 }
 
+export interface WzwSystemUpdateItem {
+  code: string;
+  project: string;
+  title: string;
+  category: string;
+  status: string;
+  registeredAt: string;
+}
+
+export const WZW_C_C_UPDATES: WzwSystemUpdateItem[] = [
+  {
+    code: 'WZW.C.C.2144.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Amadurecimento na segurança da Wiki',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '12/12/2026, 21:49',
+  },
+  {
+    code: 'WZW.C.C.2137.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Implementação de mais infobox ainda não cadastrados',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '12/12/2026, 21:42',
+  },
+];
+
 export const WZM19_UPDATES: WikiUpdateChangelogItem[] = [
   {
     code: 'WZM1.9.1DU.42',

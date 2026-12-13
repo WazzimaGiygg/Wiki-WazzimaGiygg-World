@@ -69,6 +69,7 @@ export async function seedInitialPagesIfNeeded(): Promise<void> {
         'rev_initial_help_templates_v2',
         'rev_initial_help_templates_v3',
         'rev_initial_help_templates_v4',
+        'rev_initial_help_templates_v5',
       ],
       'Exemplo_de_Uso_de_Predefinições': [
         'rev_initial_template_example_article',
