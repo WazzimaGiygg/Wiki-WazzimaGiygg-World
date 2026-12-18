@@ -47,3 +47,127 @@ export const abuseFilterExtension: ExtensionDefinition = {
   defaultActive: true,
   installedVia: 'code',
 };
+
+export const botVerifierRecentExtension: ExtensionDefinition = {
+  id: 'bot-verificador-recentes',
+  name: 'Bot Verificador de Recentes',
+  category: 'admin',
+  version: '1.9.1-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZM1.9 Bots'],
+  description:
+    'Aplicativo executável que verifica automaticamente artigos editados recentemente (mudanças recentes e últimos dias) quanto a duplicidade, vandalismo e critério enciclopédico.',
+  url: 'https://www.mediawiki.org/wiki/Manual:Bots',
+  gitTag: 'WZM1.9.1DU.42',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PageSaveComplete', 'RecentChange_save'],
+  exampleWikitext: '{{Reavaliar_conteúdo|tipo=Sem critério|motivo=Verificação automática de artigos recentes|bot=BotVerificadorCritérios}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'PatrulhaRecentes.exe',
+    executableScope: 'recent',
+    executableSizeKb: 384,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+
+export const botVerifierAllExtension: ExtensionDefinition = {
+  id: 'bot-verificador-todos',
+  name: 'Bot Verificador de Todos os Artigos',
+  category: 'admin',
+  version: '1.9.1-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZM1.9 Bots'],
+  description:
+    'Aplicativo executável de varredura integral sobre todos os artigos do domínio principal do Wiki, cruzando duplicados, vandalismo e critérios com notificação aos autores.',
+  url: 'https://www.mediawiki.org/wiki/Manual:Bots',
+  gitTag: 'WZM1.9.1DU.42',
+  license: 'GPL-2.0-or-later',
+  hooks: ['MaintenanceScript', 'BotPatrolFullScan'],
+  exampleWikitext: '{{Reavaliar_conteúdo|tipo=Duplicado|motivo=Varredura completa em todo o acervo|bot=BotAntiDuplicados}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'PatrulhaCompleta.exe',
+    executableScope: 'all',
+    executableSizeKb: 640,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+
+export const botAntiDuplicadosExtension: ExtensionDefinition = {
+  id: 'bot-anti-duplicados',
+  name: 'BotAntiDuplicados',
+  category: 'admin',
+  version: '1.9.1-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZM1.9 Bots'],
+  description:
+    'Aplicativo executável especializado em detectar sobreposição textual (shingles Jaccard) e títulos quase idênticos em todo o Wiki.',
+  url: 'https://www.mediawiki.org/wiki/Manual:Bots',
+  gitTag: 'WZM1.9.1DU.42',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PageSaveComplete', 'BotPatrolFullScan'],
+  exampleWikitext: '{{Reavaliar_conteúdo|tipo=Duplicado|motivo=Artigo com elevada sobreposição textual|bot=BotAntiDuplicados}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotAntiDuplicados.exe',
+    executableScope: 'all',
+    botAgent: 'BotAntiDuplicados',
+    executableSizeKb: 256,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+
+export const botAntiVandalismoExtension: ExtensionDefinition = {
+  id: 'bot-anti-vandalismo',
+  name: 'BotAntiVandalismo',
+  category: 'admin',
+  version: '1.9.1-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZM1.9 Bots'],
+  description:
+    'Aplicativo executável especializado em detectar branqueamento de páginas, linguagem imprópria, spam de links e código malicioso.',
+  url: 'https://www.mediawiki.org/wiki/Manual:Bots',
+  gitTag: 'WZM1.9.1DU.42',
+  license: 'GPL-2.0-or-later',
+  hooks: ['EditFilterMergedContent', 'PageSaveComplete'],
+  exampleWikitext: '{{Reavaliar_conteúdo|tipo=Vandalismo|motivo=Padrões anômalos ou remoção em massa detectados|bot=BotAntiVandalismo}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotAntiVandalismo.exe',
+    executableScope: 'recent',
+    botAgent: 'BotAntiVandalismo',
+    executableSizeKb: 292,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+
+export const botVerificadorCriteriosExtension: ExtensionDefinition = {
+  id: 'bot-verificador-criterios',
+  name: 'BotVerificadorCritérios',
+  category: 'admin',
+  version: '1.9.1-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZM1.9 Bots'],
+  description:
+    'Aplicativo executável especializado em validar fontes verificáveis, tamanho mínimo enciclopédico, neutralidade e categorização.',
+  url: 'https://www.mediawiki.org/wiki/Manual:Bots',
+  gitTag: 'WZM1.9.1DU.42',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PageSaveComplete', 'BotPatrolFullScan'],
+  exampleWikitext: '{{Reavaliar_conteúdo|tipo=Sem critério|motivo=Artigo sem fontes verificáveis ou contextualização mínima|bot=BotVerificadorCritérios}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotVerificadorCritérios.exe',
+    executableScope: 'all',
+    botAgent: 'BotVerificadorCritérios',
+    executableSizeKb: 274,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+

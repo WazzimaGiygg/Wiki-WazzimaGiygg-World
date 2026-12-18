@@ -21,7 +21,10 @@ import {
   FileText,
   Copy,
   Check,
+  FolderTree,
+  List,
 } from 'lucide-react';
+import { CheckUserFileExplorer } from './CheckUserFileExplorer';
 import { useWiki } from '../../context/WikiContext';
 import {
   CheckUserCase,
@@ -91,6 +94,7 @@ export const CheckUserPanel: React.FC = () => {
   const isStaff = isBureaucrat || isAdmin;
 
   const [activeSubTab, setActiveSubTab] = useState<CheckUserSubTab>('cases');
+  const [casesDisplayMode, setCasesDisplayMode] = useState<'explorer' | 'classic'>('explorer');
   const [cases, setCases] = useState<CheckUserCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('todos');
@@ -572,11 +576,74 @@ export const CheckUserPanel: React.FC = () => {
       )}
 
       {/* ================================================================= */}
-      {/* SUB-TAB 1: CHECKUSER CASES LIST                                   */}
+      {/* SUB-TAB 1: CHECKUSER CASES LIST / OS FILE EXPLORER                */}
       {/* ================================================================= */}
       {activeSubTab === 'cases' && (
-        <>
-          <div className="p-3 bg-[#f8f9fa] dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] text-gray-500 dark:text-gray-400">
+              Todos os usuários avaliados como contas fantoches exibidos em modo de exibição do explorador (configurações preservadas).
+            </div>
+            <div className="flex items-center gap-1 p-0.5 bg-slate-200/80 dark:bg-slate-800 rounded">
+              <button
+                type="button"
+                onClick={() => setCasesDisplayMode('explorer')}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  casesDisplayMode === 'explorer'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <FolderTree className="w-3.5 h-3.5" />
+                <span>Navegador de Arquivos</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCasesDisplayMode('classic')}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  casesDisplayMode === 'classic'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Lista de Casos</span>
+              </button>
+            </div>
+          </div>
+
+          {casesDisplayMode === 'explorer' ? (
+            <CheckUserFileExplorer
+              cases={cases}
+              filteredCases={filteredCases}
+              loading={loading}
+              filterStatus={filterStatus}
+              setFilterStatus={setFilterStatus}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              checkCategoryLabels={CHECK_CATEGORY_LABELS}
+              getAccountRightsStatus={getAccountRightsStatus}
+              getStatusBadge={getStatusBadge}
+              getStatusLabel={getStatusLabel}
+              navigateToPage={navigateToPage}
+              openInForensicAnalyzer={openInForensicAnalyzer}
+              isStaff={isStaff}
+              isBureaucrat={isBureaucrat}
+              editingVerdictCaseId={editingVerdictCaseId}
+              setEditingVerdictCaseId={setEditingVerdictCaseId}
+              selectedVerdict={selectedVerdict}
+              setSelectedVerdict={setSelectedVerdict}
+              verdictNotes={verdictNotes}
+              setVerdictNotes={setVerdictNotes}
+              savingVerdict={savingVerdict}
+              handleUpdateVerdict={handleUpdateVerdict}
+              confirmBlockKey={confirmBlockKey}
+              setConfirmBlockKey={setConfirmBlockKey}
+              handleQuickBlockAccount={handleQuickBlockAccount}
+            />
+          ) : (
+            <>
+              <div className="p-3 bg-[#f8f9fa] dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-1 min-w-[220px]">
               <Search className="w-4 h-4 text-gray-400 shrink-0" />
               <input
@@ -921,7 +988,9 @@ export const CheckUserPanel: React.FC = () => {
               })}
             </div>
           )}
-        </>
+            </>
+          )}
+        </div>
       )}
 
       {/* ================================================================= */}

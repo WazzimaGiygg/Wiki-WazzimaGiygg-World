@@ -1,5 +1,5 @@
 import { WikiPage, WikiUser } from '../types/wiki';
-import { getAllPagesList, savePage } from './wikiService';
+import { getAllPagesList, getRecentChangesList, savePage } from './wikiService';
 import { recordAdminAuditLog } from './firebaseAdminService';
 import { notifyArticleCreatorOnAction } from './userNotificationService';
 
@@ -681,6 +681,225 @@ export async function runFullWikiBotScan(params: {
 
   return {
     scannedCount: eligible.length,
+    flaggedNowCount,
+    alreadyFlaggedCount,
+    cleanCount,
+    notifiedCreatorsCount,
+    items,
+  };
+}
+
+/**
+ * Runs bot verification strictly over recently modified / created Main-namespace
+ * articles (from recent_changes + recent updatedAt window), comparing against the
+ * full corpus so duplicate detection remains accurate.
+ */
+export async function runRecentWikiBotScan(params: {
+  actingUser: WikiUser;
+  maxRecent?: number;
+  lookbackDays?: number;
+  botFilter?: BotAgentName;
+  onProgress?: (done: number, total: number, currentTitle: string) => void;
+}): Promise<BotPatrolBatchSummary> {
+  const {
+    actingUser,
+    maxRecent = 25,
+    lookbackDays = 7,
+    botFilter,
+    onProgress,
+  } = params;
+
+  const [allPages, recentChanges] = await Promise.all([
+    getAllPagesList('Main'),
+    getRecentChangesList(80).catch(() => []),
+  ]);
+
+  const eligible = allPages.filter(isMainEligibleArticle);
+  const recentSlugs = new Set<string>(
+    recentChanges.map(rc => rc.pageId).filter(Boolean)
+  );
+  const cutoffMs = Date.now() - lookbackDays * 24 * 60 * 60 * 1000;
+
+  let targets = eligible.filter(page => {
+    if (recentSlugs.has(page.slug)) return true;
+    const updatedMs = Date.parse(page.updatedAt || '');
+    return Number.isFinite(updatedMs) && updatedMs >= cutoffMs;
+  });
+
+  // Sort most recent first and cap
+  targets.sort((a, b) => {
+    const tA = Date.parse(a.updatedAt || '') || 0;
+    const tB = Date.parse(b.updatedAt || '') || 0;
+    return tB - tA;
+  });
+
+  if (targets.length === 0) {
+    targets = [...eligible]
+      .sort((a, b) => (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0))
+      .slice(0, maxRecent);
+  } else {
+    targets = targets.slice(0, maxRecent);
+  }
+
+  return executeBotBatchOverTargets({
+    targets,
+    corpus: eligible,
+    actingUser,
+    botFilter,
+    scopeLabel: 'recentes',
+    onProgress,
+  });
+}
+
+/**
+ * Runs a configurable executable bot verifier over either recent articles or all articles,
+ * optionally filtered to a single specialist bot engine.
+ */
+export async function runExecutableBotApp(params: {
+  actingUser: WikiUser;
+  scope: 'recent' | 'all';
+  botFilter?: BotAgentName;
+  onProgress?: (done: number, total: number, currentTitle: string) => void;
+}): Promise<BotPatrolBatchSummary> {
+  const { actingUser, scope, botFilter, onProgress } = params;
+  if (scope === 'recent') {
+    return runRecentWikiBotScan({ actingUser, botFilter, onProgress });
+  }
+
+  const allPages = await getAllPagesList('Main');
+  const eligible = allPages.filter(isMainEligibleArticle);
+  return executeBotBatchOverTargets({
+    targets: eligible,
+    corpus: eligible,
+    actingUser,
+    botFilter,
+    scopeLabel: 'todos',
+    onProgress,
+  });
+}
+
+async function executeBotBatchOverTargets(params: {
+  targets: WikiPage[];
+  corpus: WikiPage[];
+  actingUser: WikiUser;
+  botFilter?: BotAgentName;
+  scopeLabel: 'recentes' | 'todos';
+  onProgress?: (done: number, total: number, currentTitle: string) => void;
+}): Promise<BotPatrolBatchSummary> {
+  const { targets, corpus, actingUser, botFilter, scopeLabel, onProgress } = params;
+
+  const items: BotPatrolItemResult[] = [];
+  let flaggedNowCount = 0;
+  let alreadyFlaggedCount = 0;
+  let cleanCount = 0;
+  let notifiedCreatorsCount = 0;
+
+  for (let i = 0; i < targets.length; i++) {
+    const page = targets[i];
+    onProgress?.(i, targets.length, page.title);
+
+    const rawAnalysis = analyzeArticleWithBots({
+      page,
+      allPages: corpus,
+    });
+
+    const filteredFindings = botFilter
+      ? rawAnalysis.findings.filter(f => f.bot === botFilter)
+      : rawAnalysis.findings;
+
+    const analysis: BotAnalysisResult = botFilter
+      ? {
+          ...rawAnalysis,
+          needsReevaluation: filteredFindings.length > 0,
+          findings: filteredFindings,
+          primaryBotName: filteredFindings[0]?.bot || botFilter,
+          combinedReason: filteredFindings.map(f => f.reason).join(' '),
+        }
+      : rawAnalysis;
+
+    if (!analysis.needsReevaluation) {
+      cleanCount++;
+      items.push({
+        slug: page.slug,
+        title: page.title,
+        analysis,
+        actionTaken: 'clean',
+      });
+      continue;
+    }
+
+    if (analysis.alreadyHasBanner) {
+      alreadyFlaggedCount++;
+      items.push({
+        slug: page.slug,
+        title: page.title,
+        analysis,
+        actionTaken: 'already_flagged',
+      });
+      continue;
+    }
+
+    const nextContent = prependReevaluationTemplate(page.content, analysis);
+    const updatedPage = await savePage({
+      slug: page.slug,
+      title: page.title,
+      content: nextContent,
+      summary: `[${analysis.primaryBotName}] Inserida predefinição "O conteúdo tem que ser reavaliado" (${analysis.primaryCategoryLabel}).`,
+      author: analysis.primaryBotName,
+      authorId: actingUser.uid,
+      namespace: page.namespace,
+      minorEdit: true,
+      user: actingUser,
+    });
+
+    const notifyRes = await notifyArticleCreatorOnAction({
+      page: updatedPage,
+      category: 'bot_reavaliacao',
+      topicTitle: `Aviso de Bot: "${updatedPage.title}" marcado como "O conteúdo tem que ser reavaliado"`,
+      details: `Durante a execução do verificador (${analysis.primaryBotName} · escopo ${scopeLabel}), o artigo "${updatedPage.title}" recebeu no topo a predefinição "O conteúdo tem que ser reavaliado".`,
+      reason: analysis.combinedReason,
+      performedBy: analysis.primaryBotName,
+      performedByUid: actingUser.uid,
+      performedByRole: 'Aplicativo Bot WZM1.9',
+      skipIfSelf: false,
+      extraBullets: [
+        `'''Classificação:''' ${analysis.primaryCategoryLabel}`,
+        ...(analysis.duplicateOfSlug
+          ? [
+              `'''Possível duplicado de:''' [[${analysis.duplicateOfSlug}|${
+                analysis.duplicateOfTitle || analysis.duplicateOfSlug
+              }]]`,
+            ]
+          : []),
+      ],
+    }).catch(() => ({ sent: false, creatorName: undefined }));
+
+    if (notifyRes.sent) {
+      notifiedCreatorsCount++;
+    }
+    flaggedNowCount++;
+
+    items.push({
+      slug: page.slug,
+      title: page.title,
+      analysis,
+      actionTaken: 'flagged',
+      notifiedCreator: notifyRes.sent ? notifyRes.creatorName : undefined,
+    });
+  }
+
+  onProgress?.(targets.length, targets.length, 'Execução concluída');
+
+  await recordAdminAuditLog({
+    action: 'bot_patrol',
+    target: `wiki_pages (${scopeLabel}: ${targets.length} artigos${botFilter ? ` · ${botFilter}` : ''})`,
+    details: `Execução de bot (${scopeLabel}) concluída: ${flaggedNowCount} marcado(s) com "O conteúdo tem que ser reavaliado", ${alreadyFlaggedCount} já sinalizado(s), ${cleanCount} aprovado(s), ${notifiedCreatorsCount} criador(es) notificado(s).`,
+    performedBy: actingUser.username,
+    performedByUid: actingUser.uid,
+  }).catch(() => {});
+
+  return {
+    scannedCount: targets.length,
     flaggedNowCount,
     alreadyFlaggedCount,
     cleanCount,

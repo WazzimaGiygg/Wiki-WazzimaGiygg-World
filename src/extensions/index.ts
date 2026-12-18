@@ -20,7 +20,16 @@ import {
   articleImporterExtension,
   generalDataImporterExtension,
 } from './mediaExtensions';
-import { echoExtension, checkUserExtension, abuseFilterExtension } from './adminExtensions';
+import {
+  echoExtension,
+  checkUserExtension,
+  abuseFilterExtension,
+  botVerifierRecentExtension,
+  botVerifierAllExtension,
+  botAntiDuplicadosExtension,
+  botAntiVandalismoExtension,
+  botVerificadorCriteriosExtension,
+} from './adminExtensions';
 import {
   vectorModernSkinExtension,
   timelessSkinExtension,
@@ -79,6 +88,11 @@ export const CODEBASE_EXTENSIONS: ExtensionDefinition[] = [
   echoExtension,
   checkUserExtension,
   abuseFilterExtension,
+  botVerifierRecentExtension,
+  botVerifierAllExtension,
+  botAntiDuplicadosExtension,
+  botAntiVandalismoExtension,
+  botVerificadorCriteriosExtension,
   talkPagesExtension,
   revisionHistoryExtension,
   recentChangesExtension,

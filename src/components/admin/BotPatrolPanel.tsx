@@ -24,6 +24,7 @@ import {
   flagArticleForReevaluationManually,
   hasReevaluationTemplate,
   runFullWikiBotScan,
+  runRecentWikiBotScan,
 } from '../../services/botVerificationService';
 
 type PatrolFilter = 'flagged' | 'needs_attention' | 'all';
@@ -37,7 +38,7 @@ export const BotPatrolPanel: React.FC = () => {
   const [filterMode, setFilterMode] = useState<PatrolFilter>('flagged');
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [runningScan, setRunningScan] = useState(false);
+  const [runningScan, setRunningScan] = useState<'recent' | 'all' | null>(null);
   const [scanProgress, setScanProgress] = useState<{
     done: number;
     total: number;
@@ -121,30 +122,40 @@ export const BotPatrolPanel: React.FC = () => {
     });
   }, [liveAnalyses, filterMode, searchTerm]);
 
-  const handleRunFullScan = async () => {
+  const handleRunScan = async (scope: 'recent' | 'all') => {
     if (!isStaff || runningScan) return;
-    setRunningScan(true);
+    setRunningScan(scope);
     setFeedback(null);
     setLastBatchSummary(null);
     try {
-      const summary = await runFullWikiBotScan({
-        actingUser: currentUser,
-        onProgress: (done, total, currentTitle) => {
-          setScanProgress({ done, total, currentTitle });
-        },
-      });
+      const summary =
+        scope === 'recent'
+          ? await runRecentWikiBotScan({
+              actingUser: currentUser,
+              onProgress: (done, total, currentTitle) => {
+                setScanProgress({ done, total, currentTitle });
+              },
+            })
+          : await runFullWikiBotScan({
+              actingUser: currentUser,
+              onProgress: (done, total, currentTitle) => {
+                setScanProgress({ done, total, currentTitle });
+              },
+            });
       setLastBatchSummary(summary);
       setFeedback({
         type: 'ok',
-        text: `Patrulha dos bots concluída: ${summary.scannedCount} artigos analisados, ${summary.flaggedNowCount} novo(s) marcado(s) com "O conteúdo tem que ser reavaliado", ${summary.notifiedCreatorsCount} criador(es) notificado(s) em sua página de discussão.`,
+        text: `Aplicativo ${
+          scope === 'recent' ? 'PatrulhaRecentes.exe' : 'PatrulhaCompleta.exe'
+        } concluído: ${summary.scannedCount} artigos analisados, ${summary.flaggedNowCount} novo(s) marcado(s) com "O conteúdo tem que ser reavaliado", ${summary.notifiedCreatorsCount} criador(es) notificado(s) em sua página de discussão.`,
       });
     } catch (err: unknown) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Erro ao executar patrulha dos bots.',
+        text: err instanceof Error ? err.message : 'Erro ao executar aplicativo verificador.',
       });
     } finally {
-      setRunningScan(false);
+      setRunningScan(null);
       setScanProgress(null);
     }
   };
@@ -220,19 +231,45 @@ export const BotPatrolPanel: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={!isStaff || runningScan || loading}
-            onClick={handleRunFullScan}
-            className="px-3.5 py-2 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5 shadow-2xs disabled:opacity-50 cursor-pointer"
-          >
-            {runningScan ? (
-              <RefreshCw className="w-4 h-4 animate-spin" />
-            ) : (
-              <Play className="w-4 h-4" />
-            )}
-            <span>{runningScan ? 'Analisando Wiki...' : 'Executar Varredura dos Bots'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!isStaff || Boolean(runningScan) || loading}
+              onClick={() => handleRunScan('recent')}
+              className="px-3.5 py-2 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold flex items-center gap-1.5 shadow-2xs disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              title="Executar PatrulhaRecentes.exe nos artigos recentes"
+            >
+              {runningScan === 'recent' ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Play className="w-4 h-4" />
+              )}
+              <span>
+                {runningScan === 'recent'
+                  ? 'Executando Recentes...'
+                  : 'PatrulhaRecentes.exe (Recentes)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!isStaff || Boolean(runningScan) || loading}
+              onClick={() => handleRunScan('all')}
+              className="px-3.5 py-2 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5 shadow-2xs disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              title="Executar PatrulhaCompleta.exe em todos os artigos"
+            >
+              {runningScan === 'all' ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Play className="w-4 h-4" />
+              )}
+              <span>
+                {runningScan === 'all'
+                  ? 'Executando Todos...'
+                  : 'PatrulhaCompleta.exe (Todos)'}
+              </span>
+            </button>
+          </div>
         </div>
 
         {scanProgress && (

@@ -42,6 +42,8 @@ import {
   activateAllExtensionsInFirestore,
 } from '../services/extensionService';
 import { WikiExtensionDoc, ExtensionCategory } from '../extensions/types';
+import { SystemExtensionsExplorer } from './admin/SystemExtensionsExplorer';
+import { FolderTree } from 'lucide-react';
 
 export const SpecialExtensions: React.FC = () => {
   const { navigateToPage, existingPageSlugs, isBureaucrat, isAdmin, currentUser, disabledExtensionIds } = useWiki();
@@ -58,6 +60,7 @@ export const SpecialExtensions: React.FC = () => {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // Filters & selection
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('explorer');
   const [categoryFilter, setCategoryFilter] = useState<'all' | ExtensionCategory>('all');
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedExtension, setSelectedExtension] = useState<WikiExtensionDoc | null>(null);
@@ -544,42 +547,73 @@ export const SpecialExtensions: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
+      {/* Display Mode Switcher + Filter Bar */}
       <div className="p-3 bg-[#f8f9fa] dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded mb-6 text-xs flex flex-wrap items-center justify-between gap-3">
-        {/* Category Buttons */}
-        <div className="flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['all', 'Todas'],
-              ['parser', 'Analisador (Parser)'],
-              ['media', 'Edição & Mídia'],
-              ['admin', 'Administração'],
-              ['skin', 'Aparência & Skins'],
-              ['api', 'API & Serviços'],
-            ] as const
-          ).map(([catKey, label]) => {
-            const count =
-              catKey === 'all'
-                ? extensions.length
-                : extensions.filter(e => e.category === catKey).length;
-            const isSelected = categoryFilter === catKey;
-
-            return (
-              <button
-                key={catKey}
-                type="button"
-                onClick={() => setCategoryFilter(catKey as any)}
-                className={`px-2.5 py-1 rounded transition-colors ${
-                  isSelected
-                    ? 'bg-blue-600 text-white font-medium'
-                    : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                {label} ({count})
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/80 dark:bg-slate-800 rounded">
+            <button
+              type="button"
+              onClick={() => setDisplayMode('explorer')}
+              className={`px-3 py-1 rounded text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                displayMode === 'explorer'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <FolderTree className="w-3.5 h-3.5" />
+              <span>Navegador de Arquivos (Sistema)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode('classic')}
+              className={`px-3 py-1 rounded text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                displayMode === 'classic'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Lista Clássica</span>
+            </button>
+          </div>
         </div>
+
+        {/* Category Buttons (shown in classic mode) */}
+        {displayMode === 'classic' && (
+          <div className="flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['all', 'Todas'],
+                ['parser', 'Analisador (Parser)'],
+                ['media', 'Edição & Mídia'],
+                ['admin', 'Administração'],
+                ['skin', 'Aparência & Skins'],
+                ['api', 'API & Serviços'],
+              ] as const
+            ).map(([catKey, label]) => {
+              const count =
+                catKey === 'all'
+                  ? extensions.length
+                  : extensions.filter(e => e.category === catKey).length;
+              const isSelected = categoryFilter === catKey;
+
+              return (
+                <button
+                  key={catKey}
+                  type="button"
+                  onClick={() => setCategoryFilter(catKey as any)}
+                  className={`px-2.5 py-1 rounded transition-colors ${
+                    isSelected
+                      ? 'bg-blue-600 text-white font-medium'
+                      : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-700 hover:bg-gray-100'
+                  }`}
+                >
+                  {label} ({count})
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Search input */}
         <div className="relative min-w-[220px]">
@@ -596,15 +630,33 @@ export const SpecialExtensions: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Grid: Extension Cards & Inspector */}
+      {/* Main Grid: Explorer/Cards & Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
-        {/* Left Column: Extension Cards (7 cols) */}
+        {/* Left Column (7 cols) */}
         <div className="lg:col-span-7 space-y-3">
-          <div className="pb-1 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
-            <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 flex items-center gap-2">
-              <span>Extensões ({filteredExtensions.length})</span>
-              {loading && <RefreshCw className="w-3 h-3 animate-spin text-blue-600" />}
-            </h2>
+          {displayMode === 'explorer' ? (
+            <SystemExtensionsExplorer
+              extensions={extensions}
+              selectedExtension={selectedExtension}
+              onSelectExtension={handleSelectExtension}
+              onToggleActive={handleToggleActive}
+              onDeleteExtension={handleDeleteExtension}
+              confirmDeleteExtId={confirmDeleteExtId}
+              setConfirmDeleteExtId={setConfirmDeleteExtId}
+              togglingId={togglingId}
+              isBureaucrat={isBureaucrat}
+              isAdmin={isAdmin}
+              currentUser={currentUser}
+              searchFilter={searchFilter}
+              setSearchFilter={setSearchFilter}
+            />
+          ) : (
+            <>
+              <div className="pb-1 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                  <span>Extensões ({filteredExtensions.length})</span>
+                  {loading && <RefreshCw className="w-3 h-3 animate-spin text-blue-600" />}
+                </h2>
             <span className="text-[10px] text-gray-500 font-normal">
               {isBureaucrat ? 'Burocrata: use o interruptor para ativar/desativar' : 'Modo somente leitura'}
             </span>
@@ -762,6 +814,8 @@ export const SpecialExtensions: React.FC = () => {
               );
             })}
           </div>
+            </>
+          )}
         </div>
 
         {/* Right Column: Interactive Extension Playground & Hooks Inspector (5 cols) */}
