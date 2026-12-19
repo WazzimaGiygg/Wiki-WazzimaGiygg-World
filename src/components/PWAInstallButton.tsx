@@ -4,7 +4,7 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useWiki } from '../context/WikiContext';
 
 export const PWAInstallButton: React.FC = () => {
-  const { isInstallable, isInstalled, isIOS, platform, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, platform, installWithStatus } = usePWAInstall();
   const { navigateToPage } = useWiki();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -15,10 +15,17 @@ export const PWAInstallButton: React.FC = () => {
 
   // Chromium / Android / Windows / macOS / Linux native install prompt
   if (isInstallable) {
+    const handleInstallClick = async () => {
+      const status = await installWithStatus();
+      if (status === 'unavailable') {
+        navigateToPage('Especial:Aplicativo');
+      }
+    };
+
     return (
       <button
         type="button"
-        onClick={install}
+        onClick={handleInstallClick}
         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-2xs transition-colors cursor-pointer"
         title="Instalar aplicativo WikiWazzimaGiygg no smartphone ou computador"
       >

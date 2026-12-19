@@ -13,7 +13,10 @@ import {
   AlertTriangle,
   UserX,
   FileWarning,
+  HardDrive,
+  List,
 } from 'lucide-react';
+import { AdminSystemExplorer } from './AdminSystemExplorer';
 import { useWiki } from '../../context/WikiContext';
 import { UCoCReport, UCoCCategory, UCoCStatus } from '../../types/wiki';
 import {
@@ -36,6 +39,7 @@ export const UCoCPanel: React.FC<UCoCPanelProps> = ({ embeddedUserView = false }
   const [filterStatus, setFilterStatus] = useState<string>('todos');
   const [onlyMyReports, setOnlyMyReports] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('explorer');
 
   // New Report Modal
   const [showNewModal, setShowNewModal] = useState(false);
@@ -262,6 +266,33 @@ export const UCoCPanel: React.FC<UCoCPanelProps> = ({ embeddedUserView = false }
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/80 dark:bg-slate-800 rounded">
+            <button
+              type="button"
+              onClick={() => setDisplayMode('explorer')}
+              className={`px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                displayMode === 'explorer'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <HardDrive className="w-3 h-3" />
+              <span>Explorador</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode('classic')}
+              className={`px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                displayMode === 'classic'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <List className="w-3 h-3" />
+              <span>Gerenciar</span>
+            </button>
+          </div>
+
           <div className="flex items-center gap-1.5">
             <label className="text-gray-600 dark:text-gray-400 font-medium text-[11px]">Categoria:</label>
             <select
@@ -308,8 +339,14 @@ export const UCoCPanel: React.FC<UCoCPanelProps> = ({ embeddedUserView = false }
         </div>
       </div>
 
-      {/* Reports List */}
-      {loading ? (
+      {/* Reports View: OS File Explorer or Classic Moderation List */}
+      {displayMode === 'explorer' ? (
+        <AdminSystemExplorer
+          initialFolder="sistema/administracao/emergencia"
+          title="Sistema > Administração > Contato de Emergência & Plantão 24/7"
+          onOpenTab={() => setDisplayMode('classic')}
+        />
+      ) : loading ? (
         <div className="p-8 text-center text-gray-500">
           <Clock className="w-6 h-6 mx-auto mb-2 animate-spin text-rose-600" />
           <span>Carregando denúncias do UCoC...</span>

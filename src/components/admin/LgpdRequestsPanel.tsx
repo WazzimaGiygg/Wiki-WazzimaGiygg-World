@@ -9,7 +9,10 @@ import {
   ShieldAlert,
   ShieldCheck,
   XCircle,
+  HardDrive,
+  List,
 } from 'lucide-react';
+import { AdminSystemExplorer } from './AdminSystemExplorer';
 import { useWiki } from '../../context/WikiContext';
 import {
   PRIVACY_REQUEST_LABELS,
@@ -64,6 +67,7 @@ export const LgpdRequestsPanel: React.FC = () => {
   const [noteMap, setNoteMap] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('explorer');
 
   useEffect(() => {
     if (!isStaff) {
@@ -265,6 +269,33 @@ export const LgpdRequestsPanel: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/80 dark:bg-slate-800 rounded">
+            <button
+              type="button"
+              onClick={() => setDisplayMode('explorer')}
+              className={`px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                displayMode === 'explorer'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <HardDrive className="w-3 h-3" />
+              <span>Explorador</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode('classic')}
+              className={`px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                displayMode === 'classic'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <List className="w-3 h-3" />
+              <span>Gerenciar</span>
+            </button>
+          </div>
+
           <select
             value={filterType}
             onChange={e => setFilterType(e.target.value as 'todos' | PrivacyRequestType)}
@@ -292,8 +323,14 @@ export const LgpdRequestsPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Requests List */}
-      {loading ? (
+      {/* Requests View: OS File Explorer or Classic DPO Queue */}
+      {displayMode === 'explorer' ? (
+        <AdminSystemExplorer
+          initialFolder="sistema/administracao/lgpd"
+          title="Sistema > Administração > Central de Solicitações de Exclusão (LGPD / Oversight)"
+          onOpenTab={() => setDisplayMode('classic')}
+        />
+      ) : loading ? (
         <div className="p-8 text-center text-gray-500">
           <Clock className="w-5 h-5 mx-auto mb-2 animate-spin text-purple-600" />
           <span>Carregando requerimentos LGPD do Firestore...</span>

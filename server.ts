@@ -81,7 +81,7 @@ async function startServer() {
     res.setHeader('X-Wiki-Version', WIKI_SITE_VERSION);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Cross-Origin-Opener-Policy', 'unsafe-none');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     res.setHeader('X-Privacy-Compliance', 'LGPD-13709-2018; MarcoCivil-12965-2014');
@@ -250,7 +250,7 @@ async function startServer() {
         );
         valid = usedRecoveryIndex >= 0;
       } else if (typeof secret === 'string' && typeof code === 'string') {
-        valid = verifyTotpCode(secret, code, 1);
+        valid = verifyTotpCode(secret, code, 2);
       } else {
         res.status(400).json({ error: 'Informe o código de 6 dígitos ou código de recuperação.' });
         return;

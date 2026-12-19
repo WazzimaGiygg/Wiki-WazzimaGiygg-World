@@ -241,7 +241,7 @@ export function computeTotpForCounter(secret: string, counter: number): string {
   return otp.toString().padStart(6, '0');
 }
 
-export function verifyTotpCode(secret: string, code: string, windowSteps = 1): boolean {
+export function verifyTotpCode(secret: string, code: string, windowSteps = 2): boolean {
   const normalizedSecret = typeof secret === 'string' ? secret.trim() : '';
   if (!normalizedSecret || normalizedSecret.length > 128) {
     return false;

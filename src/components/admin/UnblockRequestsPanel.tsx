@@ -15,7 +15,10 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  HardDrive,
+  List,
 } from 'lucide-react';
+import { AdminSystemExplorer } from './AdminSystemExplorer';
 import { useWiki } from '../../context/WikiContext';
 import { UnblockRequest, UnblockStatus, UnblockVote } from '../../types/wiki';
 import {
@@ -32,6 +35,7 @@ export const UnblockRequestsPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('todos');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('explorer');
 
   // New Request Form
   const [showNewModal, setShowNewModal] = useState(false);
@@ -243,7 +247,34 @@ export const UnblockRequestsPanel: React.FC = () => {
           Pedidos Registrados ({requests.length})
         </span>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/80 dark:bg-slate-800 rounded">
+            <button
+              type="button"
+              onClick={() => setDisplayMode('explorer')}
+              className={`px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                displayMode === 'explorer'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <HardDrive className="w-3 h-3" />
+              <span>Explorador</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode('classic')}
+              className={`px-2 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                displayMode === 'classic'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <List className="w-3 h-3" />
+              <span>Gerenciar</span>
+            </button>
+          </div>
+
           <label className="text-gray-600 dark:text-gray-400 font-medium text-[11px]">Filtrar:</label>
           <select
             value={filterStatus}
@@ -259,8 +290,14 @@ export const UnblockRequestsPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Requests List */}
-      {loading ? (
+      {/* Requests View: OS File Explorer or Classic Management List */}
+      {displayMode === 'explorer' ? (
+        <AdminSystemExplorer
+          initialFolder="sistema/administracao/desbloqueio"
+          title="Sistema > Administração > Avaliação de Desbloqueio (Revisão de Sanções)"
+          onOpenTab={() => setDisplayMode('classic')}
+        />
+      ) : loading ? (
         <div className="p-8 text-center text-gray-500">
           <Clock className="w-6 h-6 mx-auto mb-2 animate-spin text-blue-600" />
           <span>Carregando discussões de desbloqueio...</span>

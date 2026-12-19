@@ -37,7 +37,6 @@ export function usePWAInstall() {
     setIsIOS(detected === 'ios');
 
     const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
@@ -66,16 +65,27 @@ export function usePWAInstall() {
     };
   }, []);
 
-  const install = async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstalled(true);
+  const installWithStatus = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+    if (!deferredPrompt) return 'unavailable';
+    try {
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setIsInstalled(true);
+        setDeferredPrompt(null);
+        return 'accepted';
+      }
+      return 'dismissed';
+    } catch {
+      // Prompt may already have been consumed or blocked by the browser when preventDefault was not called.
       setDeferredPrompt(null);
-      return true;
+      return 'unavailable';
     }
-    return false;
+  };
+
+  const install = async (): Promise<boolean> => {
+    const status = await installWithStatus();
+    return status === 'accepted';
   };
 
   return {
@@ -84,5 +94,6 @@ export function usePWAInstall() {
     isIOS,
     platform,
     install,
+    installWithStatus,
   };
 }

@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
   Bot,
   KeyRound,
+  HardDrive,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import {
@@ -55,9 +56,11 @@ import { FirebaseAdminPanel } from './admin/FirebaseAdminPanel';
 import { LgpdRequestsPanel } from './admin/LgpdRequestsPanel';
 import { AdminDiscussionPanel } from './admin/AdminDiscussionPanel';
 import { BotPatrolPanel } from './admin/BotPatrolPanel';
+import { AdminSystemExplorer } from './admin/AdminSystemExplorer';
 import { resetUserTwoFactorByBureaucrat } from '../services/twoFactorService';
 
 export type BureaucratAdminTab =
+  | 'sistema_arquivos'
   | 'manage'
   | 'bots'
   | 'protected_pages'
@@ -143,7 +146,7 @@ const AVAILABLE_GROUPS: GroupDefinition[] = [
   },
 ];
 
-export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ initialTab = 'manage' }) => {
+export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ initialTab = 'sistema_arquivos' }) => {
   const { currentUser, isBureaucrat, isAdmin, loginWithGoogle, navigateToPage } = useWiki();
   const isStaff = isBureaucrat || isAdmin;
 
@@ -493,6 +496,20 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
       <div className="flex flex-wrap border-b border-[#a2a9b1] dark:border-gray-700 mb-4 text-xs gap-1">
         <button
           type="button"
+          onClick={() => setActiveTab('sistema_arquivos')}
+          title="Sistema > Administração — Explorador de Arquivos de Pedidos"
+          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            activeTab === 'sistema_arquivos'
+              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
+              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+          }`}
+        >
+          <HardDrive className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+          <span>Explorador (Sistema)</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('manage')}
           className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'manage'
@@ -507,6 +524,7 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
         <button
           type="button"
           onClick={() => setActiveTab('checkuser')}
+          title="Gestão de Verificação de Contas & Correlação Automática"
           className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'checkuser'
               ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
@@ -514,7 +532,7 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
           }`}
         >
           <UserSearch className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          <span>Verificação de Contas (Fantoches)</span>
+          <span>Verificação &amp; Correlação</span>
         </button>
 
         <button
@@ -533,6 +551,7 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
         <button
           type="button"
           onClick={() => setActiveTab('lgpd')}
+          title="Central de Solicitações de Exclusão (LGPD / Oversight)"
           className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'lgpd'
               ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
@@ -540,7 +559,7 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
           }`}
         >
           <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>Pedidos de LGPD</span>
+          <span>Exclusão (LGPD / Oversight)</span>
         </button>
 
         <button
@@ -559,20 +578,22 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
         <button
           type="button"
           onClick={() => setActiveTab('unblock')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+          title="Avaliação de Desbloqueio (Revisão de Sanções)"
+          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'unblock'
               ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
               : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
           }`}
         >
           <Unlock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>Discussão de Desbloqueio</span>
+          <span>Desbloqueio (Sanções)</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('arbcom')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+          title="Conselho de Arbitragem (ArbCom)"
+          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'arbcom'
               ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
               : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
@@ -585,14 +606,15 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
         <button
           type="button"
           onClick={() => setActiveTab('ucoc')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+          title="Contato de Emergência & Plantão 24/7 · Código de Conduta (UCoC)"
+          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'ucoc'
               ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
               : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
           }`}
         >
           <Flag className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-          <span>Código de Conduta (UCoC)</span>
+          <span>Emergência &amp; UCoC</span>
         </button>
 
         <button
@@ -660,6 +682,14 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
           <span>Banco de Dados (Firebase)</span>
         </button>
       </div>
+
+      {/* TAB 0: SISTEMA > ADMINISTRAÇÃO OS FILE EXPLORER */}
+      {activeTab === 'sistema_arquivos' && (
+        <AdminSystemExplorer
+          initialFolder="sistema/administracao"
+          onOpenTab={tab => setActiveTab(tab)}
+        />
+      )}
 
       {/* TAB 1: MANAGE USER RIGHTS */}
       {activeTab === 'manage' && (

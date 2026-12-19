@@ -28,6 +28,7 @@ import {
   BotPatrolBatchSummary,
   runExecutableBotApp,
 } from '../../services/botVerificationService';
+import { useWiki } from '../../context/WikiContext';
 
 export type OsFolderId =
   | 'sistema'
@@ -143,6 +144,7 @@ export const SystemExtensionsExplorer: React.FC<SystemExtensionsExplorerProps> =
   searchFilter,
   setSearchFilter,
 }) => {
+  const { navigateToPage } = useWiki();
   const isStaff = isBureaucrat || isAdmin;
 
   const [currentFolder, setCurrentFolder] = useState<OsFolderId>('sistema/extensoes');
@@ -547,8 +549,21 @@ export const SystemExtensionsExplorer: React.FC<SystemExtensionsExplorerProps> =
             </span>
           </button>
 
-          {/* Level 1: Sistema / Extensões */}
+          {/* Level 1: Sistema / Administração (shortcut) & Sistema / Extensões */}
           <div className="pl-3 space-y-1">
+            <button
+              type="button"
+              onClick={() => navigateToPage('Especial:Administração')}
+              title="Abrir Sistema > Administração (Explorador de Pedidos)"
+              className="w-full flex items-center justify-between px-2 py-1.5 rounded text-left cursor-pointer transition-colors text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <Folder className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+                <span className="truncate">Administração</span>
+              </span>
+              <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+            </button>
+
             <button
               type="button"
               onClick={() => navigateToFolder('sistema/extensoes')}

@@ -226,12 +226,16 @@ function WikiMain() {
         : renderDisabledExtensionNotice('Sincronização com GitHub', 'github-sync');
     }
     if (
-      currentSlug === 'Especial:Permissões_de_usuário' ||
-      currentSlug === 'Especial:Permissoes_de_usuario' ||
       currentSlug === 'Especial:Administração' ||
       currentSlug === 'Especial:Administracao' ||
-      currentSlug === 'Special:UserRights' ||
       currentSlug === 'Special:Bureaucrat'
+    ) {
+      return <SpecialBureaucratAdmin initialTab="sistema_arquivos" />;
+    }
+    if (
+      currentSlug === 'Especial:Permissões_de_usuário' ||
+      currentSlug === 'Especial:Permissoes_de_usuario' ||
+      currentSlug === 'Special:UserRights'
     ) {
       return <SpecialBureaucratAdmin initialTab="manage" />;
     }

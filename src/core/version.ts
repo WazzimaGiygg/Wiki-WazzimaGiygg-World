@@ -20,6 +20,27 @@ export interface WzwSystemUpdateItem {
   registeredAt: string;
 }
 
+export const WZW_13_C_UPDATES: WzwSystemUpdateItem[] = [
+  {
+    code: 'WZW.13.C.1112.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Correção do aviso de instalação PWA (beforeinstallpromptevent.preventDefault()), ajuste do cabeçalho Cross-Origin-Opener-Policy para popup de login (window.closed / window.close) e tratamento resiliente para ausência de rota (404) em /api/auth/totp/session e /api/auth/totp/verify',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '19/12/2026, 11:12',
+  },
+  {
+    code: 'WZW.13.C.1110.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Correção no momento do login por Google Autenticator, no qual acontecia erro ao inserir o código (compatibilidade em deploy estático via Web Crypto API, tolerância a diferença de relógio e renovação automática de token)',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '19/12/2026, 11:10',
+  },
+];
+
 export const WZW_C_C_UPDATES: WzwSystemUpdateItem[] = [
   {
     code: 'WZW.C.C.2144.7EA',
