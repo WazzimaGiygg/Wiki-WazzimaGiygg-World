@@ -27,6 +27,9 @@ import {
   Bot,
   KeyRound,
   HardDrive,
+  ArrowLeft,
+  Folder,
+  FolderOpen,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import {
@@ -57,6 +60,14 @@ import { LgpdRequestsPanel } from './admin/LgpdRequestsPanel';
 import { AdminDiscussionPanel } from './admin/AdminDiscussionPanel';
 import { BotPatrolPanel } from './admin/BotPatrolPanel';
 import { AdminSystemExplorer } from './admin/AdminSystemExplorer';
+import {
+  ADMIN_FOLDER_TREE,
+  AVAILABLE_ADMIN_GROUPS,
+  CONFIG_FOLDER_IDS,
+  REQUEST_FOLDER_IDS,
+  SystemAdminFolderId,
+  TAB_TO_FOLDER_ID,
+} from './admin/adminSystemTree';
 import { resetUserTwoFactorByBureaucrat } from '../services/twoFactorService';
 
 export type BureaucratAdminTab =
@@ -79,85 +90,40 @@ export interface SpecialBureaucratAdminProps {
   initialTab?: BureaucratAdminTab;
 }
 
-interface GroupDefinition {
-  id: UserGroup;
-  name: string;
-  badgeClass: string;
-  description: string;
-  powers: string[];
-}
-
-const AVAILABLE_GROUPS: GroupDefinition[] = [
-  {
-    id: 'burocrata',
-    name: 'Burocrata',
-    badgeClass: 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
-    description: 'Nível supremo de administração comunitária. Pode atribuir e revogar privilégios de todos os utilizadores, incluindo administradores, burocratas e robôs.',
-    powers: ['Gerenciar direitos de usuários (Special:UserRights)', 'Conceder/revogar status de Sysop e Burocrata', 'Supervisão de auditorias'],
-  },
-  {
-    id: 'administrador',
-    name: 'Administrador (Sysop)',
-    badgeClass: 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
-    description: 'Gestor operacional da wiki. Tem capacidade de bloquear editores nocivos, proteger páginas contra vandalismo e apagar artigos em desacordo.',
-    powers: ['Bloquear usuários infratores', 'Proteger e desproteger páginas', 'Eliminar revisões e páginas'],
-  },
-  {
-    id: 'eliminador',
-    name: 'Eliminador',
-    badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
-    description: 'Direito técnico voltado a fechar páginas para eliminação rápida e votações concluídas na comunidade.',
-    powers: ['Eliminar artigos propostos', 'Restaurar páginas apagadas por engano'],
-  },
-  {
-    id: 'reversor',
-    name: 'Reversor (Rollbacker)',
-    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
-    description: 'Ferramenta de combate ágil ao vandalismo. Permite reverter em um único clique sequências de edições de um mesmo colaborador.',
-    powers: ['Reversão instantânea de edições consecutivas', 'Marcação de sumários padronizados'],
-  },
-  {
-    id: 'autorrevisor',
-    name: 'Autorrevisor',
-    badgeClass: 'bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800',
-    description: 'Editor experiente e com histórico confiável. Suas contribuições são automaticamente marcadas como patrulhadas nas Mudanças Recentes.',
-    powers: ['Edições patrulhadas automaticamente', 'Não polui filas de revisão'],
-  },
-  {
-    id: 'bot',
-    name: 'Robô (Bot)',
-    badgeClass: 'bg-gray-100 text-gray-800 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700',
-    description: 'Conta automatizada controlada por scripts ou agentes de sincronização. Suas edições não sobrecarregam o feed padrão.',
-    powers: ['Ocultação padrão nas Mudanças Recentes', 'Operações em lote de alta frequência'],
-  },
-  {
-    id: 'confirmado',
-    name: 'Usuário confirmado',
-    badgeClass: 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800',
-    description: 'Conta verificada com permissão irrestrita para criar novos artigos e editar páginas sem restrição temporária.',
-    powers: ['Criação ilimitada de páginas', 'Edição de páginas semi-protegidas'],
-  },
-  {
-    id: 'bloqueado',
-    name: 'Bloqueado (Restrito)',
-    badgeClass: 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
-    description: 'Usuário suspenso pela administração por infração de políticas ou vandalismo recorrente. Impedido de salvar alterações.',
-    powers: ['Impedimento de salvar edições', 'Impedimento de criar tópicos em discussões'],
-  },
-];
-
 export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ initialTab = 'sistema_arquivos' }) => {
   const { currentUser, isBureaucrat, isAdmin, loginWithGoogle, navigateToPage } = useWiki();
   const isStaff = isBureaucrat || isAdmin;
 
   // Active view tab in Bureaucrat / Admin portal
   const [activeTab, setActiveTab] = useState<BureaucratAdminTab>(initialTab);
+  const [explorerFolder, setExplorerFolder] = useState<SystemAdminFolderId>(() =>
+    initialTab !== 'sistema_arquivos'
+      ? TAB_TO_FOLDER_ID[initialTab] || 'sistema/administracao'
+      : 'sistema/administracao'
+  );
 
   useEffect(() => {
     if (initialTab) {
       setActiveTab(initialTab);
+      if (initialTab !== 'sistema_arquivos' && TAB_TO_FOLDER_ID[initialTab]) {
+        setExplorerFolder(TAB_TO_FOLDER_ID[initialTab]);
+      }
     }
   }, [initialTab]);
+
+  const openModuleFromExplorer = (tab: Exclude<BureaucratAdminTab, 'sistema_arquivos'>) => {
+    setExplorerFolder(TAB_TO_FOLDER_ID[tab] || 'sistema/administracao');
+    setActiveTab(tab);
+  };
+
+  const returnToExplorer = (folderId?: SystemAdminFolderId) => {
+    if (folderId) {
+      setExplorerFolder(folderId);
+    } else if (activeTab !== 'sistema_arquivos' && TAB_TO_FOLDER_ID[activeTab]) {
+      setExplorerFolder(TAB_TO_FOLDER_ID[activeTab]);
+    }
+    setActiveTab('sistema_arquivos');
+  };
 
   // Search & Selected user state
   const [searchTarget, setSearchTarget] = useState<string>('');
@@ -492,202 +458,87 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
         </div>
       )}
 
-      {/* Tabs Bar */}
-      <div className="flex flex-wrap border-b border-[#a2a9b1] dark:border-gray-700 mb-4 text-xs gap-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab('sistema_arquivos')}
-          title="Sistema > Administração — Explorador de Arquivos de Pedidos"
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'sistema_arquivos'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <HardDrive className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          <span>Explorador (Sistema)</span>
-        </button>
+      {/* OS Navigation Bar */}
+      {activeTab !== 'sistema_arquivos' && (
+        <div className="mb-4 px-3 py-2 rounded border border-[#a2a9b1] dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => returnToExplorer()}
+              className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 font-medium cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Voltar ao Explorador</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('manage')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'manage'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <UserCheck className="w-4 h-4" />
-          <span>Atribuir Direitos</span>
-        </button>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('checkuser')}
-          title="Gestão de Verificação de Contas & Correlação Automática"
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'checkuser'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <UserSearch className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          <span>Verificação &amp; Correlação</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => returnToExplorer('sistema/administracao')}
+              className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 cursor-pointer shrink-0"
+            >
+              <Folder className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+              <span>Sistema &gt; Administração</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('bots')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'bots'
-              ? 'border-rose-600 text-rose-700 dark:text-rose-400 font-semibold bg-rose-50/50 dark:bg-rose-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <Bot className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-          <span>Patrulha de Bots</span>
-        </button>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('lgpd')}
-          title="Central de Solicitações de Exclusão (LGPD / Oversight)"
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'lgpd'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>Exclusão (LGPD / Oversight)</span>
-        </button>
+            <span className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-slate-100 truncate">
+              <FolderOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="truncate">
+                {ADMIN_FOLDER_TREE[TAB_TO_FOLDER_ID[activeTab]]?.name}
+              </span>
+            </span>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('admin_discussion')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'admin_discussion'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <MessageSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-          <span>Discussão de Administradores</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('unblock')}
-          title="Avaliação de Desbloqueio (Revisão de Sanções)"
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'unblock'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <Unlock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>Desbloqueio (Sanções)</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('arbcom')}
-          title="Conselho de Arbitragem (ArbCom)"
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'arbcom'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <Scale className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          <span>Conselho de Arbitragem (ArbCom)</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('ucoc')}
-          title="Contato de Emergência & Plantão 24/7 · Código de Conduta (UCoC)"
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTab === 'ucoc'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <Flag className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-          <span>Emergência &amp; UCoC</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('protected_pages')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-            activeTab === 'protected_pages'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          <span>Páginas Protegidas ({protectedPages.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('logs')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-            activeTab === 'logs'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <History className="w-4 h-4" />
-          <span>Registo ({logs.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('users')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-            activeTab === 'users'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Grupos ({allRights.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('seo')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-            activeTab === 'seo'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <Globe className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          <span>SEO &amp; Buscadores</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('database')}
-          className={`px-3.5 py-2 font-medium border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-            activeTab === 'database'
-              ? 'border-purple-600 text-purple-700 dark:text-purple-400 font-semibold bg-purple-50/50 dark:bg-purple-950/20'
-              : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <Database className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-          <span>Banco de Dados (Firebase)</span>
-        </button>
-      </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <select
+              aria-label="Navegar para pasta da administração"
+              value={activeTab}
+              onChange={e => {
+                const value = e.target.value as BureaucratAdminTab;
+                if (value === 'sistema_arquivos') {
+                  returnToExplorer('sistema/administracao');
+                } else {
+                  openModuleFromExplorer(value);
+                }
+              }}
+              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] text-slate-800 dark:text-slate-100"
+            >
+              <option value="sistema_arquivos">📁 Explorador (Raiz)</option>
+              <optgroup label="Pedidos & Governança">
+                {REQUEST_FOLDER_IDS.map(fid => {
+                  const meta = ADMIN_FOLDER_TREE[fid];
+                  if (!meta.targetTab) return null;
+                  return (
+                    <option key={fid} value={meta.targetTab}>
+                      {meta.shortName}
+                    </option>
+                  );
+                })}
+              </optgroup>
+              <optgroup label="Configurações & Sistema">
+                {CONFIG_FOLDER_IDS.map(fid => {
+                  const meta = ADMIN_FOLDER_TREE[fid];
+                  if (!meta.targetTab) return null;
+                  return (
+                    <option key={fid} value={meta.targetTab}>
+                      {meta.shortName}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            </select>
+          </div>
+        </div>
+      )}
 
       {/* TAB 0: SISTEMA > ADMINISTRAÇÃO OS FILE EXPLORER */}
       {activeTab === 'sistema_arquivos' && (
         <AdminSystemExplorer
-          initialFolder="sistema/administracao"
-          onOpenTab={tab => setActiveTab(tab)}
+          initialFolder={explorerFolder}
+          onOpenTab={tab => openModuleFromExplorer(tab)}
         />
       )}
 
@@ -789,12 +640,12 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
                 <div className="bg-[#eaecf0] dark:bg-gray-800 px-3 py-2 border-b border-[#a2a9b1] dark:border-gray-700 font-semibold text-gray-800 dark:text-gray-200 flex items-center justify-between">
                   <span>Grupos disponíveis para adição / remoção</span>
                   <span className="text-[11px] text-gray-500">
-                    {selectedGroups.size} de {AVAILABLE_GROUPS.length} selecionados
+                    {selectedGroups.size} de {AVAILABLE_ADMIN_GROUPS.length} selecionados
                   </span>
                 </div>
 
                 <div className="divide-y divide-gray-200 dark:divide-gray-800 bg-white dark:bg-gray-900">
-                  {AVAILABLE_GROUPS.map(group => {
+                  {AVAILABLE_ADMIN_GROUPS.map(group => {
                     const isChecked = selectedGroups.has(group.id);
                     return (
                       <label
