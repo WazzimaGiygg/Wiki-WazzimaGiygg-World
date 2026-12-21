@@ -1,10 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { Info, GitBranch, ExternalLink, Blocks, GitCommit, RefreshCw, Copy, Check, Tag } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Info, GitBranch, ExternalLink, Blocks, GitCommit, RefreshCw, Copy, Check, Tag, Search, ArrowRight } from 'lucide-react';
 import { fetchWikiRepoInfo, fetchRecentCommits, GitHubRepoInfo, GitHubCommit, OFFICIAL_REPO_URL } from '../services/githubService';
 import { useWiki } from '../context/WikiContext';
 import { subscribeToExtensions } from '../services/extensionService';
 import { WikiExtensionDoc } from '../extensions/types';
-import { WIKI_SITE_VERSION, WIKI_VERSION_INFO, WZW_13_C_UPDATES, WZW_C_C_UPDATES, WZM19_UPDATES, WC507_UPDATES } from '../core/version';
+import {
+  WIKI_SITE_VERSION,
+  WIKI_VERSION_INFO,
+  WZW_15_C_UPDATES,
+  UPDATE_FEATURE_SPECS,
+  WZW_14_C_UPDATES,
+  WZW_13_C_UPDATES,
+  WZW_C_C_UPDATES,
+  WZM19_UPDATES,
+  WC507_UPDATES,
+} from '../core/version';
 
 export const SpecialVersion: React.FC = () => {
   const { navigateToPage } = useWiki();
@@ -13,6 +23,28 @@ export const SpecialVersion: React.FC = () => {
   const [extensions, setExtensions] = useState<WikiExtensionDoc[]>([]);
   const [loadingCommits, setLoadingCommits] = useState(true);
   const [copiedVersion, setCopiedVersion] = useState(false);
+  const [copiedUpdateId, setCopiedUpdateId] = useState<string | null>(null);
+  const [specSearch, setSpecSearch] = useState('');
+  const [specKindFilter, setSpecKindFilter] = useState<string>('all');
+
+  const specKinds = useMemo(
+    () => Array.from(new Set(UPDATE_FEATURE_SPECS.map(s => s.kind))),
+    []
+  );
+
+  const filteredSpecs = useMemo(() => {
+    const q = specSearch.trim().toLowerCase();
+    return UPDATE_FEATURE_SPECS.filter(spec => {
+      if (specKindFilter !== 'all' && spec.kind !== specKindFilter) return false;
+      if (!q) return true;
+      return (
+        spec.updateId.toLowerCase().includes(q) ||
+        spec.featureName.toLowerCase().includes(q) ||
+        spec.specification.toLowerCase().includes(q) ||
+        spec.kind.toLowerCase().includes(q)
+      );
+    });
+  }, [specSearch, specKindFilter]);
 
   const handleCopyVersion = () => {
     if (navigator.clipboard) {
@@ -22,6 +54,42 @@ export const SpecialVersion: React.FC = () => {
       });
     }
   };
+
+  const handleCopyUpdateId = (code: string) => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(code).then(() => {
+        setCopiedUpdateId(code);
+        setTimeout(() => setCopiedUpdateId(prev => (prev === code ? null : prev)), 1800);
+      });
+    }
+  };
+
+  const renderUpdateIdBadge = (code: string, tone: 'teal' | 'blue' = 'teal') => (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <span
+        className={`font-mono font-bold ${
+          tone === 'teal'
+            ? 'text-[#0f766e] dark:text-emerald-400'
+            : 'text-[#0645ad] dark:text-[#6ba4ff]'
+        }`}
+      >
+        {code}
+      </span>
+      <button
+        type="button"
+        onClick={() => handleCopyUpdateId(code)}
+        title={`Copiar ID ${code}`}
+        aria-label={`Copiar ID ${code}`}
+        className="p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-pointer"
+      >
+        {copiedUpdateId === code ? (
+          <Check className="w-3 h-3 text-emerald-600" />
+        ) : (
+          <Copy className="w-3 h-3" />
+        )}
+      </button>
+    </span>
+  );
 
   useEffect(() => {
     fetchWikiRepoInfo().then(info => setRepoInfo(info));
@@ -99,6 +167,197 @@ export const SpecialVersion: React.FC = () => {
         </div>
       </div>
 
+      {/* WZW.15.C System Updates — 21/12/2026 */}
+      <div className="mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
+          <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100">
+            Central de Updates — WikiWazzimaGiygg (21/12/2026)
+          </h2>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+            3 registro(s) publicados · Série WZW.15.C
+          </span>
+        </div>
+        <div className="overflow-x-auto border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 text-xs">
+          <table className="wikitable w-full text-left">
+            <thead>
+              <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
+                <th className="p-2 font-semibold w-44">ID Update</th>
+                <th className="p-2 font-semibold w-36">Projeto / Aba</th>
+                <th className="p-2 font-semibold">Descrição</th>
+                <th className="p-2 font-semibold w-24">Categoria</th>
+                <th className="p-2 font-semibold w-28">Status</th>
+                <th className="p-2 font-semibold w-36">Registrado em</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              {WZW_15_C_UPDATES.map(item => (
+                <tr key={item.code}>
+                  <td className="p-2 whitespace-nowrap">{renderUpdateIdBadge(item.code, 'teal')}</td>
+                  <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">
+                    {item.project}
+                  </td>
+                  <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
+                  <td className="p-2 text-gray-700 dark:text-gray-300">{item.category}</td>
+                  <td className="p-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">
+                      {item.status}
+                    </span>
+                  </td>
+                  <td className="p-2 font-mono text-[11px] text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                    {item.registeredAt}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Especificação de Recursos por ID Update (WZW.15.C.1558.7EA) */}
+      <div className="mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
+          <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100">
+            Especificação de Recursos Implementados por ID Update
+          </h2>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-[#0645ad] dark:text-[#6ba4ff] border border-blue-200 dark:border-blue-800">
+            WZW.15.C.1558.7EA · {filteredSpecs.length} recurso(s)
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={specSearch}
+              onChange={e => setSpecSearch(e.target.value)}
+              placeholder="Buscar por ID Update, recurso ou descrição..."
+              className="w-full pl-8 pr-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-xs text-gray-900 dark:text-gray-100"
+            />
+          </div>
+          <select
+            value={specKindFilter}
+            onChange={e => setSpecKindFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-xs text-gray-900 dark:text-gray-100"
+          >
+            <option value="all">Todas as categorias ({UPDATE_FEATURE_SPECS.length})</option>
+            {specKinds.map(k => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="overflow-x-auto border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 text-xs">
+          <table className="wikitable w-full text-left">
+            <thead>
+              <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
+                <th className="p-2 font-semibold w-44">ID Update</th>
+                <th className="p-2 font-semibold w-52">Recurso Implementado</th>
+                <th className="p-2 font-semibold w-36">Tipo</th>
+                <th className="p-2 font-semibold">Especificação Técnica</th>
+                <th className="p-2 font-semibold w-40">Acesso / Rota</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              {filteredSpecs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-4 text-center text-gray-500">
+                    Nenhum recurso encontrado para o filtro atual.
+                  </td>
+                </tr>
+              ) : (
+                filteredSpecs.map(spec => (
+                  <tr key={spec.updateId}>
+                    <td className="p-2 whitespace-nowrap align-top">
+                      <div>{renderUpdateIdBadge(spec.updateId, 'teal')}</div>
+                      <div className="text-[10px] font-mono text-gray-500 mt-0.5">{spec.date}</div>
+                    </td>
+                    <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 align-top">
+                      {spec.featureName}
+                      {spec.extensionId && (
+                        <div className="font-mono text-[10px] text-gray-500 font-normal mt-0.5">
+                          ext: {spec.extensionId}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-2 align-top">
+                      <span className="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-[10px] font-medium whitespace-nowrap">
+                        {spec.kind}
+                      </span>
+                    </td>
+                    <td className="p-2 text-gray-700 dark:text-gray-300 leading-relaxed align-top">
+                      {spec.specification}
+                    </td>
+                    <td className="p-2 align-top whitespace-nowrap">
+                      {spec.routeSlug ? (
+                        <button
+                          type="button"
+                          onClick={() => navigateToPage(spec.routeSlug!)}
+                          className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline inline-flex items-center gap-1 font-medium cursor-pointer"
+                        >
+                          <span>{spec.routeLabel || spec.routeSlug}</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      ) : (
+                        <span className="text-gray-400 text-[11px]">Núcleo / Auth</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* WZW.14.C System Updates — 20/12/2026 */}
+      <div className="mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
+          <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100">
+            Central de Updates — WikiWazzimaGiygg (20/12/2026)
+          </h2>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+            Exibição de IDs ativa · WZW.14.C.111644.7EA
+          </span>
+        </div>
+        <div className="overflow-x-auto border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 text-xs">
+          <table className="wikitable w-full text-left">
+            <thead>
+              <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
+                <th className="p-2 font-semibold w-44">ID Update</th>
+                <th className="p-2 font-semibold w-36">Projeto / Aba</th>
+                <th className="p-2 font-semibold">Descrição</th>
+                <th className="p-2 font-semibold w-24">Categoria</th>
+                <th className="p-2 font-semibold w-28">Status</th>
+                <th className="p-2 font-semibold w-36">Registrado em</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              {WZW_14_C_UPDATES.map(item => (
+                <tr key={item.code}>
+                  <td className="p-2 whitespace-nowrap">{renderUpdateIdBadge(item.code, 'teal')}</td>
+                  <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">
+                    {item.project}
+                  </td>
+                  <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
+                  <td className="p-2 text-gray-700 dark:text-gray-300">{item.category}</td>
+                  <td className="p-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">
+                      {item.status}
+                    </span>
+                  </td>
+                  <td className="p-2 font-mono text-[11px] text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                    {item.registeredAt}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* WZW.13.C System Updates — 19/12/2026 */}
       <div className="mb-5">
         <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
@@ -108,7 +367,7 @@ export const SpecialVersion: React.FC = () => {
           <table className="wikitable w-full text-left">
             <thead>
               <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
-                <th className="p-2 font-semibold w-40">ID Update</th>
+                <th className="p-2 font-semibold w-44">ID Update</th>
                 <th className="p-2 font-semibold w-36">Projeto / Aba</th>
                 <th className="p-2 font-semibold">Descrição</th>
                 <th className="p-2 font-semibold w-24">Categoria</th>
@@ -119,9 +378,7 @@ export const SpecialVersion: React.FC = () => {
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
               {WZW_13_C_UPDATES.map(item => (
                 <tr key={item.code}>
-                  <td className="p-2 font-mono font-bold text-[#0f766e] dark:text-emerald-400 whitespace-nowrap">
-                    {item.code}
-                  </td>
+                  <td className="p-2 whitespace-nowrap">{renderUpdateIdBadge(item.code, 'teal')}</td>
                   <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">
                     {item.project}
                   </td>
@@ -151,7 +408,7 @@ export const SpecialVersion: React.FC = () => {
           <table className="wikitable w-full text-left">
             <thead>
               <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
-                <th className="p-2 font-semibold w-40">ID Update</th>
+                <th className="p-2 font-semibold w-44">ID Update</th>
                 <th className="p-2 font-semibold w-36">Projeto / Aba</th>
                 <th className="p-2 font-semibold">Descrição</th>
                 <th className="p-2 font-semibold w-24">Categoria</th>
@@ -162,9 +419,7 @@ export const SpecialVersion: React.FC = () => {
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
               {WZW_C_C_UPDATES.map(item => (
                 <tr key={item.code}>
-                  <td className="p-2 font-mono font-bold text-[#0f766e] dark:text-emerald-400 whitespace-nowrap">
-                    {item.code}
-                  </td>
+                  <td className="p-2 whitespace-nowrap">{renderUpdateIdBadge(item.code, 'teal')}</td>
                   <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">
                     {item.project}
                   </td>
@@ -194,7 +449,7 @@ export const SpecialVersion: React.FC = () => {
           <table className="wikitable w-full text-left">
             <thead>
               <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
-                <th className="p-2 font-semibold w-36">ID Update</th>
+                <th className="p-2 font-semibold w-40">ID Update</th>
                 <th className="p-2 font-semibold">Descrição</th>
                 <th className="p-2 font-semibold w-28">Status</th>
               </tr>
@@ -202,9 +457,7 @@ export const SpecialVersion: React.FC = () => {
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
               {WZM19_UPDATES.map(item => (
                 <tr key={item.code}>
-                  <td className="p-2 font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff] whitespace-nowrap">
-                    {item.code}
-                  </td>
+                  <td className="p-2 whitespace-nowrap">{renderUpdateIdBadge(item.code, 'blue')}</td>
                   <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
                   <td className="p-2">
                     <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">
@@ -227,7 +480,7 @@ export const SpecialVersion: React.FC = () => {
           <table className="wikitable w-full text-left">
             <thead>
               <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
-                <th className="p-2 font-semibold w-36">Código</th>
+                <th className="p-2 font-semibold w-40">Código</th>
                 <th className="p-2 font-semibold">Implementação</th>
                 <th className="p-2 font-semibold w-28">Status</th>
               </tr>
@@ -235,9 +488,7 @@ export const SpecialVersion: React.FC = () => {
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
               {WC507_UPDATES.map(item => (
                 <tr key={item.code}>
-                  <td className="p-2 font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff] whitespace-nowrap">
-                    {item.code}
-                  </td>
+                  <td className="p-2 whitespace-nowrap">{renderUpdateIdBadge(item.code, 'blue')}</td>
                   <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
                   <td className="p-2">
                     <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">

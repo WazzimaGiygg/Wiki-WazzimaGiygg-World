@@ -15,6 +15,11 @@ import {
 import { db, auth, handleFirestoreError, OperationType } from './firebase';
 import { CODEBASE_EXTENSIONS, ExtensionDefinition, WikiExtensionDoc, WikiFileDoc } from '../extensions';
 import { slugify } from '../core/parser';
+import {
+  MAX_PAINT_JSON_BYTES,
+  parseImportedPaintJson,
+  WAZZIMA_PAINT_JSON_SCHEMA,
+} from '../utils/paintProject';
 
 export const WIKI_EXTENSIONS_COLLECTION = 'wiki_extensions';
 
@@ -454,6 +459,8 @@ export async function saveUploadedFile(params: {
   authorId: string;
   width?: number;
   height?: number;
+  isPaintProject?: boolean;
+  paintProjectJson?: string;
 }): Promise<WikiFileDoc> {
   if (!auth.currentUser || auth.currentUser.isAnonymous) {
     throw new Error('Autenticação obrigatória para enviar arquivos na wiki.');
@@ -472,6 +479,29 @@ export async function saveUploadedFile(params: {
     );
   }
 
+  let validatedPaintJson: string | undefined;
+  let isPaintProject = Boolean(params.isPaintProject);
+  if (params.paintProjectJson !== undefined) {
+    if (params.paintProjectJson.length === 0 || params.paintProjectJson.length > MAX_PAINT_JSON_BYTES) {
+      throw new Error(
+        `O JSON do editor de imagens excede o limite permitido (${Math.round(MAX_PAINT_JSON_BYTES / 1000)} KB).`
+      );
+    }
+    const check = parseImportedPaintJson(params.paintProjectJson, params.fileName);
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+    validatedPaintJson = params.paintProjectJson;
+    isPaintProject = true;
+  }
+
+  const totalPayloadSize = params.dataUrl.length + (validatedPaintJson ? validatedPaintJson.length : 0);
+  if (totalPayloadSize > 930_000) {
+    throw new Error(
+      'A soma da pré-visualização com o arquivo JSON excede o limite de 1 MB do Firestore. Reduza a resolução ou exporte com menos operações.'
+    );
+  }
+
   const cleanName = params.fileName.trim().replace(/\s+/g, '_');
   const bareFileName = cleanName.replace(/^(Ficheiro:|File:|Imagem:|Image:)/i, '');
   const fileTitle = `Ficheiro:${bareFileName}`;
@@ -487,11 +517,17 @@ export async function saveUploadedFile(params: {
     size: params.size,
     uploadedBy: params.author,
     uploadedByUid: auth.currentUser.uid,
-    description: params.description.trim() || 'Imagem carregada na wiki via UploadWizard',
+    description:
+      params.description.trim() ||
+      (isPaintProject
+        ? `Imagem editável (${WAZZIMA_PAINT_JSON_SCHEMA}) anexada pelo Editor de Imagens`
+        : 'Imagem carregada na wiki via UploadWizard'),
     license: params.license || 'CC BY-SA 4.0 / Domínio Público',
     timestamp: now,
     ...(typeof params.width === 'number' && params.width > 0 ? { width: params.width } : {}),
     ...(typeof params.height === 'number' && params.height > 0 ? { height: params.height } : {}),
+    ...(isPaintProject ? { isPaintProject: true } : {}),
+    ...(validatedPaintJson ? { paintProjectJson: validatedPaintJson } : {}),
   };
 
   const filePath = `${WIKI_FILES_COLLECTION}/${fileId}`;
@@ -513,15 +549,23 @@ export async function saveUploadedFile(params: {
 
   // Também criar a página canônica no namespace File em wiki_pages para que a página da imagem exista e seja visualizável!
   const pageDocRef = doc(db, 'wiki_pages', fileId);
-  const pageContent = `== Resumo do Ficheiro ==
-${params.description.trim() || 'Arquivo de mídia carregado na wiki.'}
+  const formatRow = isPaintProject
+    ? `| '''Formato Editável''' || <code>${WAZZIMA_PAINT_JSON_SCHEMA}</code> (JSON do Editor de Imagens — Update WZW.15.C.1557.7EA)\n|-\n`
+    : '';
+  const dimRow =
+    fileDoc.width && fileDoc.height
+      ? `| '''Dimensões''' || ${fileDoc.width} × ${fileDoc.height} px\n|-\n`
+      : '';
 
-{| class="wikitable" style="width:100%; max-width:540px;"
+  const pageContent = `== Resumo do Ficheiro ==
+${fileDoc.description}
+
+{| class="wikitable" style="width:100%; max-width:560px;"
 ! Detalhe !! Informação
 |-
 | '''Nome do Arquivo''' || <code>${fileDoc.fileName}</code>
 |-
-| '''Tipo de Mídia''' || ${fileDoc.mimeType}
+${formatRow}${dimRow}| '''Tipo de Pré-visualização''' || ${fileDoc.mimeType}
 |-
 | '''Tamanho''' || ${(fileDoc.size / 1024).toFixed(1)} KB
 |-
@@ -533,13 +577,15 @@ ${params.description.trim() || 'Arquivo de mídia carregado na wiki.'}
 |}
 
 == Como Usar Este Ficheiro ==
-Para incorporar este ficheiro em qualquer artigo da wiki, utilize a sintaxe:
+Para incorporar este ficheiro em qualquer artigo da wiki (com redimensionamento opcional — Update WZW.15.C.155754.7EA), utilize a sintaxe:
 <syntaxhighlight lang="text">
-[[${fileTitle}|thumb|Legenda da imagem]]
+[[${fileTitle}|thumb|300px|Legenda da imagem]]
+[[${fileTitle}|thumb|center|500px|Legenda maior]]
+[[${fileTitle}|thumb|420x280px|Com largura e altura máximas]]
 </syntaxhighlight>
 
 [[Categoria:Ficheiros da Wiki]]
-[[Categoria:Mídias Carregadas]]`;
+[[Categoria:Mídias Carregadas]]${isPaintProject ? '\n[[Categoria:Imagens JSON do Editor]]' : ''}`;
 
   try {
     await setDoc(
@@ -550,12 +596,16 @@ Para incorporar este ficheiro em qualquer artigo da wiki, utilize a sintaxe:
         titleLower: fileTitle.toLowerCase(),
         namespace: 'File',
         content: pageContent,
-        summary: `Carregamento de nova imagem: ${fileDoc.fileName}`,
+        summary: isPaintProject
+          ? `Anexo de imagem JSON editável: ${fileDoc.fileName}`
+          : `Carregamento de nova imagem: ${fileDoc.fileName}`,
         author: params.author,
         authorId: auth.currentUser.uid,
         revisionCount: 1,
         latestRevisionId: `rev_upload_${Date.now()}`,
-        categories: ['Ficheiros da Wiki', 'Mídias Carregadas'],
+        categories: isPaintProject
+          ? ['Ficheiros da Wiki', 'Mídias Carregadas', 'Imagens JSON do Editor']
+          : ['Ficheiros da Wiki', 'Mídias Carregadas'],
         createdAt: now,
         updatedAt: now,
       },

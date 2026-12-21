@@ -767,6 +767,11 @@ export const SystemExtensionsExplorer: React.FC<SystemExtensionsExplorerProps> =
                         <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                           {ext.name} · {ext.isActive ? 'Ativo' : 'Desativado'}
                         </div>
+                        {ext.gitTag && (
+                          <div className="font-mono text-[10px] text-[#0f766e] dark:text-emerald-400 font-semibold truncate">
+                            ID: {ext.gitTag}
+                          </div>
+                        )}
                       </div>
 
                       {isExe && (
@@ -888,8 +893,13 @@ export const SystemExtensionsExplorer: React.FC<SystemExtensionsExplorerProps> =
                                 <div className="font-mono font-semibold text-slate-900 dark:text-slate-100 truncate">
                                   {getDisplayFileName(ext)}
                                 </div>
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                  {ext.name} · v{ext.version}
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
+                                  <span className="truncate">{ext.name} · v{ext.version}</span>
+                                  {ext.gitTag && (
+                                    <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-[#0f766e] dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 shrink-0">
+                                      {ext.gitTag}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>

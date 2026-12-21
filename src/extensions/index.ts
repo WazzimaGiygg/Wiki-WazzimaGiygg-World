@@ -19,6 +19,7 @@ import {
   googleSearchGroundingExtension,
   articleImporterExtension,
   generalDataImporterExtension,
+  paintEditorExtension,
 } from './mediaExtensions';
 import {
   echoExtension,
@@ -29,6 +30,7 @@ import {
   botAntiDuplicadosExtension,
   botAntiVandalismoExtension,
   botVerificadorCriteriosExtension,
+  botVerificadorWikimediaExtension,
 } from './adminExtensions';
 import {
   vectorModernSkinExtension,
@@ -83,6 +85,7 @@ export const CODEBASE_EXTENSIONS: ExtensionDefinition[] = [
   googleSearchGroundingExtension,
   articleImporterExtension,
   generalDataImporterExtension,
+  paintEditorExtension,
 
   // Administração, Colaboração e Segurança
   echoExtension,
@@ -93,6 +96,7 @@ export const CODEBASE_EXTENSIONS: ExtensionDefinition[] = [
   botAntiDuplicadosExtension,
   botAntiVandalismoExtension,
   botVerificadorCriteriosExtension,
+  botVerificadorWikimediaExtension,
   talkPagesExtension,
   revisionHistoryExtension,
   recentChangesExtension,

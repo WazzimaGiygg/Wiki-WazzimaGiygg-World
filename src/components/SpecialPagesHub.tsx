@@ -17,6 +17,7 @@ import {
   List,
   Lock,
   MessageSquare,
+  Palette,
   Search,
   ShieldCheck,
   Smartphone,
@@ -39,6 +40,7 @@ interface SpecialPageEntry {
   description: string;
   group: 'indices' | 'governance' | 'system';
   extensionId?: string;
+  updateId?: string;
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -79,10 +81,20 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
   {
     slug: 'Especial:Carregar_arquivo',
     title: 'Carregar arquivo',
-    description: 'Assistente para envio de imagens e ficheiros para os artigos.',
+    description: 'Assistente para envio e redimensionamento de imagens raster e arquivos .json do Editor de Imagens.',
     group: 'indices',
     extensionId: 'upload-wizard',
+    updateId: 'WZW.15.C.155754.7EA',
     icon: Upload,
+  },
+  {
+    slug: 'Especial:Editor_de_Imagens',
+    title: 'Editor de imagens (Paint JSON)',
+    description: 'Editor completo portado de Gerenciador-do-Ecossistema-WazzimaGiygg com exportação PNG/JPG/GIF/JSON e anexo direto ao banco de dados.',
+    group: 'indices',
+    extensionId: 'wazzima-image-editor',
+    updateId: 'WZW.15.C.1557.7EA',
+    icon: Palette,
   },
   // Administração e Governança
   {
@@ -183,8 +195,9 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
   {
     slug: 'Especial:Versão',
     title: 'Versão do software',
-    description: 'Versão atual do motor MediaWiki TS, bibliotecas e metadados.',
+    description: 'Versão atual do motor, especificação de recursos por ID Update, bibliotecas e metadados.',
     group: 'system',
+    updateId: 'WZW.15.C.1558.7EA',
     icon: Info,
   },
   {
@@ -382,9 +395,16 @@ export const SpecialPagesHub: React.FC<SpecialPagesHubProps> = ({
                               {item.description}
                             </p>
                           </div>
-                          <div className="text-[11px] font-mono text-gray-500 dark:text-gray-400 flex items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
+                          <div className="text-[11px] font-mono text-gray-500 dark:text-gray-400 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
                             <span className="truncate">{item.slug}</span>
-                            {!enabled && <span className="text-amber-700 dark:text-amber-400 shrink-0">Desativada</span>}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {item.updateId && (
+                                <span className="px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold">
+                                  {item.updateId}
+                                </span>
+                              )}
+                              {!enabled && <span className="text-amber-700 dark:text-amber-400">Desativada</span>}
+                            </div>
                           </div>
                         </button>
                       );

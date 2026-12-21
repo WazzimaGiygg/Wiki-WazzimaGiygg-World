@@ -18,6 +18,7 @@ import { SpecialGitHubSync } from './components/SpecialGitHubSync';
 import { SpecialBureaucratAdmin } from './components/SpecialBureaucratAdmin';
 import { SpecialExtensions } from './components/SpecialExtensions';
 import { SpecialUpload } from './components/SpecialUpload';
+import { SpecialImageEditor } from './components/SpecialImageEditor';
 import { SpecialPrivacy } from './components/SpecialPrivacy';
 import { SpecialApp } from './components/SpecialApp';
 import { SpecialPagesHub } from './components/SpecialPagesHub';
@@ -339,6 +340,18 @@ function WikiMain() {
       return isExtensionActive('upload-wizard')
         ? <SpecialUpload />
         : renderDisabledExtensionNotice('Assistente de Carregamento (UploadWizard)', 'upload-wizard');
+    }
+    if (
+      currentSlug === 'Especial:Editor_de_Imagens' ||
+      currentSlug === 'Especial:Editor_de_imagens' ||
+      currentSlug === 'Especial:Editor_de_imagem' ||
+      currentSlug === 'Especial:Paint' ||
+      currentSlug === 'Special:ImageEditor' ||
+      currentSlug === 'Special:Paint'
+    ) {
+      return isExtensionActive('wazzima-image-editor')
+        ? <SpecialImageEditor />
+        : renderDisabledExtensionNotice('Editor de Imagens WazzimaGiygg (Paint JSON)', 'wazzima-image-editor');
     }
     if (
       currentSlug === 'Especial:Importar_artigos' ||

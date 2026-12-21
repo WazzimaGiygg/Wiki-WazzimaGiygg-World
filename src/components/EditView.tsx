@@ -43,6 +43,9 @@ import {
   ChevronDown,
   Columns2,
   Type,
+  PlaySquare,
+  Palette,
+  Maximize2,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { wikitextToFormattedHtml, formattedHtmlToWikitext } from '../core/wikitextFormattedBridge';
@@ -67,6 +70,12 @@ import { WikiFileDoc } from '../extensions/types';
 import { computeRevisionDiff } from '../core/diff';
 import { DEFAULT_CATEGORY_DEFINITIONS } from '../core/defaultCategories';
 import { prepareImageForWikiUpload } from '../utils/imageCompression';
+import {
+  IMAGE_RESIZE_UPDATE_ID,
+  PAINT_EDITOR_UPDATE_ID,
+  preparePaintJsonForWikiUpload,
+  WIKI_IMAGE_WIDTH_PRESETS,
+} from '../utils/paintProject';
 import { cleanCategoryName } from '../utils/categoryUtils';
 
 interface EditViewProps {
@@ -127,6 +136,8 @@ export const EditView: React.FC<EditViewProps> = ({
     width?: number;
     height?: number;
     wasCompressed: boolean;
+    isPaintProject?: boolean;
+    paintProjectJson?: string;
   } | null>(null);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadDesc, setUploadDesc] = useState('');
@@ -156,10 +167,14 @@ export const EditView: React.FC<EditViewProps> = ({
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
   const [templateFeedback, setTemplateFeedback] = useState<{ type: 'error' | 'success'; msg: string } | null>(null);
 
-  // Visual toolbar interactive drawers for new editors (Link builder, Table builder, Quick templates, Categories, Cheat sheet)
+  // Visual toolbar interactive drawers for new editors (Link builder, Table builder, Quick templates, Categories, YouTube, Cheat sheet)
   const [activeToolbarDrawer, setActiveToolbarDrawer] = useState<
-    'none' | 'link' | 'table' | 'templates' | 'categories' | 'cheatsheet'
+    'none' | 'link' | 'table' | 'templates' | 'categories' | 'youtube' | 'cheatsheet'
   >('none');
+  const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
+  const [youtubeTitleInput, setYoutubeTitleInput] = useState('');
+  const [youtubeCaptionInput, setYoutubeCaptionInput] = useState('');
+  const [youtubeDrawerError, setYoutubeDrawerError] = useState<string | null>(null);
   const [categoryDrawerSearch, setCategoryDrawerSearch] = useState('');
   const [categoryDrawerCustom, setCategoryDrawerCustom] = useState('');
   const [categoryDrawerKind, setCategoryDrawerKind] = useState<'all' | 'article' | 'page'>('all');
@@ -234,21 +249,36 @@ export const EditView: React.FC<EditViewProps> = ({
     setUploadPreparedMeta(null);
     const clean = file.name.replace(/\s+/g, '_');
     setUploadTitle(clean);
+    const isJsonPaint = /\.json$/i.test(file.name) || file.type === 'application/json';
     try {
-      const prepared = await prepareImageForWikiUpload(file);
-      setUploadPreview(prepared.dataUrl);
-      setUploadPreparedMeta({
-        mimeType: prepared.mimeType,
-        sizeBytes: prepared.sizeBytes,
-        width: prepared.width,
-        height: prepared.height,
-        wasCompressed: prepared.wasCompressed,
-      });
+      if (isJsonPaint) {
+        const prepared = await preparePaintJsonForWikiUpload(file);
+        setUploadPreview(prepared.previewDataUrl);
+        setUploadPreparedMeta({
+          mimeType: prepared.mimeType,
+          sizeBytes: prepared.sizeBytes,
+          width: prepared.width,
+          height: prepared.height,
+          wasCompressed: false,
+          isPaintProject: true,
+          paintProjectJson: prepared.paintProjectJson,
+        });
+      } else {
+        const prepared = await prepareImageForWikiUpload(file);
+        setUploadPreview(prepared.dataUrl);
+        setUploadPreparedMeta({
+          mimeType: prepared.mimeType,
+          sizeBytes: prepared.sizeBytes,
+          width: prepared.width,
+          height: prepared.height,
+          wasCompressed: prepared.wasCompressed,
+        });
+      }
     } catch (err: any) {
       setUploadFile(null);
       setUploadPreview(null);
       setUploadPreparedMeta(null);
-      setUploadError(err?.message || 'Não foi possível preparar a imagem selecionada.');
+      setUploadError(err?.message || 'Não foi possível preparar o arquivo selecionado.');
     }
   };
 
@@ -306,6 +336,8 @@ export const EditView: React.FC<EditViewProps> = ({
         author: currentUser.username,
         authorId: currentUser.uid,
         description: uploadDesc || imageCaption,
+        isPaintProject: uploadPreparedMeta?.isPaintProject,
+        paintProjectJson: uploadPreparedMeta?.paintProjectJson,
       });
 
       const tag = buildImageSyntax(savedDoc.fileName, imageCaption, imageAlign, imageWidth);
@@ -1425,6 +1457,23 @@ export const EditView: React.FC<EditViewProps> = ({
                   <span>Infobox</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setYoutubeDrawerError(null);
+                  setActiveToolbarDrawer(prev => (prev === 'youtube' ? 'none' : 'youtube'));
+                }}
+                className={`px-2 py-1 rounded border text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+                  activeToolbarDrawer === 'youtube'
+                    ? 'bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border-red-400 dark:border-red-700'
+                    : 'bg-white dark:bg-gray-900 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800'
+                }`}
+                title="Inserir player de vídeo do YouTube ({{YouTube|url=...|titulo=...}}) — WZW.14.C.111610.7EA"
+              >
+                <PlaySquare className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+                <span>YouTube</span>
+              </button>
             </>
           )}
 
@@ -1472,6 +1521,94 @@ export const EditView: React.FC<EditViewProps> = ({
             </button>
           )}
         </div>
+
+        {/* Interactive Drawer: YouTube Player Template (WZW.14.C.111610.7EA) */}
+        {activeToolbarDrawer === 'youtube' && editPermission.allowed && (
+          <div className="p-3 bg-red-50/70 dark:bg-red-950/25 space-y-2.5 border-b border-red-200 dark:border-red-900/60">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-semibold text-gray-900 dark:text-gray-100">
+                <PlaySquare className="w-4 h-4 text-red-600 dark:text-red-400" />
+                <span>Inserir Player do YouTube</span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-900/60 text-red-800 dark:text-red-200 border border-red-300/70 dark:border-red-700">
+                  WZW.14.C.111610.7EA
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveToolbarDrawer('none')}
+                className="text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 cursor-pointer"
+                title="Fechar"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+              <input
+                type="url"
+                value={youtubeUrlInput}
+                onChange={e => {
+                  setYoutubeUrlInput(e.target.value);
+                  setYoutubeDrawerError(null);
+                }}
+                placeholder="URL do YouTube (https://www.youtube.com/watch?v=...)"
+                className="px-2.5 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+              />
+              <input
+                type="text"
+                value={youtubeTitleInput}
+                onChange={e => setYoutubeTitleInput(e.target.value)}
+                placeholder="Título do vídeo (opcional)"
+                className="px-2.5 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+              />
+              <input
+                type="text"
+                value={youtubeCaptionInput}
+                onChange={e => setYoutubeCaptionInput(e.target.value)}
+                placeholder="Legenda / fonte (opcional)"
+                className="px-2.5 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+              />
+            </div>
+            {youtubeDrawerError && (
+              <div className="text-[11px] text-red-700 dark:text-red-300 font-medium">
+                {youtubeDrawerError}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600 dark:text-gray-400">
+              <span>
+                Aceita links <code>youtube.com/watch?v=</code>, <code>youtu.be/</code>,{' '}
+                <code>shorts/</code> ou ID de 11 caracteres.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const raw = youtubeUrlInput.trim();
+                  if (!/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(raw) && !/^[A-Za-z0-9_-]{11}$/.test(raw)) {
+                    setYoutubeDrawerError(
+                      'Informe uma URL válida do YouTube (ex.: https://www.youtube.com/watch?v=dQw4w9WgXcQ).'
+                    );
+                    return;
+                  }
+                  const parts = [`url=${raw.replace(/[|{}]/g, '')}`];
+                  if (youtubeTitleInput.trim()) {
+                    parts.push(`titulo=${youtubeTitleInput.trim().replace(/[|{}]/g, ' ')}`);
+                  }
+                  if (youtubeCaptionInput.trim()) {
+                    parts.push(`legenda=${youtubeCaptionInput.trim().replace(/[|{}]/g, ' ')}`);
+                  }
+                  insertSyntax(`\n{{YouTube|${parts.join('|')}}}\n`);
+                  setYoutubeUrlInput('');
+                  setYoutubeTitleInput('');
+                  setYoutubeCaptionInput('');
+                  setYoutubeDrawerError(null);
+                  setActiveToolbarDrawer('none');
+                }}
+                className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-semibold cursor-pointer"
+              >
+                Inserir Predefinição YouTube
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Interactive Drawer 1: Quick Link Builder */}
         {activeToolbarDrawer === 'link' && editPermission.allowed && (
@@ -2550,18 +2687,35 @@ export const EditView: React.FC<EditViewProps> = ({
                 </div>
                 <div>
                   <h3 className="font-serif font-bold text-base">Inserir Ficheiro de Mídia</h3>
-                  <div className="flex items-center gap-2 mt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                     {isBlazePlanActive ? (
                       <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                         <Flame className="w-3 h-3 text-emerald-600" />
-                        Plano Blaze Ativo na Extensão (Upload Permitido)
+                        Plano Blaze Ativo na Extensão
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                         <Flame className="w-3 h-3 text-amber-600" />
-                        Plano Blaze Inativo na Extensão (Upload Bloqueado)
+                        Plano Blaze Inativo
                       </span>
                     )}
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                      {IMAGE_RESIZE_UPDATE_ID}
+                    </span>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {PAINT_EDITOR_UPDATE_ID}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowImageModal(false);
+                        navigateToPage('Especial:Editor_de_Imagens');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 font-semibold cursor-pointer"
+                    >
+                      <Palette className="w-3 h-3" />
+                      <span>Editor de Imagens (JSON)</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2719,7 +2873,7 @@ export const EditView: React.FC<EditViewProps> = ({
                       <input
                         ref={modalFileInputRef}
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                        accept="image/png,image/jpeg,image/webp,image/gif,image/avif,.json,application/json"
                         className="hidden"
                         onChange={e => {
                           const file = e.target.files?.[0];
@@ -2734,10 +2888,10 @@ export const EditView: React.FC<EditViewProps> = ({
                         >
                           <UploadCloud className="w-8 h-8 mx-auto text-blue-600 dark:text-blue-400 mb-2" />
                           <div className="font-semibold text-gray-800 dark:text-gray-200">
-                            Clique para selecionar uma imagem do computador
+                            Clique para selecionar uma imagem ou arquivo .json do Editor
                           </div>
                           <div className="text-[11px] text-gray-500 mt-1">
-                            Formatos suportados: PNG, JPG, WebP, GIF, AVIF (máx. 10MB)
+                            Formatos suportados: PNG, JPG, WebP, GIF, AVIF e .JSON (wazzima-paint-json/v1) — máx. 10MB
                           </div>
                         </div>
                       ) : (
@@ -2956,6 +3110,60 @@ export const EditView: React.FC<EditViewProps> = ({
                         <option value="none">Sem alinhamento</option>
                       </select>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Image Resizing Controls across all 3 tabs (WZW.15.C.155754.7EA) */}
+              {(uploadTitle || selectedFileName || uploadFile) && (
+                <div className="p-3 bg-blue-50/50 dark:bg-blue-950/20 rounded border border-blue-200 dark:border-blue-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-gray-800 dark:text-gray-200 inline-flex items-center gap-1.5">
+                      <Maximize2 className="w-3.5 h-3.5 text-[#0645ad]" />
+                      <span>Redimensionar Imagem no Artigo</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-[#0645ad] dark:text-[#6ba4ff]">
+                      {IMAGE_RESIZE_UPDATE_ID}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {WIKI_IMAGE_WIDTH_PRESETS.map(w => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => setImageWidth(`${w}px`)}
+                        className={`px-2 py-0.5 rounded border font-mono text-[11px] cursor-pointer ${
+                          imageWidth === `${w}px`
+                            ? 'bg-[#3366cc] text-white border-[#254b99]'
+                            : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600'
+                        }`}
+                      >
+                        {w}px
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="range"
+                      min={60}
+                      max={960}
+                      step={10}
+                      value={parseInt(imageWidth, 10) || 300}
+                      onChange={e => setImageWidth(`${e.target.value}px`)}
+                      className="flex-1 min-w-[140px] accent-[#3366cc]"
+                    />
+                    <input
+                      type="text"
+                      value={imageWidth}
+                      onChange={e => setImageWidth(e.target.value.trim())}
+                      placeholder="300px ou 420x280px"
+                      className="w-32 px-2 py-1 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 font-mono text-xs"
+                    />
+                  </div>
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400">
+                    Use <code>300px</code> para largura proporcional ou <code>420x280px</code> para definir largura e altura máximas.
                   </div>
                 </div>
               )}

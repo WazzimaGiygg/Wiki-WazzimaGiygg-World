@@ -28,6 +28,7 @@ import {
   DownloadCloud,
   FileSpreadsheet,
   Globe,
+  Palette,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { getRandomPageSlug } from '../utils/randomPage';
@@ -109,6 +110,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
   const toolLinks = [
     ...(isExtensionActive('upload-wizard')
       ? [{ label: 'Carregar arquivo', slug: 'Especial:Carregar_arquivo', icon: Upload }]
+      : []),
+    ...(isExtensionActive('wazzima-image-editor')
+      ? [{ label: 'Editor de imagens (JSON)', slug: 'Especial:Editor_de_Imagens', icon: Palette }]
       : []),
     { label: 'Versão do Software', slug: 'Especial:Versão', icon: Info },
     { label: 'Extensões do Wiki', slug: 'Especial:Extensões', icon: Blocks },

@@ -16,11 +16,21 @@ import {
   Sparkles,
   ArrowRight,
   ShieldCheck,
+  Palette,
+  Maximize2,
+  RotateCcw,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { WikiFileDoc } from '../extensions/types';
 import { saveUploadedFile, subscribeToUploadedFiles } from '../services/extensionService';
 import { prepareImageForWikiUpload } from '../utils/imageCompression';
+import {
+  IMAGE_RESIZE_UPDATE_ID,
+  PAINT_EDITOR_UPDATE_ID,
+  preparePaintJsonForWikiUpload,
+  resizeRasterDataUrl,
+  WIKI_IMAGE_WIDTH_PRESETS,
+} from '../utils/paintProject';
 
 export const SpecialUpload: React.FC = () => {
   const { currentUser, isAdmin, isBlazePlanActive, toggleBlazePlan, navigateToPage, loginWithGoogle } = useWiki();
@@ -39,7 +49,20 @@ export const SpecialUpload: React.FC = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [blazeError, setBlazeError] = useState<string | null>(null);
-  const [preparedMeta, setPreparedMeta] = useState<{ mimeType: string; sizeBytes: number; wasCompressed: boolean } | null>(null);
+  const [preparedMeta, setPreparedMeta] = useState<{
+    mimeType: string;
+    sizeBytes: number;
+    wasCompressed: boolean;
+    isPaintProject?: boolean;
+    paintProjectJson?: string;
+  } | null>(null);
+  const [originalPreviewUrl, setOriginalPreviewUrl] = useState<string | null>(null);
+  const [originalDimensions, setOriginalDimensions] = useState<{ width: number; height: number } | null>(null);
+  const [resizeW, setResizeW] = useState<number>(0);
+  const [resizeH, setResizeH] = useState<number>(0);
+  const [lockRatio, setLockRatio] = useState<boolean>(true);
+  const [isResizing, setIsResizing] = useState<boolean>(false);
+  const [snippetWidth, setSnippetWidth] = useState<number>(300);
   const [uploadedResult, setUploadedResult] = useState<WikiFileDoc | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [activatingBlaze, setActivatingBlaze] = useState(false);
@@ -59,9 +82,10 @@ export const SpecialUpload: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const isJsonPaint = /\.json$/i.test(file.name) || file.type === 'application/json';
     const allowedRaster = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif'];
-    if (!allowedRaster.includes(file.type.toLowerCase())) {
-      setUploadError('Por segurança da wiki, selecione uma imagem raster válida (PNG, JPG, GIF, WebP ou AVIF).');
+    if (!isJsonPaint && !allowedRaster.includes(file.type.toLowerCase())) {
+      setUploadError('Por segurança da wiki, selecione uma imagem raster válida (PNG, JPG, GIF, WebP, AVIF) ou arquivo .json do Editor de Imagens.');
       return;
     }
 
@@ -77,24 +101,82 @@ export const SpecialUpload: React.FC = () => {
     setDestFileName(rawClean);
 
     try {
-      const prepared = await prepareImageForWikiUpload(file);
-      setPreviewUrl(prepared.dataUrl);
-      setPreparedMeta({
-        mimeType: prepared.mimeType,
-        sizeBytes: prepared.sizeBytes,
-        wasCompressed: prepared.wasCompressed,
-      });
-      if (prepared.width && prepared.height) {
+      if (isJsonPaint) {
+        const prepared = await preparePaintJsonForWikiUpload(file);
+        setPreviewUrl(prepared.previewDataUrl);
+        setOriginalPreviewUrl(prepared.previewDataUrl);
+        setPreparedMeta({
+          mimeType: prepared.mimeType,
+          sizeBytes: prepared.sizeBytes,
+          wasCompressed: false,
+          isPaintProject: true,
+          paintProjectJson: prepared.paintProjectJson,
+        });
         setFileDimensions({ width: prepared.width, height: prepared.height });
+        setOriginalDimensions({ width: prepared.width, height: prepared.height });
+        setResizeW(prepared.width);
+        setResizeH(prepared.height);
       } else {
-        setFileDimensions(null);
+        const prepared = await prepareImageForWikiUpload(file);
+        setPreviewUrl(prepared.dataUrl);
+        setOriginalPreviewUrl(prepared.dataUrl);
+        setPreparedMeta({
+          mimeType: prepared.mimeType,
+          sizeBytes: prepared.sizeBytes,
+          wasCompressed: prepared.wasCompressed,
+        });
+        if (prepared.width && prepared.height) {
+          setFileDimensions({ width: prepared.width, height: prepared.height });
+          setOriginalDimensions({ width: prepared.width, height: prepared.height });
+          setResizeW(prepared.width);
+          setResizeH(prepared.height);
+        } else {
+          setFileDimensions(null);
+          setOriginalDimensions(null);
+          setResizeW(0);
+          setResizeH(0);
+        }
       }
     } catch (err: any) {
       setSelectedFile(null);
       setPreviewUrl(null);
+      setOriginalPreviewUrl(null);
       setPreparedMeta(null);
-      setUploadError(err?.message || 'Erro ao preparar a imagem selecionada.');
+      setUploadError(err?.message || 'Erro ao preparar o arquivo selecionado.');
     }
+  };
+
+  const handleApplyCanvasResize = async () => {
+    if (!previewUrl || !resizeW || !resizeH || preparedMeta?.isPaintProject) return;
+    setIsResizing(true);
+    setUploadError(null);
+    try {
+      const resized = await resizeRasterDataUrl(
+        originalPreviewUrl || previewUrl,
+        resizeW,
+        resizeH,
+        preparedMeta?.mimeType || 'image/webp'
+      );
+      setPreviewUrl(resized.dataUrl);
+      setFileDimensions({ width: resized.width, height: resized.height });
+      setPreparedMeta({
+        mimeType: resized.mimeType,
+        sizeBytes: resized.sizeBytes,
+        wasCompressed: true,
+      });
+    } catch (err: any) {
+      setUploadError(err?.message || 'Falha ao redimensionar a imagem.');
+    } finally {
+      setIsResizing(false);
+    }
+  };
+
+  const handleResetCanvasResize = () => {
+    if (!originalPreviewUrl || !originalDimensions) return;
+    setPreviewUrl(originalPreviewUrl);
+    setFileDimensions(originalDimensions);
+    setResizeW(originalDimensions.width);
+    setResizeH(originalDimensions.height);
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -146,11 +228,15 @@ export const SpecialUpload: React.FC = () => {
         authorId: currentUser.uid,
         width: fileDimensions?.width,
         height: fileDimensions?.height,
+        isPaintProject: preparedMeta?.isPaintProject,
+        paintProjectJson: preparedMeta?.paintProjectJson,
       });
 
       setUploadedResult(docResult);
       setSelectedFile(null);
       setPreviewUrl(null);
+      setOriginalPreviewUrl(null);
+      setOriginalDimensions(null);
       setPreparedMeta(null);
       setDestFileName('');
       setDescription('');
@@ -210,12 +296,30 @@ export const SpecialUpload: React.FC = () => {
         </div>
 
         <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            Extensão oficial <code>UploadWizard</code> (<span className="font-mono font-semibold text-gray-700 dark:text-gray-300">5.0.0.XL.1</span>) para envio de imagens, ilustrações e ficheiros na wiki.
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span>
+              Extensão oficial <code>UploadWizard</code> (<span className="font-mono font-semibold text-gray-700 dark:text-gray-300">5.0.0.XL.1</span>) para imagens raster e projetos <code>.json</code> do Editor de Imagens.
+            </span>
+            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+              {IMAGE_RESIZE_UPDATE_ID}
+            </span>
+            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              {PAINT_EDITOR_UPDATE_ID}
+            </span>
           </span>
-          <span className="font-mono text-blue-700 dark:text-blue-300">
-            Especial:Carregar_arquivo
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigateToPage('Especial:Editor_de_Imagens')}
+              className="px-2.5 py-1 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Abrir Editor de Imagens</span>
+            </button>
+            <span className="font-mono text-blue-700 dark:text-blue-300">
+              Especial:Carregar_arquivo
+            </span>
+          </div>
         </div>
       </div>
 
@@ -318,18 +422,36 @@ export const SpecialUpload: React.FC = () => {
                 Para inserir esta imagem em qualquer artigo da WikiWazzimaGiygg, copie o wikitexto abaixo e cole no editor:
               </p>
 
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-semibold text-gray-700 dark:text-gray-300">Tamanho no artigo:</span>
+                {WIKI_IMAGE_WIDTH_PRESETS.map(w => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => setSnippetWidth(w)}
+                    className={`px-2 py-0.5 rounded border font-mono cursor-pointer ${
+                      snippetWidth === w
+                        ? 'bg-[#3366cc] text-white border-[#254b99]'
+                        : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600'
+                    }`}
+                  >
+                    {w}px
+                  </button>
+                ))}
+              </div>
+
               <div className="flex items-center gap-2">
                 <code className="p-2 bg-white dark:bg-gray-800 border border-emerald-300 dark:border-emerald-800 rounded font-mono text-xs flex-1 select-all text-gray-900 dark:text-gray-100">
-                  {`[[${uploadedResult.title}|thumb|${uploadedResult.description || uploadedResult.fileName}]]`}
+                  {`[[${uploadedResult.title}|thumb|${snippetWidth}px|${uploadedResult.description || uploadedResult.fileName}]]`}
                 </code>
                 <button
                   type="button"
                   onClick={() =>
                     handleCopyWikitext(
-                      `[[${uploadedResult.title}|thumb|${uploadedResult.description || uploadedResult.fileName}]]`
+                      `[[${uploadedResult.title}|thumb|${snippetWidth}px|${uploadedResult.description || uploadedResult.fileName}]]`
                     )
                   }
-                  className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-medium flex items-center gap-1.5 shadow-2xs"
+                  className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer"
                 >
                   {copiedSnippet ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedSnippet ? 'Copiado!' : 'Copiar'}</span>
@@ -384,7 +506,7 @@ export const SpecialUpload: React.FC = () => {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileChange}
-                  accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+                  accept="image/png,image/jpeg,image/gif,image/webp,image/avif,.json,application/json"
                   className="hidden"
                 />
 
@@ -399,10 +521,15 @@ export const SpecialUpload: React.FC = () => {
                     </div>
                     <div className="text-xs text-gray-700 dark:text-gray-300 font-medium">
                       <span>{selectedFile?.name}</span>
+                      {preparedMeta?.isPaintProject && (
+                        <span className="ml-2 px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-mono text-[10px]">
+                          wazzima-paint-json/v1
+                        </span>
+                      )}
                       {fileDimensions && (
                         <span className="text-gray-500 ml-2 tabular-nums">
                           ({fileDimensions.width} × {fileDimensions.height} px, {((preparedMeta?.sizeBytes || selectedFile?.size || 0) / 1024).toFixed(1)} KB
-                          {preparedMeta?.wasCompressed ? ' · otimizada para Firestore' : ''})
+                          {preparedMeta?.wasCompressed ? ' · otimizada/redimensionada' : ''})
                         </span>
                       )}
                     </div>
@@ -416,14 +543,108 @@ export const SpecialUpload: React.FC = () => {
                       <Image className="w-6 h-6" />
                     </div>
                     <div className="font-medium text-gray-800 dark:text-gray-200">
-                      Arraste uma imagem aqui ou clique para selecionar
+                      Arraste uma imagem ou .json aqui ou clique para selecionar
                     </div>
                     <p className="text-[11px] text-gray-500">
-                      Formatos aceitos: PNG, JPG, GIF, SVG, WebP (Máximo 10 MB)
+                      Formatos aceitos: PNG, JPG, GIF, WebP, AVIF e .JSON (Editor de Imagens) — Máximo 10 MB
                     </p>
                   </div>
                 )}
               </div>
+
+              {/* Canvas Resize Tool (WZW.15.C.155754.7EA) */}
+              {previewUrl && originalDimensions && !preparedMeta?.isPaintProject && (
+                <div className="p-3 rounded border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                      <Maximize2 className="w-3.5 h-3.5 text-[#0645ad]" />
+                      <span>Redimensionar Imagem antes do envio</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-[#0645ad] dark:text-[#6ba4ff]">
+                      {IMAGE_RESIZE_UPDATE_ID}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
+                    <label className="space-y-0.5">
+                      <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Largura (px)</span>
+                      <input
+                        type="number"
+                        min={24}
+                        max={2400}
+                        value={resizeW || ''}
+                        onChange={e => {
+                          const w = Number(e.target.value) || 0;
+                          setResizeW(w);
+                          if (lockRatio && originalDimensions.width > 0 && w > 0) {
+                            setResizeH(Math.max(24, Math.round((w / originalDimensions.width) * originalDimensions.height)));
+                          }
+                        }}
+                        className="w-full p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Altura (px)</span>
+                      <input
+                        type="number"
+                        min={24}
+                        max={2400}
+                        value={resizeH || ''}
+                        onChange={e => {
+                          const h = Number(e.target.value) || 0;
+                          setResizeH(h);
+                          if (lockRatio && originalDimensions.height > 0 && h > 0) {
+                            setResizeW(Math.max(24, Math.round((h / originalDimensions.height) * originalDimensions.width)));
+                          }
+                        }}
+                        className="w-full p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isResizing}
+                      onClick={handleApplyCanvasResize}
+                      className="px-2.5 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white font-semibold cursor-pointer"
+                    >
+                      {isResizing ? 'Aplicando...' : 'Aplicar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetCanvasResize}
+                      className="px-2.5 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Original</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-600 dark:text-gray-400">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={lockRatio}
+                        onChange={e => setLockRatio(e.target.checked)}
+                      />
+                      <span>Manter proporção ({originalDimensions.width}×{originalDimensions.height}px)</span>
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                      {WIKI_IMAGE_WIDTH_PRESETS.map(w => (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => {
+                            setResizeW(w);
+                            if (originalDimensions.width > 0) {
+                              setResizeH(Math.max(24, Math.round((w / originalDimensions.width) * originalDimensions.height)));
+                            }
+                          }}
+                          className="px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-mono cursor-pointer hover:border-blue-500"
+                        >
+                          {w}px
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Destination file name */}
               <div>

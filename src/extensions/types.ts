@@ -55,5 +55,7 @@ export interface WikiFileDoc {
   timestamp: string;
   width?: number;
   height?: number;
+  isPaintProject?: boolean;
+  paintProjectJson?: string;
 }
 

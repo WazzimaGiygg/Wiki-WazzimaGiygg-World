@@ -119,3 +119,26 @@ export const generalDataImporterExtension: ExtensionDefinition = {
   defaultActive: true,
   installedVia: 'code',
 };
+
+export const paintEditorExtension: ExtensionDefinition = {
+  id: 'wazzima-image-editor',
+  name: 'Editor de Imagens WazzimaGiygg (Paint JSON)',
+  category: 'media',
+  version: '1.0.0-ts',
+  authors: ['Equipe WikiWazzimaGiygg'],
+  description:
+    'Aplicativo de editor de imagens estilo Paint portado de Gerenciador-do-Ecossistema-WazzimaGiygg com suporte nativo ao formato wazzima-paint-json/v1, redimensionamento de tela/imagem, exportação PNG/JPG/GIF/JSON e anexo direto ao banco de dados para uso em artigos e páginas.',
+  url: 'https://github.com/WazzimaGiygg/Gerenciador-do-Ecossistema-WazzimaGiygg',
+  gitTag: 'WZW.15.C.1557.7EA',
+  license: 'GPL-2.0-or-later',
+  hooks: ['SpecialPage_initList', 'UploadComplete', 'EditPage::showEditForm:initial'],
+  exampleWikitext: '[[Ficheiro:Meu_Desenho.json|thumb|450px|Ilustração criada no Editor de Imagens]]',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    schema: 'wazzima-paint-json/v1',
+    updateIds: ['WZW.15.C.1557.7EA', 'WZW.15.C.155754.7EA'],
+    maxJsonBytes: 450000,
+  },
+};
+

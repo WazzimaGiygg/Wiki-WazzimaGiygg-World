@@ -28,9 +28,18 @@ import {
   X,
   Quote,
   Trash2,
+  Palette,
+  Maximize2,
 } from 'lucide-react';
+import { OPEN_PAINT_FILE_STORAGE_KEY } from './SpecialImageEditor';
+import {
+  IMAGE_RESIZE_UPDATE_ID,
+  PAINT_EDITOR_UPDATE_ID,
+  WIKI_IMAGE_WIDTH_PRESETS,
+} from '../utils/paintProject';
 import { useWiki } from '../context/WikiContext';
 import { WikiPage } from '../types/wiki';
+import { buildYouTubeEmbedUrl } from '../utils/youtube';
 import {
   subscribeToTemplates,
   expandWikitextTemplates,
@@ -94,6 +103,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   const [showProtectionModal, setShowProtectionModal] = useState(false);
   const [showCitationModal, setShowCitationModal] = useState(false);
   const [showQuickDeleteModal, setShowQuickDeleteModal] = useState(false);
+  const [filePreviewWidth, setFilePreviewWidth] = useState<number>(300);
   const [quickDeleteReason, setQuickDeleteReason] = useState(
     'Conteúdo fora dos critérios enciclopédicos (Eliminação rápida)'
   );
@@ -204,6 +214,31 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
         e.preventDefault();
         const sectionNum = target.getAttribute('data-section');
         onEdit(sectionNum ? parseInt(sectionNum, 10) : undefined);
+        return;
+      }
+
+      // Interactive YouTube template player activation (WZW.14.C.111610.7EA)
+      if (target.classList.contains('wzw-youtube-play-btn')) {
+        e.preventDefault();
+        const videoId = target.getAttribute('data-youtube-id') || '';
+        const rawStart = target.getAttribute('data-youtube-start') || '0';
+        const videoTitle = target.getAttribute('data-youtube-title') || 'Vídeo do YouTube';
+        const startSeconds = parseInt(rawStart, 10) || 0;
+        const embedUrl = buildYouTubeEmbedUrl(videoId, startSeconds, true);
+        const stage = target.closest('.wzw-youtube-stage');
+        if (embedUrl && stage) {
+          const iframe = document.createElement('iframe');
+          iframe.src = embedUrl;
+          iframe.title = videoTitle;
+          iframe.className = 'w-full h-full border-0';
+          iframe.allow =
+            'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+          iframe.allowFullscreen = true;
+          iframe.loading = 'lazy';
+          iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+          stage.innerHTML = '';
+          stage.appendChild(iframe);
+        }
         return;
       }
 
@@ -644,30 +679,139 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
       {/* MediaWiki Canonical File Viewer */}
       {fileDoc && (
         <div className="my-4 p-4 bg-[#f8f9fa] dark:bg-gray-850 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs space-y-3">
-          <div className="flex flex-col items-center justify-center p-4 bg-white dark:bg-black/50 border border-gray-200 dark:border-gray-700 rounded">
+          <div className="flex flex-col items-center justify-center p-4 bg-white dark:bg-black/50 border border-gray-200 dark:border-gray-700 rounded overflow-x-auto">
             <img
               src={fileDoc.url}
               alt={fileDoc.title}
-              className="max-h-96 max-w-full object-contain rounded shadow-xs"
+              style={
+                filePreviewWidth
+                  ? { width: `${filePreviewWidth}px`, maxWidth: '100%', height: 'auto' }
+                  : undefined
+              }
+              className={
+                filePreviewWidth
+                  ? 'object-contain rounded shadow-xs'
+                  : 'max-h-96 max-w-full object-contain rounded shadow-xs'
+              }
             />
           </div>
+
+          {/* Interactive Resize & Wikitext Snippet Bar (WZW.15.C.155754.7EA) */}
+          <div className="print:hidden p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-gray-800 dark:text-gray-200 inline-flex items-center gap-1.5">
+                <Maximize2 className="w-3.5 h-3.5 text-[#0645ad]" />
+                <span>Redimensionar para usar em artigos</span>
+              </span>
+              <span className="font-mono text-[10px] text-[#0645ad] dark:text-[#6ba4ff]">
+                {IMAGE_RESIZE_UPDATE_ID}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {WIKI_IMAGE_WIDTH_PRESETS.map(w => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => setFilePreviewWidth(w)}
+                  className={`px-2 py-0.5 rounded border font-mono text-[11px] cursor-pointer ${
+                    (filePreviewWidth || 300) === w
+                      ? 'bg-[#3366cc] text-white border-[#254b99]'
+                      : 'bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600'
+                  }`}
+                >
+                  {w}px
+                </button>
+              ))}
+              <input
+                type="range"
+                min={80}
+                max={960}
+                step={10}
+                value={filePreviewWidth || 300}
+                onChange={e => setFilePreviewWidth(Number(e.target.value))}
+                className="flex-1 min-w-[120px] accent-[#3366cc]"
+              />
+              <span className="font-mono text-[11px] text-gray-700 dark:text-gray-300 w-12 text-right">
+                {filePreviewWidth || 300}px
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 px-2 py-1 rounded bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-700 font-mono text-[11px] select-all truncate">
+                {`[[${fileDoc.title}|thumb|${filePreviewWidth || 300}px|${fileDoc.description || fileDoc.fileName}]]`}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  const snippet = `[[${fileDoc.title}|thumb|${filePreviewWidth || 300}px|${fileDoc.description || fileDoc.fileName}]]`;
+                  navigator.clipboard?.writeText(snippet);
+                  setCopiedSnippet(true);
+                  setTimeout(() => setCopiedSnippet(false), 1800);
+                }}
+                className="px-2.5 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-100 inline-flex items-center gap-1 cursor-pointer"
+              >
+                {copiedSnippet ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedSnippet ? 'Copiado' : 'Copiar'}</span>
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-            <div className="text-gray-600 dark:text-gray-400">
+            <div className="text-gray-600 dark:text-gray-400 flex flex-wrap items-center gap-1.5">
               <span className="font-semibold text-gray-800 dark:text-gray-200">{fileDoc.fileName}</span>
-              {' • '}
-              {(fileDoc.size / 1024).toFixed(1)} KB
-              {fileDoc.width && fileDoc.height && ` • ${fileDoc.width} × ${fileDoc.height} pixels`}
-              {' • '}
+              {fileDoc.isPaintProject && (
+                <span className="px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-mono text-[10px] font-bold">
+                  JSON · {PAINT_EDITOR_UPDATE_ID}
+                </span>
+              )}
+              <span>•</span>
+              <span>{(fileDoc.size / 1024).toFixed(1)} KB</span>
+              {fileDoc.width && fileDoc.height && <span>• {fileDoc.width} × {fileDoc.height} pixels</span>}
+              <span>•</span>
               <span>{fileDoc.mimeType}</span>
             </div>
-            <a
-              href={fileDoc.url}
-              download={fileDoc.fileName}
-              className="print:hidden inline-flex items-center gap-1.5 px-3 py-1 bg-[#3366cc] hover:bg-[#254b99] text-white rounded font-medium shadow-2xs"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Baixar ficheiro em resolução original</span>
-            </a>
+            <div className="print:hidden flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStorage.setItem(OPEN_PAINT_FILE_STORAGE_KEY, fileDoc.id);
+                  navigateToPage('Especial:Editor_de_Imagens');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium shadow-2xs cursor-pointer"
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>{fileDoc.paintProjectJson ? 'Editar JSON no Paint' : 'Abrir no Editor de Imagens'}</span>
+              </button>
+              {fileDoc.paintProjectJson && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blob = new Blob([fileDoc.paintProjectJson!], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = fileDoc.fileName.endsWith('.json')
+                      ? fileDoc.fileName
+                      : `${fileDoc.fileName}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-gray-800 text-indigo-700 dark:text-indigo-300 rounded font-medium cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Baixar JSON</span>
+                </button>
+              )}
+              <a
+                href={fileDoc.url}
+                download={fileDoc.paintProjectJson ? fileDoc.fileName.replace(/\.json$/i, '.png') : fileDoc.fileName}
+                className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#3366cc] hover:bg-[#254b99] text-white rounded font-medium shadow-2xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar imagem</span>
+              </a>
+            </div>
           </div>
         </div>
       )}

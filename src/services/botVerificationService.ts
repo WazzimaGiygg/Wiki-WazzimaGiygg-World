@@ -3,12 +3,19 @@ import { getAllPagesList, getRecentChangesList, savePage } from './wikiService';
 import { recordAdminAuditLog } from './firebaseAdminService';
 import { notifyArticleCreatorOnAction } from './userNotificationService';
 
-export type BotIssueCategory = 'duplicado' | 'vandalismo' | 'sem_criterio';
+export type BotIssueCategory =
+  | 'duplicado'
+  | 'vandalismo'
+  | 'sem_criterio'
+  | 'wikimedia_nao_permitido';
 
 export type BotAgentName =
   | 'BotAntiDuplicados'
   | 'BotAntiVandalismo'
-  | 'BotVerificadorCritérios';
+  | 'BotVerificadorCritérios'
+  | 'BotVerificadorWikimedia';
+
+export const WIKIMEDIA_BOT_UPDATE_ID = 'WZW.14.C.111618.7EA';
 
 export interface BotFinding {
   bot: BotAgentName;
@@ -153,6 +160,111 @@ export function prependReevaluationTemplate(
   ];
 
   const banner = `{{Reavaliar_conteúdo|${params.join('|')}}}`;
+  return cleanBody ? `${banner}\n${cleanBody}` : banner;
+}
+
+const WIKIMEDIA_DETECTION_RULES: Array<{ label: string; pattern: RegExp }> = [
+  {
+    label: 'Domínio Wikimedia/Wikipédia',
+    pattern:
+      /\b(?:[a-z-]+\.)?(?:wikipedia|wikimedia|wikidata|wiktionary|wikisource|wikiquote|wikibooks|wikinews|wikivoyage|wikiversity|wikispecies|mediawiki|toolforge|wmflabs)\.org\b/gi,
+  },
+  {
+    label: 'Fundação Wikimedia / Wikimedia Foundation',
+    pattern: /\b(?:wikimedia\s+foundation|funda[çc][aã]o\s+wikimedia)\b/gi,
+  },
+  {
+    label: 'Projetos Wikimedia',
+    pattern:
+      /\b(?:wikip[eé]dia|wikimedia\s+commons|wikidata|wikcion[aá]rio|wiktionary|wikisource|wikiquote|wikilivros|wikibooks|wikinot[ií]cias|wikinews|wikiviagem|wikivoyage|wikiversidade|wikiversity|wikispecies)\b/gi,
+  },
+  {
+    label: 'Parâmetro de revisão MediaWiki/Wikipédia',
+    pattern: /(?:\/w\/index\.php\?|\boldid=\d+)/gi,
+  },
+];
+
+export function hasWikimediaAlertTemplate(content: string): boolean {
+  return /\{\{\s*Alerta[_\s]+Wikimedia\b/i.test(content || '');
+}
+
+export function stripWikimediaAlertTemplate(content: string): string {
+  if (!content) return '';
+  let out = content;
+  let match = out.match(/\{\{\s*Alerta[_\s]+Wikimedia\b/i);
+  while (match && match.index !== undefined) {
+    const startIdx = match.index;
+    let depth = 0;
+    let endIdx = -1;
+    for (let i = startIdx; i < out.length - 1; i++) {
+      if (out[i] === '{' && out[i + 1] === '{') {
+        depth++;
+        i++;
+      } else if (out[i] === '}' && out[i + 1] === '}') {
+        depth--;
+        i++;
+        if (depth === 0) {
+          endIdx = i + 1;
+          break;
+        }
+      }
+    }
+    if (endIdx === -1) break;
+    out = (out.slice(0, startIdx) + out.slice(endIdx)).replace(/^\s*\n+/, '');
+    match = out.match(/\{\{\s*Alerta[_\s]+Wikimedia\b/i);
+  }
+  return out.trimStart();
+}
+
+export function detectWikimediaFoundationUsage(rawContent: string): {
+  detected: boolean;
+  matches: string[];
+  reason: string;
+} {
+  const withoutAlerts = stripWikimediaAlertTemplate(
+    stripReevaluationTemplate(rawContent || '')
+  );
+  // Ignore documentation/policy references inside explicit code blocks about bots? Still scan visible text.
+  const matchedTokens = new Set<string>();
+  const matchedLabels = new Set<string>();
+
+  for (const rule of WIKIMEDIA_DETECTION_RULES) {
+    const found = withoutAlerts.match(rule.pattern);
+    if (found && found.length > 0) {
+      matchedLabels.add(rule.label);
+      found.slice(0, 6).forEach(item => matchedTokens.add(item.trim()));
+    }
+  }
+
+  const matches = Array.from(matchedTokens).slice(0, 8);
+  const detected = matches.length > 0;
+  const reason = detected
+    ? `Possível referência ou dado oriundo da Wikimedia Foundation detectado (${Array.from(matchedLabels).join(', ')}). O uso de dados da Wikimedia Foundation não é permitido no ecossistema WazzimaGiygg.`
+    : '';
+
+  return { detected, matches, reason };
+}
+
+export function prependWikimediaAlertTemplate(
+  content: string,
+  details: { reason: string; matches?: string[]; botName?: BotAgentName }
+): string {
+  const cleanBody = stripWikimediaAlertTemplate(content || '');
+  const formattedDate = new Date().toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const params: string[] = [
+    `motivo=${sanitizeTemplateField(details.reason).slice(0, 320)}`,
+    ...(details.matches && details.matches.length > 0
+      ? [`termos=${sanitizeTemplateField(details.matches.join(', ')).slice(0, 220)}`]
+      : []),
+    `bot=${sanitizeTemplateField(details.botName || 'BotVerificadorWikimedia')}`,
+    `data=${formattedDate}`,
+    `id=${WIKIMEDIA_BOT_UPDATE_ID}`,
+  ];
+  const banner = `{{Alerta_Wikimedia|${params.join('|')}}}`;
   return cleanBody ? `${banner}\n${cleanBody}` : banner;
 }
 
@@ -474,19 +586,34 @@ export function analyzeArticleWithBots(params: {
     }
   }
 
+  // =========================================================================
+  // 4. BOT VERIFICADOR WIKIMEDIA (WZW.14.C.111618.7EA)
+  // =========================================================================
+  const wikimediaCheck = detectWikimediaFoundationUsage(page.content || '');
+  if (wikimediaCheck.detected) {
+    findings.push({
+      bot: 'BotVerificadorWikimedia',
+      category: 'wikimedia_nao_permitido',
+      severity: 'alta',
+      reason: `${wikimediaCheck.reason} Termos: ${wikimediaCheck.matches.join(', ')}.`,
+    });
+  }
+
   const needsReevaluation = findings.length > 0;
   const categoryLabelsMap: Record<BotIssueCategory, string> = {
     vandalismo: 'Vandalismo',
     duplicado: 'Duplicado',
     sem_criterio: 'Sem critério',
+    wikimedia_nao_permitido: 'Wikimedia Foundation não permitido',
   };
 
-  // Prioritize vandalism > duplicate > criteria
+  // Prioritize vandalism > wikimedia compliance > duplicate > criteria
   const sortedFindings = [...findings].sort((a, b) => {
     const order: Record<BotIssueCategory, number> = {
       vandalismo: 0,
-      duplicado: 1,
-      sem_criterio: 2,
+      wikimedia_nao_permitido: 1,
+      duplicado: 2,
+      sem_criterio: 3,
     };
     return order[a.category] - order[b.category];
   });
@@ -586,107 +713,13 @@ export async function runFullWikiBotScan(params: {
   const { actingUser, onProgress } = params;
   const allPages = await getAllPagesList('Main');
   const eligible = allPages.filter(isMainEligibleArticle);
-
-  const items: BotPatrolItemResult[] = [];
-  let flaggedNowCount = 0;
-  let alreadyFlaggedCount = 0;
-  let cleanCount = 0;
-  let notifiedCreatorsCount = 0;
-
-  for (let i = 0; i < eligible.length; i++) {
-    const page = eligible[i];
-    onProgress?.(i, eligible.length, page.title);
-
-    const analysis = analyzeArticleWithBots({
-      page,
-      allPages: eligible,
-    });
-
-    if (!analysis.needsReevaluation) {
-      cleanCount++;
-      items.push({
-        slug: page.slug,
-        title: page.title,
-        analysis,
-        actionTaken: 'clean',
-      });
-      continue;
-    }
-
-    if (analysis.alreadyHasBanner) {
-      alreadyFlaggedCount++;
-      items.push({
-        slug: page.slug,
-        title: page.title,
-        analysis,
-        actionTaken: 'already_flagged',
-      });
-      continue;
-    }
-
-    const nextContent = prependReevaluationTemplate(page.content, analysis);
-    const updatedPage = await savePage({
-      slug: page.slug,
-      title: page.title,
-      content: nextContent,
-      summary: `[${analysis.primaryBotName}] Inserida predefinição "O conteúdo tem que ser reavaliado" (${analysis.primaryCategoryLabel}).`,
-      author: analysis.primaryBotName,
-      authorId: actingUser.uid,
-      namespace: page.namespace,
-      minorEdit: true,
-      user: actingUser,
-    });
-
-    const notifyRes = await notifyArticleCreatorOnAction({
-      page: updatedPage,
-      category: 'bot_reavaliacao',
-      topicTitle: `Aviso de Bot: "${updatedPage.title}" marcado como "O conteúdo tem que ser reavaliado"`,
-      details: `Durante a patrulha automática de qualidade (${analysis.primaryBotName}), o artigo "${updatedPage.title}" recebeu no topo a predefinição "O conteúdo tem que ser reavaliado".`,
-      reason: analysis.combinedReason,
-      performedBy: analysis.primaryBotName,
-      performedByUid: actingUser.uid,
-      performedByRole: 'Bot de Verificação WZM1.9',
-      skipIfSelf: false,
-      extraBullets: [
-        `'''Classificação:''' ${analysis.primaryCategoryLabel}`,
-        ...(analysis.duplicateOfSlug
-          ? [`'''Possível duplicado de:''' [[${analysis.duplicateOfSlug}|${analysis.duplicateOfTitle || analysis.duplicateOfSlug}]]`]
-          : []),
-      ],
-    }).catch(() => ({ sent: false, creatorName: undefined }));
-
-    if (notifyRes.sent) {
-      notifiedCreatorsCount++;
-    }
-    flaggedNowCount++;
-
-    items.push({
-      slug: page.slug,
-      title: page.title,
-      analysis,
-      actionTaken: 'flagged',
-      notifiedCreator: notifyRes.sent ? notifyRes.creatorName : undefined,
-    });
-  }
-
-  onProgress?.(eligible.length, eligible.length, 'Patrulha concluída');
-
-  await recordAdminAuditLog({
-    action: 'bot_patrol',
-    target: `wiki_pages (${eligible.length} artigos)`,
-    details: `Patrulha dos bots WZM1.9 concluída: ${flaggedNowCount} artigo(s) marcado(s) com "O conteúdo tem que ser reavaliado", ${alreadyFlaggedCount} já sinalizado(s), ${cleanCount} aprovado(s), ${notifiedCreatorsCount} criador(es) notificado(s).`,
-    performedBy: actingUser.username,
-    performedByUid: actingUser.uid,
-  }).catch(() => {});
-
-  return {
-    scannedCount: eligible.length,
-    flaggedNowCount,
-    alreadyFlaggedCount,
-    cleanCount,
-    notifiedCreatorsCount,
-    items,
-  };
+  return executeBotBatchOverTargets({
+    targets: eligible,
+    corpus: eligible,
+    actingUser,
+    scopeLabel: 'todos',
+    onProgress,
+  });
 }
 
 /**
@@ -828,7 +861,14 @@ async function executeBotBatchOverTargets(params: {
       continue;
     }
 
-    if (analysis.alreadyHasBanner) {
+    const hasWmFinding = analysis.findings.some(f => f.category === 'wikimedia_nao_permitido');
+    const hasNonWmFinding = analysis.findings.some(f => f.category !== 'wikimedia_nao_permitido');
+    const alreadyWmAlert = hasWikimediaAlertTemplate(page.content);
+
+    const needsWmInsert = hasWmFinding && !alreadyWmAlert;
+    const needsReevalInsert = hasNonWmFinding && !analysis.alreadyHasBanner;
+
+    if (!needsWmInsert && !needsReevalInsert) {
       alreadyFlaggedCount++;
       items.push({
         slug: page.slug,
@@ -839,13 +879,34 @@ async function executeBotBatchOverTargets(params: {
       continue;
     }
 
-    const nextContent = prependReevaluationTemplate(page.content, analysis);
+    let nextContent = page.content;
+    if (needsReevalInsert) {
+      const nonWmFindings = analysis.findings.filter(f => f.category !== 'wikimedia_nao_permitido');
+      const nonWmReason = nonWmFindings.map(f => f.reason).join(' ');
+      nextContent = prependReevaluationTemplate(nextContent, {
+        primaryCategoryLabel: analysis.primaryCategoryLabel,
+        combinedReason: nonWmReason || analysis.combinedReason,
+        primaryBotName: nonWmFindings[0]?.bot || analysis.primaryBotName,
+        duplicateOfSlug: analysis.duplicateOfSlug,
+      });
+    }
+    if (needsWmInsert) {
+      const wmCheck = detectWikimediaFoundationUsage(page.content);
+      nextContent = prependWikimediaAlertTemplate(nextContent, {
+        reason: wmCheck.reason,
+        matches: wmCheck.matches,
+        botName: 'BotVerificadorWikimedia',
+      });
+    }
+
     const updatedPage = await savePage({
       slug: page.slug,
       title: page.title,
       content: nextContent,
-      summary: `[${analysis.primaryBotName}] Inserida predefinição "O conteúdo tem que ser reavaliado" (${analysis.primaryCategoryLabel}).`,
-      author: analysis.primaryBotName,
+      summary: needsWmInsert
+        ? `[BotVerificadorWikimedia · ${WIKIMEDIA_BOT_UPDATE_ID}] Inserido alerta de possível uso não permitido de dados da Wikimedia Foundation.`
+        : `[${analysis.primaryBotName}] Inserida predefinição "O conteúdo tem que ser reavaliado" (${analysis.primaryCategoryLabel}).`,
+      author: needsWmInsert ? 'BotVerificadorWikimedia' : analysis.primaryBotName,
       authorId: actingUser.uid,
       namespace: page.namespace,
       minorEdit: true,
@@ -855,8 +916,12 @@ async function executeBotBatchOverTargets(params: {
     const notifyRes = await notifyArticleCreatorOnAction({
       page: updatedPage,
       category: 'bot_reavaliacao',
-      topicTitle: `Aviso de Bot: "${updatedPage.title}" marcado como "O conteúdo tem que ser reavaliado"`,
-      details: `Durante a execução do verificador (${analysis.primaryBotName} · escopo ${scopeLabel}), o artigo "${updatedPage.title}" recebeu no topo a predefinição "O conteúdo tem que ser reavaliado".`,
+      topicTitle: needsWmInsert
+        ? `Alerta de Bot (${WIKIMEDIA_BOT_UPDATE_ID}): Possível uso de dados da Wikimedia Foundation em "${updatedPage.title}"`
+        : `Aviso de Bot: "${updatedPage.title}" marcado como "O conteúdo tem que ser reavaliado"`,
+      details: needsWmInsert
+        ? `O bot verificador (BotVerificadorWikimedia · ${WIKIMEDIA_BOT_UPDATE_ID}) detectou possível uso ou referência a dados da Wikimedia Foundation (não permitido no ecossistema WazzimaGiygg) e inseriu a predefinição {{Alerta_Wikimedia}} no topo do artigo.`
+        : `Durante a execução do verificador (${analysis.primaryBotName} · escopo ${scopeLabel}), o artigo "${updatedPage.title}" recebeu no topo a predefinição "O conteúdo tem que ser reavaliado".`,
       reason: analysis.combinedReason,
       performedBy: analysis.primaryBotName,
       performedByUid: actingUser.uid,
@@ -987,6 +1052,61 @@ export async function flagArticleForReevaluationManually(params: {
     performedByUid: actingUser.uid,
     performedByRole: actingUser.isBureaucrat ? 'Burocrata' : 'Administrador',
     skipIfSelf: false,
+  }).catch(() => {});
+
+  return updatedPage;
+}
+
+/**
+ * Runs a dedicated Wikimedia Foundation compliance scan across all articles (WZW.14.C.111618.7EA).
+ */
+export async function runWikimediaWikiBotScan(params: {
+  actingUser: WikiUser;
+  onProgress?: (done: number, total: number, currentTitle: string) => void;
+}): Promise<BotPatrolBatchSummary> {
+  return runExecutableBotApp({
+    actingUser: params.actingUser,
+    scope: 'all',
+    botFilter: 'BotVerificadorWikimedia',
+    onProgress: params.onProgress,
+  });
+}
+
+/**
+ * Removes the {{Alerta_Wikimedia}} banner after human administrative review (WZW.14.C.111618.7EA).
+ */
+export async function clearWikimediaAlertFromArticle(params: {
+  page: WikiPage;
+  actingUser: WikiUser;
+  note?: string;
+}): Promise<WikiPage> {
+  const { page, actingUser, note } = params;
+  const cleanedContent = stripWikimediaAlertTemplate(page.content);
+  const finalSummary = note?.trim()
+    ? `[${WIKIMEDIA_BOT_UPDATE_ID}] Alerta Wikimedia removido por ${actingUser.username}: ${note.trim()}`
+    : `[${WIKIMEDIA_BOT_UPDATE_ID}] Alerta de conformidade Wikimedia Foundation removido após revisão de ${actingUser.username}.`;
+
+  const updatedPage = await savePage({
+    slug: page.slug,
+    title: page.title,
+    content: cleanedContent,
+    summary: finalSummary.slice(0, 480),
+    author: actingUser.username,
+    authorId: actingUser.uid,
+    namespace: page.namespace,
+    user: actingUser,
+  });
+
+  await notifyArticleCreatorOnAction({
+    page: updatedPage,
+    category: 'edicao_artigo',
+    topicTitle: `Alerta Wikimedia removido em "${updatedPage.title}" (${WIKIMEDIA_BOT_UPDATE_ID})`,
+    details: `A predefinição {{Alerta_Wikimedia}} foi removida do artigo "${updatedPage.title}" após revisão editorial.`,
+    reason: note?.trim() || 'Conformidade confirmada pela administração.',
+    performedBy: actingUser.username,
+    performedByUid: actingUser.uid,
+    performedByRole: actingUser.isBureaucrat ? 'Burocrata' : 'Administrador',
+    skipIfSelf: true,
   }).catch(() => {});
 
   return updatedPage;

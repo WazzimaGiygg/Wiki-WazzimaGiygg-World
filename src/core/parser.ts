@@ -7,6 +7,10 @@ import {
   stripTemplateViewingTags,
   stripTemplateNamespacePrefix,
 } from './templateRegistry';
+import {
+  renderWikimediaAlertTemplateHtml,
+  renderYouTubeTemplateHtml,
+} from '../utils/youtube';
 
 export interface ParseResult {
   html: string;
@@ -176,6 +180,11 @@ export function parseWikitext(
       existingPages,
       options,
       protectFn: protectLiteralSyntaxes,
+      emitCodeBlockFn: (blockHtml: string) => {
+        const idx = codeBlocks.length;
+        codeBlocks.push(blockHtml);
+        return `\n\n__CODE_BLOCK_${idx}__\n\n`;
+      },
       visitedStack: new Set<string>(),
       depth: 0,
       enableTemplates: isExtActive('templates-transclusion'),
@@ -445,6 +454,7 @@ interface ExpansionContext {
   existingPages: Set<string>;
   options?: ParseWikitextOptions;
   protectFn: (raw: string) => string;
+  emitCodeBlockFn?: (blockHtml: string) => string;
   visitedStack: Set<string>;
   depth: number;
   enableTemplates?: boolean;
@@ -941,6 +951,26 @@ function expandTemplatesAndFunctions(input: string, ctx: ExpansionContext): stri
         const headTrimmed = headRaw.trim();
         const restParts = parts.slice(1);
 
+        // 0. Built-in safe widgets: {{YouTube|...}} / {{YT|...}} (WZW.14.C.111610.7EA) & {{Alerta_Wikimedia|...}} (WZW.14.C.111618.7EA)
+        if (/^(?:youtube|yt)$/i.test(headTrimmed)) {
+          const expandedArgs = restParts.map(arg =>
+            expandTemplatesAndFunctions(arg, { ...ctx, depth: ctx.depth + 1 })
+          );
+          const widgetHtml = renderYouTubeTemplateHtml(expandedArgs);
+          out += ctx.emitCodeBlockFn ? ctx.emitCodeBlockFn(widgetHtml) : widgetHtml;
+          i = j;
+          continue;
+        }
+        if (/^(?:alerta[_\s]+wikimedia)$/i.test(headTrimmed)) {
+          const expandedArgs = restParts.map(arg =>
+            expandTemplatesAndFunctions(arg, { ...ctx, depth: ctx.depth + 1 })
+          );
+          const alertHtml = renderWikimediaAlertTemplateHtml(expandedArgs);
+          out += ctx.emitCodeBlockFn ? ctx.emitCodeBlockFn(alertHtml) : alertHtml;
+          i = j;
+          continue;
+        }
+
         // 1. Check ParserFunctions with colon syntax: {{#if:...}}, {{#ifeq:...}}, {{#switch:...}}, {{#expr:...}}, {{lc:...}}, {{uc:...}}
         const colonIdx = headTrimmed.indexOf(':');
         if (colonIdx > 0 && ctx.enableParserFunctions !== false) {
@@ -1224,6 +1254,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
       const paramsList = rawParams ? rawParams.split('|').map((p: string) => p.trim()) : [];
       let align = 'right';
       let widthPx: number | null = null;
+      let heightPx: number | null = null;
       let caption = '';
 
       paramsList.forEach((param: string) => {
@@ -1238,6 +1269,12 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
           align = 'center';
         } else if (lower === 'none' || lower === 'nenhum') {
           align = 'none';
+        } else if (/^(\d+)x(\d+)px$/.test(lower)) {
+          const dimMatch = lower.match(/^(\d+)x(\d+)px$/);
+          if (dimMatch) {
+            widthPx = Math.min(Math.max(parseInt(dimMatch[1], 10), 24), 1200);
+            heightPx = Math.min(Math.max(parseInt(dimMatch[2], 10), 24), 1200);
+          }
         } else if (/^\d+px$/.test(lower)) {
           const parsedPx = parseInt(lower, 10);
           if (Number.isFinite(parsedPx)) {
@@ -1257,6 +1294,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
         }
       }
       const safeImgSrc = sanitizeMediaUrl(imgSrc);
+      const isJsonPaintFile = /\.json$/i.test(cleanFileName);
 
       const alignClasses =
         align === 'left'
@@ -1267,10 +1305,20 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
           ? 'inline-block align-top my-1'
           : 'md:float-right md:ml-4 ml-auto mr-0 clear-right';
 
-      const widthStyle = widthPx ? `style="max-width: ${widthPx}px;"` : 'style="max-width: 320px;"';
+      const widthStyle = widthPx
+        ? `style="width: ${widthPx}px; max-width: 100%;"`
+        : 'style="max-width: 320px;"';
+      const imgSizingAttr = heightPx
+        ? `style="max-height: ${heightPx}px; width: auto; height: auto;"`
+        : widthPx
+        ? `style="width: 100%; height: auto;"`
+        : '';
+      const imgSizingClass = heightPx || widthPx
+        ? 'mx-auto object-contain rounded group-hover:opacity-95 transition-opacity'
+        : 'mx-auto h-auto object-contain max-h-80 w-auto rounded group-hover:opacity-95 transition-opacity';
 
       const mediaBody = safeImgSrc
-        ? `<img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(caption || fileName)}" referrerpolicy="no-referrer" class="mx-auto h-auto object-contain max-h-80 w-auto rounded group-hover:opacity-95 transition-opacity" />`
+        ? `<img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(caption || fileName)}" referrerpolicy="no-referrer" class="${imgSizingClass}" ${imgSizingAttr} />`
         : `<div class="px-3 py-8 rounded bg-[#f1f3f5] dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-700 text-center">
             <div class="text-xs font-semibold text-gray-700 dark:text-gray-300 break-all">📁 ${escapeHtml(cleanFileName)}</div>
             <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Clique para detalhes ou envio do ficheiro</div>
@@ -1280,7 +1328,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
         <a href="#/wiki/${encodeURIComponent(fileTargetSlug)}" class="block overflow-hidden rounded bg-white dark:bg-black/30 text-center cursor-pointer group" title="${escapeHtml(caption || fileName)}">
           ${mediaBody}
         </a>
-        ${caption ? `<figcaption class="text-xs text-gray-600 dark:text-gray-300 mt-1.5 px-1 leading-snug text-left">${escapeHtml(caption)}</figcaption>` : ''}
+        ${caption || isJsonPaintFile ? `<figcaption class="text-xs text-gray-600 dark:text-gray-300 mt-1.5 px-1 leading-snug text-left flex flex-wrap items-center justify-between gap-1"><span>${escapeHtml(caption || (isJsonPaintFile ? cleanFileName : ''))}</span>${isJsonPaintFile ? '<span class="font-mono text-[9px] px-1 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">JSON</span>' : ''}</figcaption>` : ''}
       </figure>`;
     }
 
@@ -1288,7 +1336,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
     const cleanTarget = normalizedTarget.replace(/\s+/g, '_');
     const label = rawParams ? rawParams.trim() : normalizedTarget;
 
-    const isSpecialValidRoute = /^(?:Especial|Special):(?:Diff\/|Páginas_especiais|Paginas_especiais|Todas_as_páginas|Mudanças_recentes|RecentChanges|Categorias|Categories|Versão|Version|Extensões|Extensions|Carregar_arquivo|Carregar_ficheiro|Upload|Privacidade|LGPD|Aplicativo|App|PWA|ArbCom|Conselho_de_Arbitragem|Denúncias|Denuncias|UCoC|Administração|Administracao|CheckUser|Pedidos_LGPD|Discussão_Administrativa|Desbloqueio|GitHubSync|Atualizações|SEO|Banco_de_Dados|Firebase|Páginas_protegidas|Importar_artigos|Importar_dados)/i.test(cleanTarget);
+    const isSpecialValidRoute = /^(?:Especial|Special):(?:Diff\/|Páginas_especiais|Paginas_especiais|Todas_as_páginas|Mudanças_recentes|RecentChanges|Categorias|Categories|Versão|Version|Extensões|Extensions|Carregar_arquivo|Carregar_ficheiro|Upload|Editor_de_Imagens|Editor_de_imagens|Editor_de_imagem|Paint|ImageEditor|Privacidade|LGPD|Aplicativo|App|PWA|ArbCom|Conselho_de_Arbitragem|Denúncias|Denuncias|UCoC|Administração|Administracao|CheckUser|Pedidos_LGPD|Discussão_Administrativa|Desbloqueio|GitHubSync|Atualizações|SEO|Banco_de_Dados|Firebase|Páginas_protegidas|Importar_artigos|Importar_dados)/i.test(cleanTarget);
     const pageExists =
       isSpecialValidRoute || existingPages.has(cleanTarget) || existingPages.has(normalizedTarget);
 

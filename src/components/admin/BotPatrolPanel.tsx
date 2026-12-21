@@ -21,13 +21,17 @@ import {
   BotAnalysisResult,
   BotPatrolBatchSummary,
   clearReevaluationBannerFromArticle,
+  clearWikimediaAlertFromArticle,
   flagArticleForReevaluationManually,
   hasReevaluationTemplate,
+  hasWikimediaAlertTemplate,
   runFullWikiBotScan,
   runRecentWikiBotScan,
+  runWikimediaWikiBotScan,
+  WIKIMEDIA_BOT_UPDATE_ID,
 } from '../../services/botVerificationService';
 
-type PatrolFilter = 'flagged' | 'needs_attention' | 'all';
+type PatrolFilter = 'flagged' | 'wikimedia' | 'needs_attention' | 'all';
 
 export const BotPatrolPanel: React.FC = () => {
   const { currentUser, isAdmin, isBureaucrat, navigateToPage } = useWiki();
@@ -38,7 +42,7 @@ export const BotPatrolPanel: React.FC = () => {
   const [filterMode, setFilterMode] = useState<PatrolFilter>('flagged');
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [runningScan, setRunningScan] = useState<'recent' | 'all' | null>(null);
+  const [runningScan, setRunningScan] = useState<'recent' | 'all' | 'wikimedia' | null>(null);
   const [scanProgress, setScanProgress] = useState<{
     done: number;
     total: number;
@@ -82,24 +86,30 @@ export const BotPatrolPanel: React.FC = () => {
 
   const stats = useMemo(() => {
     let withBanner = 0;
+    let withWikimediaBanner = 0;
     let detected = 0;
     let duplicates = 0;
     let vandalism = 0;
     let criteria = 0;
+    let wikimedia = 0;
     for (const { page, analysis } of liveAnalyses) {
       if (hasReevaluationTemplate(page.content)) withBanner++;
+      if (hasWikimediaAlertTemplate(page.content)) withWikimediaBanner++;
       if (analysis.needsReevaluation) detected++;
       if (analysis.findings.some(f => f.category === 'duplicado')) duplicates++;
       if (analysis.findings.some(f => f.category === 'vandalismo')) vandalism++;
       if (analysis.findings.some(f => f.category === 'sem_criterio')) criteria++;
+      if (analysis.findings.some(f => f.category === 'wikimedia_nao_permitido')) wikimedia++;
     }
     return {
       total: mainPages.length,
       withBanner,
+      withWikimediaBanner,
       detected,
       duplicates,
       vandalism,
       criteria,
+      wikimedia,
     };
   }, [liveAnalyses, mainPages.length]);
 
@@ -107,8 +117,21 @@ export const BotPatrolPanel: React.FC = () => {
     const q = searchTerm.trim().toLowerCase();
     return liveAnalyses.filter(({ page, analysis }) => {
       const hasBanner = hasReevaluationTemplate(page.content);
-      if (filterMode === 'flagged' && !hasBanner) return false;
-      if (filterMode === 'needs_attention' && !analysis.needsReevaluation && !hasBanner) {
+      const hasWmBanner = hasWikimediaAlertTemplate(page.content);
+      if (filterMode === 'flagged' && !hasBanner && !hasWmBanner) return false;
+      if (
+        filterMode === 'wikimedia' &&
+        !hasWmBanner &&
+        !analysis.findings.some(f => f.category === 'wikimedia_nao_permitido')
+      ) {
+        return false;
+      }
+      if (
+        filterMode === 'needs_attention' &&
+        !analysis.needsReevaluation &&
+        !hasBanner &&
+        !hasWmBanner
+      ) {
         return false;
       }
       if (q) {
@@ -122,32 +145,31 @@ export const BotPatrolPanel: React.FC = () => {
     });
   }, [liveAnalyses, filterMode, searchTerm]);
 
-  const handleRunScan = async (scope: 'recent' | 'all') => {
+  const handleRunScan = async (scope: 'recent' | 'all' | 'wikimedia') => {
     if (!isStaff || runningScan) return;
     setRunningScan(scope);
     setFeedback(null);
     setLastBatchSummary(null);
     try {
+      const onProgress = (done: number, total: number, currentTitle: string) => {
+        setScanProgress({ done, total, currentTitle });
+      };
       const summary =
         scope === 'recent'
-          ? await runRecentWikiBotScan({
-              actingUser: currentUser,
-              onProgress: (done, total, currentTitle) => {
-                setScanProgress({ done, total, currentTitle });
-              },
-            })
-          : await runFullWikiBotScan({
-              actingUser: currentUser,
-              onProgress: (done, total, currentTitle) => {
-                setScanProgress({ done, total, currentTitle });
-              },
-            });
+          ? await runRecentWikiBotScan({ actingUser: currentUser, onProgress })
+          : scope === 'wikimedia'
+          ? await runWikimediaWikiBotScan({ actingUser: currentUser, onProgress })
+          : await runFullWikiBotScan({ actingUser: currentUser, onProgress });
       setLastBatchSummary(summary);
+      const appName =
+        scope === 'recent'
+          ? 'PatrulhaRecentes.exe'
+          : scope === 'wikimedia'
+          ? `BotVerificadorWikimedia.exe (${WIKIMEDIA_BOT_UPDATE_ID})`
+          : 'PatrulhaCompleta.exe';
       setFeedback({
         type: 'ok',
-        text: `Aplicativo ${
-          scope === 'recent' ? 'PatrulhaRecentes.exe' : 'PatrulhaCompleta.exe'
-        } concluído: ${summary.scannedCount} artigos analisados, ${summary.flaggedNowCount} novo(s) marcado(s) com "O conteúdo tem que ser reavaliado", ${summary.notifiedCreatorsCount} criador(es) notificado(s) em sua página de discussão.`,
+        text: `Aplicativo ${appName} concluído: ${summary.scannedCount} artigos analisados, ${summary.flaggedNowCount} novo(s) sinalizado(s), ${summary.notifiedCreatorsCount} criador(es) notificado(s) em sua página de discussão.`,
       });
     } catch (err: unknown) {
       setFeedback({
@@ -157,6 +179,29 @@ export const BotPatrolPanel: React.FC = () => {
     } finally {
       setRunningScan(null);
       setScanProgress(null);
+    }
+  };
+
+  const handleClearWikimediaAlert = async (page: WikiPage) => {
+    if (!isStaff || busySlug) return;
+    setBusySlug(page.slug);
+    setFeedback(null);
+    try {
+      await clearWikimediaAlertFromArticle({
+        page,
+        actingUser: currentUser,
+      });
+      setFeedback({
+        type: 'ok',
+        text: `Alerta {{Alerta_Wikimedia}} (${WIKIMEDIA_BOT_UPDATE_ID}) removido de "${page.title}".`,
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Erro ao remover alerta Wikimedia.',
+      });
+    } finally {
+      setBusySlug(null);
     }
   };
 
@@ -219,19 +264,44 @@ export const BotPatrolPanel: React.FC = () => {
           <div className="flex items-center gap-2">
             <Bot className="w-5 h-5 text-rose-600 dark:text-rose-400" />
             <div>
-              <h2 className="text-base font-serif font-bold text-gray-900 dark:text-gray-100">
-                Patrulha Automática de Bots (WZM1.9.1DU.42)
+              <h2 className="text-base font-serif font-bold text-gray-900 dark:text-gray-100 flex flex-wrap items-center gap-2">
+                <span>Patrulha Automática de Bots</span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800">
+                  WZM1.9.1DU.42
+                </span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-800">
+                  {WIKIMEDIA_BOT_UPDATE_ID}
+                </span>
               </h2>
               <p className="text-[11px] text-gray-600 dark:text-gray-300">
-                Verificação contínua de <strong>duplicados</strong>, <strong>vandalismo</strong> e{' '}
-                <strong>artigos sem critério</strong> com inserção da predefinição superior{' '}
-                <code>{'{{Reavaliar_conteúdo}}'}</code> (&ldquo;O conteúdo tem que ser reavaliado&rdquo;) e
+                Verificação contínua de <strong>duplicados</strong>, <strong>vandalismo</strong>,{' '}
+                <strong>artigos sem critério</strong> e <strong>uso não permitido de dados da Wikimedia Foundation</strong>{' '}
+                com inserção de <code>{'{{Reavaliar_conteúdo}}'}</code> ou <code>{'{{Alerta_Wikimedia}}'}</code> e
                 notificação automática na discussão do autor (WZM1.9.1RP.42).
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!isStaff || Boolean(runningScan) || loading}
+              onClick={() => handleRunScan('wikimedia')}
+              className="px-3.5 py-2 rounded bg-orange-600 hover:bg-orange-700 text-white font-semibold flex items-center gap-1.5 shadow-2xs disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              title={`Executar BotVerificadorWikimedia.exe (${WIKIMEDIA_BOT_UPDATE_ID})`}
+            >
+              {runningScan === 'wikimedia' ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <ShieldAlert className="w-4 h-4" />
+              )}
+              <span>
+                {runningScan === 'wikimedia'
+                  ? 'Verificando Wikimedia...'
+                  : 'BotVerificadorWikimedia.exe'}
+              </span>
+            </button>
+
             <button
               type="button"
               disabled={!isStaff || Boolean(runningScan) || loading}
@@ -315,7 +385,7 @@ export const BotPatrolPanel: React.FC = () => {
       )}
 
       {/* Metrics Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         <div className="p-3 rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
           <div className="text-[10px] uppercase text-gray-500 font-semibold">Artigos (Main)</div>
           <div className="text-lg font-bold text-gray-900 dark:text-gray-100 mt-0.5">
@@ -324,10 +394,19 @@ export const BotPatrolPanel: React.FC = () => {
         </div>
         <div className="p-3 rounded border border-red-200 dark:border-red-900 bg-red-50/60 dark:bg-red-950/20">
           <div className="text-[10px] uppercase text-red-700 dark:text-red-300 font-semibold">
-            Com Banner no Topo
+            Com Banner
           </div>
           <div className="text-lg font-bold text-red-700 dark:text-red-300 mt-0.5">
             {stats.withBanner}
+          </div>
+        </div>
+        <div className="p-3 rounded border border-orange-300 dark:border-orange-900 bg-orange-50/70 dark:bg-orange-950/20">
+          <div className="text-[10px] uppercase text-orange-800 dark:text-orange-300 font-semibold flex items-center gap-1">
+            <ShieldAlert className="w-3 h-3 text-orange-600" />
+            Wikimedia
+          </div>
+          <div className="text-lg font-bold text-orange-700 dark:text-orange-300 mt-0.5">
+            {stats.wikimedia}
           </div>
         </div>
         <div className="p-3 rounded border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/20">
@@ -447,7 +526,18 @@ export const BotPatrolPanel: React.FC = () => {
                 : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300'
             }`}
           >
-            Sinalizados no Topo ({stats.withBanner})
+            Sinalizados no Topo ({stats.withBanner + stats.withWikimediaBanner})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterMode('wikimedia')}
+            className={`px-3 py-1.5 rounded border font-medium cursor-pointer ${
+              filterMode === 'wikimedia'
+                ? 'bg-orange-600 text-white border-orange-700'
+                : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300'
+            }`}
+          >
+            Alertas Wikimedia ({stats.wikimedia})
           </button>
           <button
             type="button"
@@ -506,6 +596,7 @@ export const BotPatrolPanel: React.FC = () => {
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
               {filteredItems.map(({ page, analysis }) => {
                 const hasBanner = hasReevaluationTemplate(page.content);
+                const hasWmBanner = hasWikimediaAlertTemplate(page.content);
                 return (
                   <tr key={page.slug} className="hover:bg-white dark:hover:bg-gray-800/40">
                     <td className="p-2.5 align-top">
@@ -532,12 +623,17 @@ export const BotPatrolPanel: React.FC = () => {
                                 className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
                                   f.category === 'vandalismo'
                                     ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+                                    : f.category === 'wikimedia_nao_permitido'
+                                    ? 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300 border border-orange-300 dark:border-orange-800'
                                     : f.category === 'duplicado'
                                     ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
                                     : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                                 }`}
                               >
                                 {f.bot}
+                                {f.category === 'wikimedia_nao_permitido'
+                                  ? ` · ${WIKIMEDIA_BOT_UPDATE_ID}`
+                                  : ''}
                               </span>
                             ))}
                           </div>
@@ -566,44 +662,64 @@ export const BotPatrolPanel: React.FC = () => {
                     </td>
 
                     <td className="p-2.5 align-top whitespace-nowrap">
-                      {hasBanner ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-300 dark:border-red-800 font-semibold text-[10px]">
-                          Ativa (&ldquo;O conteúdo tem que ser reavaliado&rdquo;)
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-gray-500">Não inserida</span>
-                      )}
+                      <div className="flex flex-col items-start gap-1">
+                        {hasWmBanner && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200 border border-orange-300 dark:border-orange-800 font-semibold text-[10px]">
+                            {'{{Alerta_Wikimedia}}'} · {WIKIMEDIA_BOT_UPDATE_ID}
+                          </span>
+                        )}
+                        {hasBanner ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-300 dark:border-red-800 font-semibold text-[10px]">
+                            Ativa (&ldquo;O conteúdo tem que ser reavaliado&rdquo;)
+                          </span>
+                        ) : !hasWmBanner ? (
+                          <span className="text-[11px] text-gray-500">Não inserida</span>
+                        ) : null}
+                      </div>
                     </td>
 
-                    <td className="p-2.5 align-top text-right whitespace-nowrap space-x-1.5">
-                      {hasBanner ? (
-                        <button
-                          type="button"
-                          disabled={!isStaff || busySlug === page.slug}
-                          onClick={() => handleClearBanner(page)}
-                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>Aprovar e Remover Banner</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!isStaff || busySlug === page.slug}
-                          onClick={() => {
-                            setManualFlagPage(page);
-                            setManualFlagType(
-                              analysis.needsReevaluation
-                                ? analysis.primaryCategoryLabel
-                                : 'Sem critério'
-                            );
-                            setManualFlagReason(analysis.combinedReason || '');
-                          }}
-                          className="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 font-medium text-[11px] cursor-pointer disabled:opacity-50"
-                        >
-                          Sinalizar Reavaliação
-                        </button>
-                      )}
+                    <td className="p-2.5 align-top text-right whitespace-nowrap">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {hasWmBanner && (
+                          <button
+                            type="button"
+                            disabled={!isStaff || busySlug === page.slug}
+                            onClick={() => handleClearWikimediaAlert(page)}
+                            className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-700 text-white font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Remover Alerta Wikimedia</span>
+                          </button>
+                        )}
+                        {hasBanner ? (
+                          <button
+                            type="button"
+                            disabled={!isStaff || busySlug === page.slug}
+                            onClick={() => handleClearBanner(page)}
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Aprovar e Remover Banner</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!isStaff || busySlug === page.slug}
+                            onClick={() => {
+                              setManualFlagPage(page);
+                              setManualFlagType(
+                                analysis.needsReevaluation
+                                  ? analysis.primaryCategoryLabel
+                                  : 'Sem critério'
+                              );
+                              setManualFlagReason(analysis.combinedReason || '');
+                            }}
+                            className="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 font-medium text-[11px] cursor-pointer disabled:opacity-50"
+                          >
+                            Sinalizar Reavaliação
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

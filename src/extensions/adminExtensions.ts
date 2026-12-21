@@ -171,3 +171,28 @@ export const botVerificadorCriteriosExtension: ExtensionDefinition = {
   },
 };
 
+export const botVerificadorWikimediaExtension: ExtensionDefinition = {
+  id: 'bot-verificador-wikimedia',
+  name: 'BotVerificadorWikimedia',
+  category: 'admin',
+  version: '1.14.0-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZW.14.C.111618.7EA'],
+  description:
+    'Aplicativo executável que verifica artigos em busca de possível uso não permitido de dados da Wikimedia Foundation (Wikipédia, Wikimedia Commons, Wikidata etc.) e insere o alerta {{Alerta_Wikimedia}} no topo.',
+  url: 'https://wikiwazzimagiygg.wazzimagiygg.com',
+  gitTag: 'WZW.14.C.111618.7EA',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PageSaveComplete', 'BotPatrolFullScan'],
+  exampleWikitext:
+    '{{Alerta_Wikimedia|motivo=Possível referência à Wikimedia Foundation detectada|bot=BotVerificadorWikimedia|id=WZW.14.C.111618.7EA}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotVerificadorWikimedia.exe',
+    executableScope: 'all',
+    botAgent: 'BotVerificadorWikimedia',
+    executableSizeKb: 312,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};

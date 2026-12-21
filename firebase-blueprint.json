@@ -258,7 +258,9 @@
         "license": { "type": "string", "maxLength": 100 },
         "timestamp": { "type": "string" },
         "width": { "type": "number" },
-        "height": { "type": "number" }
+        "height": { "type": "number" },
+        "isPaintProject": { "type": "boolean" },
+        "paintProjectJson": { "type": "string", "maxLength": 450000 }
       },
       "required": ["id", "title", "fileName", "url", "mimeType", "size", "uploadedBy", "timestamp"]
     },

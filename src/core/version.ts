@@ -20,6 +20,231 @@ export interface WzwSystemUpdateItem {
   registeredAt: string;
 }
 
+export interface UpdateFeatureSpec {
+  updateId: string;
+  date: string;
+  featureName: string;
+  kind: 'Editor / Mídia' | 'Parser / Wikitexto' | 'Bot / Verificação' | 'Segurança / Auth' | 'Governança / Sistema' | 'Importação / Dados' | 'Interface / Versão';
+  routeSlug?: string;
+  routeLabel?: string;
+  specification: string;
+  extensionId?: string;
+}
+
+export const WZW_15_C_UPDATES: WzwSystemUpdateItem[] = [
+  {
+    code: 'WZW.15.C.1558.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Especificar recursos implementados pelo ID Update',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '21/12/2026, 15:58',
+  },
+  {
+    code: 'WZW.15.C.155754.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Insira a opção de redimensionar a imagem',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '21/12/2026, 15:57',
+  },
+  {
+    code: 'WZW.15.C.1557.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implemente o aplicativo de editor de imagens, presente no diretório (https://github.com/WazzimaGiygg/Gerenciador-do-Ecossistema-WazzimaGiygg) para poder ser anexado no banco de dados e usado nos artigos e páginas, o json que é o arquivo de imagem exportado',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '21/12/2026, 15:57',
+  },
+];
+
+export const UPDATE_FEATURE_SPECS: UpdateFeatureSpec[] = [
+  {
+    updateId: 'WZW.15.C.1558.7EA',
+    date: '21/12/2026',
+    featureName: 'Catálogo de Especificação de Recursos por ID Update',
+    kind: 'Interface / Versão',
+    routeSlug: 'Especial:Versão',
+    routeLabel: 'Especial:Versão',
+    specification:
+      'Tabela pesquisável e filtrável que mapeia cada ID Update ao recurso implementado, categoria técnica, extensão associada e atalho direto para a página correspondente. Também exibido em selos no índice de páginas especiais.',
+  },
+  {
+    updateId: 'WZW.15.C.155754.7EA',
+    date: '21/12/2026',
+    featureName: 'Redimensionamento de Imagens (Editor, Upload, Ficheiro e Parser)',
+    kind: 'Parser / Wikitexto',
+    routeSlug: 'Especial:Carregar_arquivo',
+    routeLabel: 'Especial:Carregar_arquivo',
+    specification:
+      'Controles visuais de largura/altura (presets 120–800px, controle deslizante e campo customizado px ou LxApx) no modal de inserção de imagem do editor, redimensionamento real de pixels em canvas antes do upload, ajuste de tela/escala no Editor de Imagens e renderização fiel de WIDTHpx / WIDTHxHEIGHTpx no parser e em páginas Ficheiro:.',
+    extensionId: 'upload-wizard',
+  },
+  {
+    updateId: 'WZW.15.C.1557.7EA',
+    date: '21/12/2026',
+    featureName: 'Editor de Imagens WazzimaGiygg (wazzima-paint-json/v1)',
+    kind: 'Editor / Mídia',
+    routeSlug: 'Especial:Editor_de_Imagens',
+    routeLabel: 'Especial:Editor_de_Imagens',
+    specification:
+      'Aplicativo Paint portado de Gerenciador-do-Ecossistema-WazzimaGiygg (lápis, pincel, borracha, balde flood fill, conta-gotas, texto, formas, seleção/movimento, rotação/espelhamento, desfazer/refazer, paleta clássica, exportação PNG/JPG/GIF/JSON). Permite anexar o arquivo .json exportado diretamente em wiki_files no Firestore com pré-visualização raster automática, usar em artigos via [[Ficheiro:Nome.json|thumb|...]] e reabrir para edição.',
+    extensionId: 'wazzima-image-editor',
+  },
+  {
+    updateId: 'WZW.14.C.111644.7EA',
+    date: '20/12/2026',
+    featureName: 'Exibição de IDs de Atualização com Cópia Rápida',
+    kind: 'Interface / Versão',
+    routeSlug: 'Especial:Extensões',
+    routeLabel: 'Especial:Extensões',
+    specification:
+      'Badges clicáveis de cópia de ID Update nas telas de versão, extensões, bots e recursos implementados.',
+  },
+  {
+    updateId: 'WZW.14.C.111618.7EA',
+    date: '20/12/2026',
+    featureName: 'Bot Verificador Wikimedia Foundation',
+    kind: 'Bot / Verificação',
+    routeSlug: 'Especial:Administração',
+    routeLabel: 'Especial:Administração',
+    specification:
+      'Bot executável (recentes e varredura completa) que detecta uso não permitido de dados/conteúdo da Wikimedia Foundation e aplica automaticamente {{Alerta_Wikimedia}}.',
+    extensionId: 'bot-verificador-wikimedia',
+  },
+  {
+    updateId: 'WZW.14.C.111610.7EA',
+    date: '20/12/2026',
+    featureName: 'Predefinição de Vídeo YouTube Segura (Click-to-Load)',
+    kind: 'Parser / Wikitexto',
+    routeSlug: 'Especial:Predefinições',
+    routeLabel: 'Especial:Predefinições',
+    specification:
+      'Predefinição {{YouTube}} e assistente no editor de artigos para incorporar URLs do YouTube com carregamento sob demanda (youtube-nocookie.com).',
+    extensionId: 'templates-transclusion',
+  },
+  {
+    updateId: 'WZW.13.C.1112.7EA',
+    date: '19/12/2026',
+    featureName: 'Correções de PWA, COOP e Rotas TOTP Resilientes',
+    kind: 'Segurança / Auth',
+    routeSlug: 'Especial:Aplicativo',
+    routeLabel: 'Especial:Aplicativo',
+    specification:
+      'Ajuste do prompt de instalação PWA (beforeinstallprompt), cabeçalho Cross-Origin-Opener-Policy para popup de login e fallback em cliente para verificação 2FA TOTP.',
+    extensionId: 'pwa-app',
+  },
+  {
+    updateId: 'WZW.13.C.1110.7EA',
+    date: '19/12/2026',
+    featureName: 'Autenticação Google Authenticator (2FA TOTP Web Crypto)',
+    kind: 'Segurança / Auth',
+    specification:
+      'Validação TOTP compatível com deploy estático via Web Crypto API, tolerância a diferença de relógio e renovação automática de sessão.',
+  },
+  {
+    updateId: 'WZW.C.C.2144.7EA',
+    date: '12/12/2026',
+    featureName: 'Endurecimento de Segurança e Regras Firestore',
+    kind: 'Segurança / Auth',
+    routeSlug: 'Especial:Banco_de_Dados',
+    routeLabel: 'Especial:Banco_de_Dados',
+    specification:
+      'Regras restritas por esquema, sanitização HTML/URL contra XSS, validação de uploads raster e proteção de rotas administrativas.',
+  },
+  {
+    updateId: 'WZW.C.C.2137.7EA',
+    date: '12/12/2026',
+    featureName: 'Catálogo Expandido de Infoboxes Wiki',
+    kind: 'Parser / Wikitexto',
+    routeSlug: 'Especial:Predefinições',
+    routeLabel: 'Especial:Predefinições',
+    specification:
+      'Novos modelos de infobox estruturados cadastrados para artigos enciclopédicos e páginas de usuário.',
+    extensionId: 'templates-transclusion',
+  },
+  {
+    updateId: 'WZM1.9.1DU.42',
+    date: '10/12/2026',
+    featureName: 'Bots Anti-Duplicados, Anti-Vandalismo e Critérios',
+    kind: 'Bot / Verificação',
+    routeSlug: 'Especial:Administração',
+    routeLabel: 'Especial:Administração',
+    specification:
+      'Automação de patrulha editorial com marcação superior "O conteúdo tem que ser reavaliado".',
+  },
+  {
+    updateId: 'WZM1.9.1RP.42',
+    date: '10/12/2026',
+    featureName: 'Notificações Automáticas na Discussão do Usuário',
+    kind: 'Governança / Sistema',
+    routeSlug: 'Especial:Conselho_de_Arbitragem',
+    routeLabel: 'Especial:Conselho_de_Arbitragem',
+    specification:
+      'Alertas automáticos ao criador de páginas e contas afetadas por decisões administrativas, CheckUser, ArbCom ou UCoC.',
+    extensionId: 'echo',
+  },
+  {
+    updateId: 'WC5.07.1KW.00',
+    date: '10/12/2026',
+    featureName: 'Importador Científico e Dados Gerais (CSV/JSON/XML/MD)',
+    kind: 'Importação / Dados',
+    routeSlug: 'Especial:Importar_dados',
+    routeLabel: 'Especial:Importar_dados',
+    specification:
+      'Importação de artigos científicos e dados estruturados diretamente para páginas Wiki com referências padronizadas.',
+    extensionId: 'general-data-importer',
+  },
+];
+
+export const WZW_14_C_UPDATES: WzwSystemUpdateItem[] = [
+  {
+    code: 'WZW.14.C.111644.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Exibição de cada ID de atualização, na melhoria implementadas no Wiki-site',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '20/12/2026, 11:16',
+  },
+  {
+    code: 'WZW.14.C.111618.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implementação de bot para verificação e inserção de alerta sobre possível uso não permitido de dados da Wikimedia Foundation que não é permitido no ecossistema WazzimaGiygg',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '20/12/2026, 11:16',
+  },
+  {
+    code: 'WZW.14.C.111610.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implementação de pré definição para inserir URL do Youtube nos artigos para abrir o player',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '20/12/2026, 11:16',
+  },
+  {
+    code: 'WZW.14.C.1116.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implementação de pré definição para inserir URL do Youtube nos artigos para abrir o player',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '20/12/2026, 11:15',
+  },
+  {
+    code: 'WZW.14.C.1115.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implementação de pré definição para inserir URL do Youtube nos artigos para abrir o player',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '20/12/2026, 11:15',
+  },
+];
+
 export const WZW_13_C_UPDATES: WzwSystemUpdateItem[] = [
   {
     code: 'WZW.13.C.1112.7EA',

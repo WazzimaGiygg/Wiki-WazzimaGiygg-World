@@ -13509,6 +13509,60 @@ Predefinição inserida no topo de artigos sinalizados automaticamente pelos bot
 </noinclude>`,
   },
   {
+    slug: 'Predefinição:Alerta_Wikimedia',
+    title: 'Predefinição:Alerta Wikimedia',
+    revId: 'rev_wp_tpl_alerta_wikimedia_wzw14c',
+    summary: 'Banner automático inserido pelo BotVerificadorWikimedia sobre possível uso não permitido de dados da Wikimedia Foundation (WZW.14.C.111618.7EA)',
+    extraCategories: ['Predefinições de manutenção', 'Predefinições de administração e burocratas'],
+    content: `<includeonly><div class="my-3 p-3.5 rounded border border-amber-500 dark:border-amber-700 border-l-[6px] border-l-amber-600 bg-amber-50/95 dark:bg-amber-950/45 text-xs text-amber-950 dark:text-amber-100"><div class="font-bold text-sm text-amber-900 dark:text-amber-200">Alerta de Conformidade: Possível uso de dados da Wikimedia Foundation <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-200 dark:bg-amber-900">WZW.14.C.111618.7EA</span></div><div>O uso de dados da Wikimedia Foundation não é permitido no ecossistema WazzimaGiygg. '''Motivo:''' {{{motivo|{{{1|Referência detectada automaticamente.}}}}}}</div></div></includeonly><noinclude>
+Predefinição inserida pelo '''BotVerificadorWikimedia''' (ID de atualização: <code>WZW.14.C.111618.7EA</code>) quando um artigo contém links, menções ou indícios de conteúdo oriundo da Wikimedia Foundation (Wikipédia, Wikimedia Commons, Wikidata etc.), cujo uso não é permitido no ecossistema WazzimaGiygg.
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{Alerta_Wikimedia
+| motivo = Descrição da ocorrência detectada
+| termos = wikipedia.org, Wikimedia Commons
+| bot = BotVerificadorWikimedia
+| data = 20/12/2026
+| id = WZW.14.C.111618.7EA
+}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+[[Categoria:Predefinições de manutenção]]
+[[Categoria:Predefinições de administração e burocratas]]
+</noinclude>`,
+  },
+  {
+    slug: 'Predefinição:YouTube',
+    title: 'Predefinição:YouTube',
+    revId: 'rev_wp_tpl_youtube_player_wzw14c',
+    summary: 'Predefinição para inserir URL do YouTube nos artigos e abrir o player incorporado seguro (WZW.14.C.111610.7EA / WZW.14.C.1116.7EA / WZW.14.C.1115.7EA)',
+    extraCategories: ['Predefinições do WikiWazzimaGiygg'],
+    content: `<noinclude>
+Predefinição oficial para incorporar um player de vídeo do YouTube nos artigos do '''WikiWazzimaGiygg''' (IDs de atualização: <code>WZW.14.C.111610.7EA</code>, <code>WZW.14.C.1116.7EA</code>, <code>WZW.14.C.1115.7EA</code>).
+
+Aceita apenas URLs oficiais (<code>youtube.com/watch?v=...</code>, <code>youtu.be/...</code>, <code>youtube.com/shorts/...</code>) ou o identificador de 11 caracteres do vídeo. O player carrega sob demanda com privacidade aprimorada (<code>youtube-nocookie.com</code>).
+
+== Uso ==
+<syntaxhighlight lang="text">
+{{YouTube
+| url = https://www.youtube.com/watch?v=ID_DO_VIDEO
+| titulo = Título exibido no player
+| legenda = Fonte ou descrição opcional
+| inicio = 1m30s
+}}
+</syntaxhighlight>
+
+Forma curta (parâmetros posicionais):
+<syntaxhighlight lang="text">
+{{YouTube|https://youtu.be/ID_DO_VIDEO|Título do vídeo}}
+</syntaxhighlight>
+
+[[Categoria:Predefinições do WikiWazzimaGiygg]]
+</noinclude>`,
+  },
+  {
     slug: 'Predefinição:Notificação_administrativa',
     title: 'Predefinição:Notificação administrativa',
     revId: 'rev_wp_tpl_notificacao_administrativa_wzm19',

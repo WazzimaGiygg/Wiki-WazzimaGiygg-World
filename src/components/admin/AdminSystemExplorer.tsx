@@ -41,7 +41,11 @@ import {
   ADMIN_DISCUSSION_CATEGORY_LABELS,
   subscribeToAdminDiscussions,
 } from '../../services/adminDiscussionService';
-import { hasReevaluationTemplate } from '../../services/botVerificationService';
+import {
+  hasReevaluationTemplate,
+  hasWikimediaAlertTemplate,
+  WIKIMEDIA_BOT_UPDATE_ID,
+} from '../../services/botVerificationService';
 import {
   BACKUP_COLLECTION_CATALOG,
   getFirebaseProjectMeta,
@@ -778,6 +782,12 @@ export const AdminSystemExplorer: React.FC<AdminSystemExplorerProps> = ({
         title: 'Bot Verificador de Critérios',
         desc: 'Avalia estrutura enciclopédica mínima, tamanho e qualidade de artigos recém-publicados.',
       },
+      {
+        id: 'wikimedia',
+        fileName: 'BotVerificadorWikimedia.bot',
+        title: `Bot Verificador Wikimedia (${WIKIMEDIA_BOT_UPDATE_ID})`,
+        desc: `Detecta possível uso não permitido de dados ou links da Wikimedia Foundation e insere {{Alerta_Wikimedia}} no topo do artigo (${WIKIMEDIA_BOT_UPDATE_ID}).`,
+      },
     ];
 
     for (const bot of botExecutables) {
@@ -791,15 +801,17 @@ export const AdminSystemExplorer: React.FC<AdminSystemExplorerProps> = ({
         typeLabel: 'Executável de Bot',
         statusKey: 'pronto',
         statusLabel: 'Pronto para executar',
-        statusTone: 'blue',
-        requesterOrAuthor: 'Sistema de Patrulha',
+        statusTone: bot.id === 'wikimedia' ? 'amber' : 'blue',
+        requesterOrAuthor:
+          bot.id === 'wikimedia' ? `Update ${WIKIMEDIA_BOT_UPDATE_ID}` : 'Sistema de Patrulha',
         targetOrParty: `${allPages.length} página(s) indexadas`,
         createdAt: nowIso,
         sizeKb: estimateSizeKb([bot.fileName, bot.title, bot.desc]) + 18,
         summaryText: bot.desc,
         secondaryLabel: 'Execução',
         secondaryText: 'Abra o painel completo de Patrulha de Bots para iniciar a varredura.',
-        metaLine: 'Aplicativo executável',
+        metaLine:
+          bot.id === 'wikimedia' ? `Update ${WIKIMEDIA_BOT_UPDATE_ID}` : 'Aplicativo executável',
         targetTab: 'bots',
         rawId: bot.id,
       });
@@ -829,6 +841,33 @@ export const AdminSystemExplorer: React.FC<AdminSystemExplorerProps> = ({
         targetTab: 'bots',
         wikiPageSlug: page.slug,
         rawId: page.slug,
+      });
+    }
+
+    const wikimediaAlertPages = allPages.filter(p => hasWikimediaAlertTemplate(p.content));
+    for (const page of wikimediaAlertPages) {
+      docs.push({
+        id: `bot_wma:${page.slug}`,
+        folderId: 'sistema/administracao/bots',
+        kind: 'bot_relatorio',
+        fileName: `WMA_${sanitizeFileSegment(page.slug)}.wma`,
+        extension: '.wma',
+        title: `Alerta Wikimedia: ${page.title}`,
+        typeLabel: `Conformidade (${WIKIMEDIA_BOT_UPDATE_ID})`,
+        statusKey: 'aberto',
+        statusLabel: 'Revisão Wikimedia',
+        statusTone: 'rose',
+        requesterOrAuthor: `BotVerificadorWikimedia (${WIKIMEDIA_BOT_UPDATE_ID})`,
+        targetOrParty: page.slug,
+        createdAt: page.updatedAt || nowIso,
+        sizeKb: estimateSizeKb([page.title, page.content.slice(0, 800)]),
+        summaryText: `Artigo com alerta {{Alerta_Wikimedia}} inserido por possível uso não permitido de dados da Wikimedia Foundation (${WIKIMEDIA_BOT_UPDATE_ID}).`,
+        secondaryLabel: 'Prévia do conteúdo',
+        secondaryText: page.content.slice(0, 320),
+        metaLine: `Update ${WIKIMEDIA_BOT_UPDATE_ID} · ${page.slug}`,
+        targetTab: 'bots',
+        wikiPageSlug: page.slug,
+        rawId: `${WIKIMEDIA_BOT_UPDATE_ID}:${page.slug}`,
       });
     }
 
