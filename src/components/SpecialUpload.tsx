@@ -88,6 +88,10 @@ export const SpecialUpload: React.FC = () => {
       setUploadError('Por segurança da wiki, selecione uma imagem raster válida (PNG, JPG, GIF, WebP, AVIF) ou arquivo .json do Editor de Imagens.');
       return;
     }
+    if (!isJsonPaint && !isBlazePlanActive) {
+      setUploadError('O envio de imagens raster (PNG, JPG, GIF, WebP, AVIF) requer o Plano Blaze ativado na extensão UploadWizard. Projetos .json do Editor de Imagens podem ser anexados livremente.');
+      return;
+    }
 
     if (file.size > 10 * 1024 * 1024) {
       setUploadError('O arquivo excede o limite máximo permitido de 10 MB.');
@@ -208,8 +212,9 @@ export const SpecialUpload: React.FC = () => {
       return;
     }
 
-    if (!isBlazePlanActive) {
-      setUploadError('O Plano Blaze do Firebase não está ativado na conta pelo administrador. Ative-o antes de enviar.');
+    const isJsonUpload = Boolean(preparedMeta?.isPaintProject);
+    if (!isJsonUpload && !isBlazePlanActive) {
+      setUploadError('O Plano Blaze do Firebase não está ativado na conta pelo administrador. Para imagens raster ative-o antes de enviar, ou anexe um arquivo .json do Editor de Imagens.');
       return;
     }
 
@@ -289,7 +294,7 @@ export const SpecialUpload: React.FC = () => {
             ) : (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-semibold text-[11px]">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                <span>Upload Desativado (Requer Plano Blaze)</span>
+                <span>Raster requer Blaze • .JSON liberado</span>
               </span>
             )}
           </div>
@@ -335,10 +340,10 @@ export const SpecialUpload: React.FC = () => {
                 <span>Upload de Arquivos Condicionado ao Plano Blaze (Extensão 5.0.0.XL.1)</span>
               </h2>
               <p className="text-gray-700 dark:text-gray-300 text-xs leading-relaxed">
-                A extensão de carregamento de arquivos (<code>UploadWizard 5.0.0.XL.1</code>) requer que o <strong>Plano Blaze do Firebase</strong> esteja ativado na conta pelo administrador antes de liberar envios na <strong>WikiWazzimaGiygg</strong>.
+                O envio de <strong>imagens raster</strong> (<code>PNG, JPG, GIF, WebP, AVIF</code>) pela extensão <code>UploadWizard 5.0.0.XL.1</code> requer que o <strong>Plano Blaze do Firebase</strong> esteja ativado. Já os arquivos <strong><code>.json</code> exportados do Editor de Imagens</strong> (<code>wazzima-paint-json/v1</code>) são salvos diretamente no Firestore e já podem ser anexados abaixo!
               </p>
               <p className="text-[11px] text-gray-600 dark:text-gray-400">
-                Assim que o administrador habilitar o Plano Blaze na extensão, o carregamento em <code>Especial:Carregar_arquivo</code> e no editor de artigos é liberado instantaneamente em tempo real.
+                Assim que o administrador habilitar o Plano Blaze na extensão, o carregamento de imagens raster em <code>Especial:Carregar_arquivo</code> e no editor de artigos é liberado instantaneamente em tempo real.
               </p>
             </div>
           </div>
@@ -473,15 +478,14 @@ export const SpecialUpload: React.FC = () => {
         </div>
       )}
 
-      {/* UPLOAD FORM (ACTIVE ONLY WHEN BLAZE PLAN IS ENABLED) */}
-      {isBlazePlanActive && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column: Upload Form */}
-          <div className="lg:col-span-7 bg-white dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded-lg p-5 shadow-xs space-y-4">
-            <h2 className="text-base font-serif font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 pb-2 border-b border-gray-200 dark:border-gray-800">
-              <Upload className="w-4 h-4 text-blue-600" />
-              <span>Enviar Nova Imagem</span>
-            </h2>
+      {/* UPLOAD FORM (RASTER REQUIRES BLAZE; .JSON PAINT PROJECTS ALWAYS AVAILABLE) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column: Upload Form */}
+        <div className="lg:col-span-7 bg-white dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded-lg p-5 shadow-xs space-y-4">
+          <h2 className="text-base font-serif font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 pb-2 border-b border-gray-200 dark:border-gray-800">
+            <Upload className="w-4 h-4 text-blue-600" />
+            <span>{isBlazePlanActive ? 'Enviar Nova Imagem ou .JSON' : 'Anexar Imagem .JSON do Editor'}</span>
+          </h2>
 
             {uploadError && (
               <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-200 rounded text-xs flex items-center gap-2">
@@ -506,7 +510,7 @@ export const SpecialUpload: React.FC = () => {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileChange}
-                  accept="image/png,image/jpeg,image/gif,image/webp,image/avif,.json,application/json"
+                  accept={isBlazePlanActive ? 'image/png,image/jpeg,image/gif,image/webp,image/avif,.json,application/json' : '.json,application/json'}
                   className="hidden"
                 />
 
@@ -543,10 +547,14 @@ export const SpecialUpload: React.FC = () => {
                       <Image className="w-6 h-6" />
                     </div>
                     <div className="font-medium text-gray-800 dark:text-gray-200">
-                      Arraste uma imagem ou .json aqui ou clique para selecionar
+                      {isBlazePlanActive
+                        ? 'Arraste uma imagem ou .json aqui ou clique para selecionar'
+                        : 'Arraste um arquivo .json do Editor de Imagens ou clique para selecionar'}
                     </div>
                     <p className="text-[11px] text-gray-500">
-                      Formatos aceitos: PNG, JPG, GIF, WebP, AVIF e .JSON (Editor de Imagens) — Máximo 10 MB
+                      {isBlazePlanActive
+                        ? 'Formatos aceitos: PNG, JPG, GIF, WebP, AVIF e .JSON (Editor de Imagens) — Máximo 10 MB'
+                        : 'Modo sem Blaze: .JSON (wazzima-paint-json/v1) liberado diretamente no Firestore'}
                     </p>
                   </div>
                 )}
@@ -762,11 +770,15 @@ export const SpecialUpload: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-1">
+              <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-1">
                   <div className="font-bold text-gray-900 dark:text-gray-100">Status do Sistema:</div>
                   <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-medium">
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>UploadWizard (v5.0.0.XL.1) ativo via Plano Blaze no Firebase</span>
+                    <span>
+                      {isBlazePlanActive
+                        ? 'UploadWizard (v5.0.0.XL.1) ativo via Plano Blaze no Firebase'
+                        : 'Anexo de projetos .JSON (wazzima-paint-json/v1) ativo diretamente no Firestore'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -788,7 +800,6 @@ export const SpecialUpload: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
 
       {/* RECENT UPLOADED MEDIA GALLERY */}
       <div className="bg-white dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded-lg p-5 shadow-xs space-y-4">

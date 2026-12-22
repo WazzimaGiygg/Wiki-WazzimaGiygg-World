@@ -77,6 +77,7 @@ import {
   WIKI_IMAGE_WIDTH_PRESETS,
 } from '../utils/paintProject';
 import { cleanCategoryName } from '../utils/categoryUtils';
+import { OPEN_PAINT_FILE_STORAGE_KEY } from './SpecialImageEditor';
 
 interface EditViewProps {
   page: WikiPage | null;
@@ -244,12 +245,21 @@ export const EditView: React.FC<EditViewProps> = ({
   }, [showImageModal, selectedFileName]);
 
   const handleSelectModalFile = async (file: File) => {
+    const isJsonPaint = /\.json$/i.test(file.name) || file.type === 'application/json';
+    if (!isJsonPaint && !isBlazePlanActive) {
+      setUploadFile(null);
+      setUploadPreview(null);
+      setUploadPreparedMeta(null);
+      setUploadError(
+        'O upload de imagens raster (PNG/JPG/WebP/GIF) requer o Plano Blaze ativo. Arquivos .json do Editor de Imagens podem ser anexados diretamente no Firestore mesmo sem o Plano Blaze.'
+      );
+      return;
+    }
     setUploadFile(file);
     setUploadError(null);
     setUploadPreparedMeta(null);
     const clean = file.name.replace(/\s+/g, '_');
     setUploadTitle(clean);
-    const isJsonPaint = /\.json$/i.test(file.name) || file.type === 'application/json';
     try {
       if (isJsonPaint) {
         const prepared = await preparePaintJsonForWikiUpload(file);
@@ -310,12 +320,13 @@ export const EditView: React.FC<EditViewProps> = ({
   };
 
   const handleQuickUploadAndInsert = async () => {
-    if (!isBlazePlanActive) {
-      setUploadError('O upload de imagens está bloqueado porque o Plano Blaze não está ativado na extensão UploadWizard 5.0.0.XL.1.');
+    const isJsonProject = Boolean(uploadPreparedMeta?.isPaintProject);
+    if (!isJsonProject && !isBlazePlanActive) {
+      setUploadError('O upload de imagens raster está bloqueado porque o Plano Blaze não está ativado na extensão UploadWizard 5.0.0.XL.1. Arquivos .json do Editor de Imagens estão liberados.');
       return;
     }
     if (!uploadFile || !uploadPreview) {
-      setUploadError('Selecione um arquivo de imagem para carregar.');
+      setUploadError('Selecione um arquivo de imagem ou .json para carregar.');
       return;
     }
     if (currentUser.isAnonymous) {
@@ -2748,9 +2759,9 @@ export const EditView: React.FC<EditViewProps> = ({
                       </span>
                     </div>
                     <p className="leading-relaxed">
-                      Conforme a arquitetura do Wiki, a extensão{' '}
-                      <code>UploadWizard</code> (<code>5.0.0.XL.1</code>) requer que o{' '}
-                      <strong>Plano Blaze do Firebase</strong> esteja habilitado na conta pelo administrador antes do envio de ficheiros.
+                      O envio de <strong>imagens raster (PNG/JPG/WebP/GIF)</strong> via <code>UploadWizard</code> (<code>5.0.0.XL.1</code>) requer o{' '}
+                      <strong>Plano Blaze do Firebase</strong> habilitado pelo administrador. Projetos{' '}
+                      <strong>.JSON do Editor de Imagens</strong> (<code>wazzima-paint-json/v1</code>) são gravados diretamente no Firestore e já estão liberados.
                     </p>
                   </div>
                 </div>
@@ -2817,17 +2828,14 @@ export const EditView: React.FC<EditViewProps> = ({
               <button
                 type="button"
                 onClick={() => setImageModalTab('upload')}
-                disabled={!isBlazePlanActive}
                 className={`px-3 py-2 font-medium border-b-2 cursor-pointer transition-colors flex items-center gap-1.5 ${
                   imageModalTab === 'upload'
                     ? 'border-[#3366cc] text-[#0645ad] dark:text-[#6ba4ff]'
-                    : !isBlazePlanActive
-                    ? 'border-transparent text-gray-400 cursor-not-allowed opacity-60'
                     : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900'
                 }`}
               >
                 <UploadCloud className="w-3.5 h-3.5" />
-                <span>1. Carregar Arquivo {isBlazePlanActive ? '' : '(Requer Blaze)'}</span>
+                <span>1. Carregar Arquivo {isBlazePlanActive ? '' : '(.JSON livre)'}</span>
               </button>
 
               <button
@@ -2868,120 +2876,125 @@ export const EditView: React.FC<EditViewProps> = ({
               {/* TAB 1: UPLOAD NOVO ARQUIVO */}
               {imageModalTab === 'upload' && (
                 <div className="space-y-4">
-                  {isBlazePlanActive ? (
-                    <>
-                      <input
-                        ref={modalFileInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif,image/avif,.json,application/json"
-                        className="hidden"
-                        onChange={e => {
-                          const file = e.target.files?.[0];
-                          if (file) handleSelectModalFile(file);
-                        }}
-                      />
+                  <input
+                    ref={modalFileInputRef}
+                    type="file"
+                    accept={
+                      isBlazePlanActive
+                        ? 'image/png,image/jpeg,image/webp,image/gif,image/avif,.json,application/json'
+                        : '.json,application/json'
+                    }
+                    className="hidden"
+                    onChange={e => {
+                      const file = e.target.files?.[0];
+                      if (file) handleSelectModalFile(file);
+                    }}
+                  />
 
-                      {!uploadFile ? (
-                        <div
-                          onClick={() => modalFileInputRef.current?.click()}
-                          className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-6 text-center hover:bg-gray-50 dark:hover:bg-gray-800/60 cursor-pointer transition-colors"
-                        >
-                          <UploadCloud className="w-8 h-8 mx-auto text-blue-600 dark:text-blue-400 mb-2" />
-                          <div className="font-semibold text-gray-800 dark:text-gray-200">
-                            Clique para selecionar uma imagem ou arquivo .json do Editor
-                          </div>
-                          <div className="text-[11px] text-gray-500 mt-1">
-                            Formatos suportados: PNG, JPG, WebP, GIF, AVIF e .JSON (wazzima-paint-json/v1) — máx. 10MB
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex gap-4 p-3 bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-lg items-center">
-                          {uploadPreview && (
-                            <div className="w-20 h-20 shrink-0 bg-white dark:bg-black rounded border border-gray-300 dark:border-gray-600 p-1 flex items-center justify-center overflow-hidden">
-                              <img
-                                src={uploadPreview}
-                                alt="Preview"
-                                className="max-w-full max-h-full object-contain"
-                              />
-                            </div>
-                          )}
-                          <div className="flex-1 space-y-1">
-                            <div className="font-medium text-gray-800 dark:text-gray-200 truncate">
-                              {uploadFile.name}
-                            </div>
-                            <div className="text-[11px] text-gray-500">
-                              {((uploadPreparedMeta?.sizeBytes ?? uploadFile.size) / 1024).toFixed(1)} KB •{' '}
-                              {uploadPreparedMeta?.mimeType || uploadFile.type || 'Imagem'}
-                              {uploadPreparedMeta?.width && uploadPreparedMeta?.height
-                                ? ` • ${uploadPreparedMeta.width}×${uploadPreparedMeta.height}px`
-                                : ''}
-                              {uploadPreparedMeta?.wasCompressed ? ' • Otimizada para Firestore' : ''}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setUploadFile(null);
-                                setUploadPreview(null);
-                                setUploadPreparedMeta(null);
-                              }}
-                              className="text-red-600 dark:text-red-400 hover:underline cursor-pointer text-[11px]"
-                            >
-                              Trocar imagem
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {uploadFile && (
-                        <div className="space-y-3">
-                          <div>
-                            <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                              Nome canônico de destino na Wiki (com extensão)
-                            </label>
-                            <input
-                              type="text"
-                              value={uploadTitle}
-                              onChange={e => setUploadTitle(e.target.value)}
-                              className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 font-mono text-xs"
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                Legenda exibida no artigo
-                              </label>
-                              <input
-                                type="text"
-                                value={imageCaption}
-                                onChange={e => setImageCaption(e.target.value)}
-                                placeholder="Ex: Vista panorâmica do castelo"
-                                className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-xs"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                Alinhamento na página
-                              </label>
-                              <select
-                                value={imageAlign}
-                                onChange={e => setImageAlign(e.target.value as any)}
-                                className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-xs"
-                              >
-                                <option value="right">Direita (Padrão MediaWiki)</option>
-                                <option value="left">Esquerda</option>
-                                <option value="center">Centro</option>
-                                <option value="none">Sem alinhamento</option>
-                              </select>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </>
+                  {!uploadFile ? (
+                    <div
+                      onClick={() => modalFileInputRef.current?.click()}
+                      className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-6 text-center hover:bg-gray-50 dark:hover:bg-gray-800/60 cursor-pointer transition-colors"
+                    >
+                      <UploadCloud className="w-8 h-8 mx-auto text-blue-600 dark:text-blue-400 mb-2" />
+                      <div className="font-semibold text-gray-800 dark:text-gray-200">
+                        {isBlazePlanActive
+                          ? 'Clique para selecionar uma imagem ou arquivo .json do Editor'
+                          : 'Clique para anexar um arquivo .json exportado do Editor de Imagens'}
+                      </div>
+                      <div className="text-[11px] text-gray-500 mt-1">
+                        {isBlazePlanActive
+                          ? 'Formatos suportados: PNG, JPG, WebP, GIF, AVIF e .JSON (wazzima-paint-json/v1) — máx. 10MB'
+                          : 'Modo sem Plano Blaze: apenas arquivos .JSON (wazzima-paint-json/v1) gravados diretamente no Firestore.'}
+                      </div>
+                    </div>
                   ) : (
-                    <div className="text-center py-6 text-gray-500">
-                      O upload direto está desativado nesta wiki porque o Plano Blaze da extensão está desligado. Use a aba "Ficheiros do Wiki" ou "Inserção Manual".
+                    <div className="flex gap-4 p-3 bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-lg items-center">
+                      {uploadPreview && (
+                        <div className="w-20 h-20 shrink-0 bg-white dark:bg-black rounded border border-gray-300 dark:border-gray-600 p-1 flex items-center justify-center overflow-hidden">
+                          <img
+                            src={uploadPreview}
+                            alt="Preview"
+                            className="max-w-full max-h-full object-contain"
+                          />
+                        </div>
+                      )}
+                      <div className="flex-1 space-y-1">
+                        <div className="font-medium text-gray-800 dark:text-gray-200 truncate flex items-center gap-1.5">
+                          <span className="truncate">{uploadFile.name}</span>
+                          {uploadPreparedMeta?.isPaintProject && (
+                            <span className="shrink-0 px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-mono text-[10px]">
+                              JSON
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-gray-500">
+                          {((uploadPreparedMeta?.sizeBytes ?? uploadFile.size) / 1024).toFixed(1)} KB •{' '}
+                          {uploadPreparedMeta?.mimeType || uploadFile.type || 'Imagem'}
+                          {uploadPreparedMeta?.width && uploadPreparedMeta?.height
+                            ? ` • ${uploadPreparedMeta.width}×${uploadPreparedMeta.height}px`
+                            : ''}
+                          {uploadPreparedMeta?.wasCompressed ? ' • Otimizada para Firestore' : ''}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUploadFile(null);
+                            setUploadPreview(null);
+                            setUploadPreparedMeta(null);
+                          }}
+                          className="text-red-600 dark:text-red-400 hover:underline cursor-pointer text-[11px]"
+                        >
+                          Trocar arquivo
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {uploadFile && (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                          Nome canônico de destino na Wiki (com extensão)
+                        </label>
+                        <input
+                          type="text"
+                          value={uploadTitle}
+                          onChange={e => setUploadTitle(e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 font-mono text-xs"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                            Legenda exibida no artigo
+                          </label>
+                          <input
+                            type="text"
+                            value={imageCaption}
+                            onChange={e => setImageCaption(e.target.value)}
+                            placeholder="Ex: Vista panorâmica do castelo"
+                            className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                            Alinhamento na página
+                          </label>
+                          <select
+                            value={imageAlign}
+                            onChange={e => setImageAlign(e.target.value as any)}
+                            className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-xs"
+                          >
+                            <option value="right">Direita (Padrão MediaWiki)</option>
+                            <option value="left">Esquerda</option>
+                            <option value="center">Centro</option>
+                            <option value="none">Sem alinhamento</option>
+                          </select>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -3012,16 +3025,36 @@ export const EditView: React.FC<EditViewProps> = ({
                                 : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
                             }`}
                           >
-                            <div className="w-full h-20 bg-white dark:bg-black rounded flex items-center justify-center overflow-hidden mb-1.5 border border-gray-200 dark:border-gray-800">
+                            <div className="w-full h-20 bg-white dark:bg-black rounded flex items-center justify-center overflow-hidden mb-1.5 border border-gray-200 dark:border-gray-800 relative">
                               <img
                                 src={file.url}
                                 alt={file.title}
                                 className="max-w-full max-h-full object-contain"
                               />
+                              {file.isPaintProject && (
+                                <span className="absolute top-1 right-1 px-1 py-0.2 rounded bg-indigo-600 text-white font-mono text-[9px] font-bold">
+                                  JSON
+                                </span>
+                              )}
                             </div>
                             <span className="font-mono text-[10px] text-gray-800 dark:text-gray-200 truncate w-full">
                               {file.fileName}
                             </span>
+                            {file.isPaintProject && (
+                              <button
+                                type="button"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  sessionStorage.setItem(OPEN_PAINT_FILE_STORAGE_KEY, file.id);
+                                  setShowImageModal(false);
+                                  navigateToPage('Especial:Editor_de_Imagens');
+                                }}
+                                className="mt-1 px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[9px] font-semibold hover:bg-indigo-100 inline-flex items-center gap-0.5 cursor-pointer"
+                              >
+                                <Palette className="w-2.5 h-2.5" />
+                                <span>Editar no Paint</span>
+                              </button>
+                            )}
                           </div>
                         );
                       })}
@@ -3200,7 +3233,7 @@ export const EditView: React.FC<EditViewProps> = ({
               </button>
 
               <div className="flex items-center gap-2">
-                {imageModalTab === 'upload' && isBlazePlanActive && uploadFile && (
+                {imageModalTab === 'upload' && (isBlazePlanActive || uploadPreparedMeta?.isPaintProject) && uploadFile && (
                   <button
                     type="button"
                     disabled={isUploading}

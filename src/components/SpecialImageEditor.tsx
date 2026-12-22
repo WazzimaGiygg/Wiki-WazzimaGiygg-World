@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Braces,
   Brush,
   Check,
   CheckCircle2,
   Circle,
   Copy,
+  Crop,
   Download,
   Eraser,
   ExternalLink,
@@ -27,6 +29,7 @@ import {
   Redo2,
   RotateCw,
   Save,
+  Scissors,
   Square,
   Trash2,
   Type,
@@ -107,6 +110,7 @@ export const SpecialImageEditor: React.FC = () => {
   const {
     currentUser,
     isAdmin,
+    isBureaucrat,
     isBlazePlanActive,
     toggleBlazePlan,
     navigateToPage,
@@ -114,6 +118,7 @@ export const SpecialImageEditor: React.FC = () => {
   } = useWiki();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const floatingCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const importJsonRef = useRef<HTMLInputElement | null>(null);
   const importRasterRef = useRef<HTMLInputElement | null>(null);
 
@@ -167,9 +172,14 @@ export const SpecialImageEditor: React.FC = () => {
   const [savedDoc, setSavedDoc] = useState<WikiFileDoc | null>(null);
   const [snippetWidth, setSnippetWidth] = useState<number>(400);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [editingExistingFile, setEditingExistingFile] = useState<{ fileName: string; ownerUid: string } | null>(null);
+  const [allowOverwriteExisting, setAllowOverwriteExisting] = useState<boolean>(false);
 
   const [showGalleryModal, setShowGalleryModal] = useState(false);
+  const [galleryFilter, setGalleryFilter] = useState<'all' | 'json'>('all');
   const [wikiFiles, setWikiFiles] = useState<WikiFileDoc[]>([]);
+  const [showJsonInspector, setShowJsonInspector] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const notify = useCallback((type: 'ok' | 'err' | 'info', text: string) => {
     setStatusMessage({ type, text });
@@ -198,6 +208,18 @@ export const SpecialImageEditor: React.FC = () => {
     const unsub = subscribeToUploadedFiles(list => setWikiFiles(list), 60);
     return () => unsub();
   }, []);
+
+  // Paint floating selection pixels into the preview canvas whenever moved/created
+  useEffect(() => {
+    const fCanvas = floatingCanvasRef.current;
+    if (!floating || !fCanvas) return;
+    fCanvas.width = floating.w;
+    fCanvas.height = floating.h;
+    const fCtx = fCanvas.getContext('2d');
+    if (fCtx) {
+      fCtx.putImageData(floating.imageData, 0, 0);
+    }
+  }, [floating]);
 
   const pushUndoSnapshot = useCallback(() => {
     const canvas = canvasRef.current;
@@ -241,7 +263,11 @@ export const SpecialImageEditor: React.FC = () => {
   }, [floating]);
 
   const loadPaintProject = useCallback(
-    async (nextProj: WazzimaPaintProjectV1, sourceLabel?: string) => {
+    async (
+      nextProj: WazzimaPaintProjectV1,
+      sourceLabel?: string,
+      existingMeta?: { fileName: string; ownerUid: string } | null
+    ) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       pushUndoSnapshot();
@@ -253,7 +279,10 @@ export const SpecialImageEditor: React.FC = () => {
       setCanvasSize({ width: canvas.width, height: canvas.height });
       setResizeWidth(canvas.width);
       setResizeHeight(canvas.height);
-      setSaveFileName(normalizePaintFileName(nextProj.title, 'json'));
+      const nextName = existingMeta?.fileName || normalizePaintFileName(nextProj.title, 'json');
+      setSaveFileName(nextName);
+      setEditingExistingFile(existingMeta || null);
+      setAllowOverwriteExisting(Boolean(existingMeta));
       notify(
         'ok',
         sourceLabel
@@ -294,6 +323,8 @@ export const SpecialImageEditor: React.FC = () => {
       };
       setProject(nextProj);
       setSaveFileName(normalizePaintFileName(nextProj.title, 'json'));
+      setEditingExistingFile(null);
+      setAllowOverwriteExisting(false);
       notify('ok', `Imagem "${titleHint}" aberta na tela (${targetW}×${targetH}px).`);
     },
     [currentUser.username, notify, pushUndoSnapshot]
@@ -311,7 +342,12 @@ export const SpecialImageEditor: React.FC = () => {
         if (doc.paintProjectJson) {
           const parsed = parseImportedPaintJson(doc.paintProjectJson, doc.fileName.replace(/\.json$/i, ''));
           if (parsed.ok) {
-            await loadPaintProject(parsed.project, doc.title);
+            await loadPaintProject(parsed.project, doc.title, {
+              fileName: doc.fileName,
+              ownerUid: doc.uploadedByUid,
+            });
+            setSaveDescription(doc.description || '');
+            setSaveLicense(doc.license || 'CC BY-SA 4.0');
             return;
           }
         }
@@ -352,6 +388,33 @@ export const SpecialImageEditor: React.FC = () => {
     const x = Math.max(0, Math.min(canvas.width - 1, Math.round(((e.clientX - rect.left) / rect.width) * canvas.width)));
     const y = Math.max(0, Math.min(canvas.height - 1, Math.round(((e.clientY - rect.top) / rect.height) * canvas.height)));
     return { x, y };
+  };
+
+  const constrainPoint = (
+    start: { x: number; y: number },
+    end: { x: number; y: number },
+    tool: PaintToolId,
+    shiftKey: boolean
+  ): { x: number; y: number } => {
+    if (!shiftKey) return end;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    if (tool === 'line') {
+      const dist = Math.hypot(dx, dy);
+      const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+      return {
+        x: Math.round(start.x + Math.cos(angle) * dist),
+        y: Math.round(start.y + Math.sin(angle) * dist),
+      };
+    }
+    if (tool === 'rect' || tool === 'ellipse') {
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      return {
+        x: start.x + (dx < 0 ? -side : side),
+        y: start.y + (dy < 0 ? -side : side),
+      };
+    }
+    return end;
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -494,6 +557,7 @@ export const SpecialImageEditor: React.FC = () => {
     ) {
       ctx.putImageData(snapshotBeforeShapeRef.current, 0, 0);
       const s = startPtRef.current;
+      const endPt = constrainPoint(s, pt, activeTool, e.shiftKey);
       if (activeTool === 'line') {
         drawOperationOnContext(ctx, {
           kind: 'line',
@@ -501,8 +565,8 @@ export const SpecialImageEditor: React.FC = () => {
           size: brushSize,
           x1: s.x,
           y1: s.y,
-          x2: pt.x,
-          y2: pt.y,
+          x2: endPt.x,
+          y2: endPt.y,
         });
       } else {
         drawOperationOnContext(ctx, {
@@ -511,10 +575,10 @@ export const SpecialImageEditor: React.FC = () => {
           fillColor: secondaryColor,
           size: brushSize,
           fillMode: shapeFillMode,
-          x: Math.min(s.x, pt.x),
-          y: Math.min(s.y, pt.y),
-          w: Math.abs(pt.x - s.x),
-          h: Math.abs(pt.y - s.y),
+          x: Math.min(s.x, endPt.x),
+          y: Math.min(s.y, endPt.y),
+          w: Math.abs(endPt.x - s.x),
+          h: Math.abs(endPt.y - s.y),
         });
       }
     }
@@ -580,9 +644,10 @@ export const SpecialImageEditor: React.FC = () => {
       startPtRef.current
     ) {
       const s = startPtRef.current;
+      const endPt = constrainPoint(s, pt, activeTool, e.shiftKey);
       let op: PaintOperation;
       if (activeTool === 'line') {
-        op = { kind: 'line', color: primaryColor, size: brushSize, x1: s.x, y1: s.y, x2: pt.x, y2: pt.y };
+        op = { kind: 'line', color: primaryColor, size: brushSize, x1: s.x, y1: s.y, x2: endPt.x, y2: endPt.y };
       } else {
         op = {
           kind: activeTool,
@@ -590,10 +655,10 @@ export const SpecialImageEditor: React.FC = () => {
           fillColor: secondaryColor,
           size: brushSize,
           fillMode: shapeFillMode,
-          x: Math.min(s.x, pt.x),
-          y: Math.min(s.y, pt.y),
-          w: Math.abs(pt.x - s.x),
-          h: Math.abs(pt.y - s.y),
+          x: Math.min(s.x, endPt.x),
+          y: Math.min(s.y, endPt.y),
+          w: Math.abs(endPt.x - s.x),
+          h: Math.abs(endPt.y - s.y),
         };
       }
       setProject(p => ({
@@ -605,6 +670,68 @@ export const SpecialImageEditor: React.FC = () => {
       startPtRef.current = null;
     }
   };
+
+  const handleDeleteSelection = useCallback(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
+    if (!canvas || !ctx) return;
+    if (floating) {
+      pushUndoSnapshot();
+      setFloating(null);
+      setSelection(null);
+      notify('info', 'Seleção removida.');
+      return;
+    }
+    if (selection && selection.w > 0 && selection.h > 0) {
+      pushUndoSnapshot();
+      ctx.fillStyle = secondaryColor;
+      ctx.fillRect(selection.x, selection.y, selection.w, selection.h);
+      setSelection(null);
+      notify('info', 'Área selecionada apagada.');
+    }
+  }, [floating, notify, pushUndoSnapshot, secondaryColor, selection]);
+
+  const handleCropToSelection = useCallback(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
+    if (!canvas || !ctx) return;
+    const rect = floating || selection;
+    if (!rect || rect.w < 8 || rect.h < 8) {
+      notify('info', 'Faça uma seleção maior que 8×8 px para recortar.');
+      return;
+    }
+    pushUndoSnapshot();
+    const targetW = Math.min(canvas.width, Math.max(8, Math.round(rect.w)));
+    const targetH = Math.min(canvas.height, Math.max(8, Math.round(rect.h)));
+    let cropData: ImageData;
+    if (floating) {
+      cropData = floating.imageData;
+    } else {
+      const sx = Math.max(0, Math.min(canvas.width - targetW, Math.round(rect.x)));
+      const sy = Math.max(0, Math.min(canvas.height - targetH, Math.round(rect.y)));
+      cropData = ctx.getImageData(sx, sy, targetW, targetH);
+    }
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const nextCtx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!nextCtx) return;
+    nextCtx.putImageData(cropData, 0, 0);
+    const snap = canvas.toDataURL('image/png');
+    setCanvasSize({ width: targetW, height: targetH });
+    setResizeWidth(targetW);
+    setResizeHeight(targetH);
+    setFloating(null);
+    setSelection(null);
+    setProject(p => ({
+      ...p,
+      width: targetW,
+      height: targetH,
+      updatedAtIso: new Date().toISOString(),
+      operations: [],
+      rasterSnapshotDataUrl: snap,
+    }));
+    notify('ok', `Imagem recortada para ${targetW}×${targetH}px.`);
+  }, [floating, notify, pushUndoSnapshot, selection]);
 
   const applyPendingText = () => {
     if (!pendingText || !pendingText.value.trim()) {
@@ -679,6 +806,9 @@ export const SpecialImageEditor: React.FC = () => {
     setRedoStack([]);
     setSavedDoc(null);
     setSaveFileName('Desenho_sem_titulo.json');
+    setSaveDescription('');
+    setEditingExistingFile(null);
+    setAllowOverwriteExisting(false);
     const canvas = canvasRef.current;
     if (canvas) {
       canvas.width = 800;
@@ -859,14 +989,44 @@ export const SpecialImageEditor: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
+  const handleDropOnCanvas = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (/\.json$/i.test(file.name) || file.type === 'application/json') {
+      try {
+        const text = await file.text();
+        const parsed = parseImportedPaintJson(text, file.name.replace(/\.json$/i, ''));
+        if (!parsed.ok) {
+          notify('err', parsed.error);
+          return;
+        }
+        await loadPaintProject(parsed.project, file.name, null);
+      } catch (err: any) {
+        notify('err', err?.message || 'Erro ao importar JSON arrastado.');
+      }
+      return;
+    }
+    if (/^image\/(png|jpeg|jpg|webp|gif|avif)$/i.test(file.type)) {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          await loadRasterOntoCanvas(String(reader.result || ''), file.name);
+        } catch (err: any) {
+          notify('err', err?.message || 'Falha ao carregar imagem arrastada.');
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+    notify('err', 'Arraste um arquivo .json (wazzima-paint-json/v1) ou imagem PNG/JPG/WebP/GIF/AVIF.');
+  };
+
   const handleSaveToFirestore = async (e: React.FormEvent) => {
     e.preventDefault();
     if (currentUser.isAnonymous) {
       notify('err', 'Entre com sua conta Google para anexar a imagem no banco de dados.');
-      return;
-    }
-    if (!isBlazePlanActive) {
-      notify('err', 'Ative o Plano Blaze na extensão UploadWizard antes de anexar ficheiros.');
       return;
     }
     const canvas = canvasRef.current;
@@ -906,13 +1066,17 @@ export const SpecialImageEditor: React.FC = () => {
         height: canvas.height,
         isPaintProject: true,
         paintProjectJson: compactJson,
+        allowOverwrite: allowOverwriteExisting,
+        isBureaucrat,
       });
 
       setSavedDoc(docResult);
+      setEditingExistingFile({ fileName: docResult.fileName, ownerUid: docResult.uploadedByUid });
+      setAllowOverwriteExisting(true);
       setShowSaveModal(false);
       notify(
         'ok',
-        `Ficheiro "${docResult.fileName}" anexado no Firestore com sucesso! Copie o wikitexto abaixo para usar em artigos.`
+        `Ficheiro "${docResult.fileName}" salvo no Firestore com sucesso! Copie o wikitexto abaixo para usar em artigos.`
       );
     } catch (err: any) {
       notify('err', err?.message || 'Erro ao anexar imagem JSON no banco de dados.');
@@ -930,11 +1094,49 @@ export const SpecialImageEditor: React.FC = () => {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
         else handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (floating || (selection && selection.w > 0 && selection.h > 0)) {
+          e.preventDefault();
+          handleDeleteSelection();
+        }
+      } else if (e.key === 'Escape') {
+        if (pendingText) {
+          setPendingText(null);
+        } else if (floating) {
+          commitFloatingSelection();
+        } else if (selection) {
+          setSelection(null);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleRedo, handleUndo]);
+  }, [commitFloatingSelection, floating, handleDeleteSelection, handleRedo, handleUndo, pendingText, selection]);
+
+  const liveJsonPreview = useMemo(() => {
+    const payload: WazzimaPaintProjectV1 = {
+      ...project,
+      width: canvasSize.width,
+      height: canvasSize.height,
+      rasterSnapshotDataUrl: project.rasterSnapshotDataUrl
+        ? `[dataURL omitida na prévia: ${project.rasterSnapshotDataUrl.length.toLocaleString('pt-BR')} chars]`
+        : undefined,
+    };
+    return JSON.stringify(payload, null, 2);
+  }, [canvasSize.height, canvasSize.width, project]);
+
+  const estimatedJsonBytes = useMemo(
+    () => new TextEncoder().encode(JSON.stringify(project)).length,
+    [project]
+  );
+
+  const filteredWikiFiles = useMemo(
+    () => (galleryFilter === 'json' ? wikiFiles.filter(f => Boolean(f.isPaintProject)) : wikiFiles),
+    [galleryFilter, wikiFiles]
+  );
 
   const savedWikitext = savedDoc
     ? `[[${savedDoc.title}|thumb|${snippetWidth}px|${savedDoc.description || savedDoc.fileName}]]`
@@ -994,13 +1196,13 @@ export const SpecialImageEditor: React.FC = () => {
         </div>
       </div>
 
-      {/* Blaze Notice if inactive */}
+      {/* Blaze Notice (informational only — JSON attachments work without Blaze) */}
       {!isBlazePlanActive && (
-        <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded flex flex-wrap items-center justify-between gap-2 text-amber-900 dark:text-amber-200">
+        <div className="p-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded flex flex-wrap items-center justify-between gap-2 text-blue-900 dark:text-blue-200">
           <div className="flex items-center gap-2">
-            <Flame className="w-4 h-4 text-orange-600 shrink-0" />
+            <Flame className="w-4 h-4 text-orange-500 shrink-0" />
             <span>
-              Você pode desenhar, importar e exportar localmente normalmente. Para anexar no Firestore (<code>wiki_files</code>), o Plano Blaze deve estar ativado na extensão UploadWizard.
+              Anexos <strong>.JSON</strong> do Editor de Imagens (<code>{WAZZIMA_PAINT_JSON_SCHEMA}</code>) salvam diretamente no Firestore sem precisar do Plano Blaze. O Blaze é exigido apenas para imagens raster no UploadWizard.
             </span>
           </div>
           {isAdmin && (
@@ -1211,6 +1413,41 @@ export const SpecialImageEditor: React.FC = () => {
             >
               <FlipVertical2 className="w-3.5 h-3.5" />
             </button>
+            {(selection || floating) && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleCropToSelection}
+                  className="px-2 py-1 rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  title="Recortar tela para a seleção atual"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  <span>Recortar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteSelection}
+                  className="px-2 py-1 rounded border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  title="Apagar área selecionada (Delete)"
+                >
+                  <Scissors className="w-3.5 h-3.5" />
+                  <span>Apagar seleção</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowJsonInspector(v => !v)}
+              className={`px-2 py-1 rounded border inline-flex items-center gap-1 font-semibold cursor-pointer ${
+                showJsonInspector
+                  ? 'border-indigo-500 bg-indigo-600 text-white'
+                  : 'border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200'
+              }`}
+              title="Mostrar/ocultar inspetor do modelo JSON ao vivo"
+            >
+              <Braces className="w-3.5 h-3.5" />
+              <span>JSON ao vivo</span>
+            </button>
             <button
               type="button"
               onClick={handleClearCanvas}
@@ -1386,8 +1623,27 @@ export const SpecialImageEditor: React.FC = () => {
             })}
           </div>
 
-          {/* Scrollable Canvas Stage */}
-          <div className="flex-1 overflow-auto bg-[#d8dde3] dark:bg-[#0d111a] p-4 flex items-start justify-center relative">
+          {/* Scrollable Canvas Stage (supports drag-and-drop .json / images) */}
+          <div
+            onDragOver={e => {
+              e.preventDefault();
+              if (!isDragOver) setIsDragOver(true);
+            }}
+            onDragLeave={() => setIsDragOver(false)}
+            onDrop={handleDropOnCanvas}
+            className={`flex-1 overflow-auto p-4 flex items-start justify-center relative transition-colors ${
+              isDragOver
+                ? 'bg-indigo-100/80 dark:bg-indigo-950/60 ring-2 ring-inset ring-indigo-500'
+                : 'bg-[#d8dde3] dark:bg-[#0d111a]'
+            }`}
+          >
+            {isDragOver && (
+              <div className="pointer-events-none absolute inset-3 z-20 rounded-lg border-2 border-dashed border-indigo-500 bg-indigo-500/10 flex items-center justify-center">
+                <span className="px-4 py-2 rounded bg-indigo-700 text-white font-semibold shadow-lg">
+                  Solte o arquivo .JSON ou imagem aqui para abrir no editor
+                </span>
+              </div>
+            )}
             <div
               className="relative shadow-md border border-gray-400 dark:border-gray-600 bg-white select-none"
               style={{
@@ -1441,17 +1697,23 @@ export const SpecialImageEditor: React.FC = () => {
                 />
               )}
 
-              {/* Floating Selection Preview */}
+              {/* Floating Selection Preview (renders actual moved pixels) */}
               {floating && (
                 <div
-                  className="pointer-events-none absolute border border-dashed border-[#3366cc] shadow-md"
+                  className="pointer-events-none absolute border border-dashed border-[#3366cc] shadow-md overflow-hidden"
                   style={{
                     left: floating.x * zoom,
                     top: floating.y * zoom,
                     width: floating.w * zoom,
                     height: floating.h * zoom,
                   }}
-                />
+                >
+                  <canvas
+                    ref={floatingCanvasRef}
+                    className="w-full h-full block"
+                    style={{ imageRendering: zoom >= 1.5 ? 'pixelated' : 'auto' }}
+                  />
+                </div>
               )}
 
               {/* Inline Text Box Overlay */}
@@ -1491,6 +1753,33 @@ export const SpecialImageEditor: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Live JSON Model Inspector Side Panel */}
+          {showJsonInspector && (
+            <aside className="w-full md:w-80 border-t md:border-t-0 md:border-l border-[#a2a9b1] dark:border-gray-700 bg-gray-950 text-gray-100 flex flex-col max-h-[560px] shrink-0">
+              <div className="px-3 py-2 bg-gray-900 border-b border-gray-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono text-[11px] font-bold text-indigo-300 truncate">
+                    {WAZZIMA_PAINT_JSON_SCHEMA}
+                  </div>
+                  <div className="text-[10px] text-gray-400 tabular-nums">
+                    {(estimatedJsonBytes / 1024).toFixed(1)} KB / {Math.round(MAX_PAINT_JSON_BYTES / 1000)} KB máx.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyText('inspector', liveJsonPreview)}
+                  className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  {copiedKey === 'inspector' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedKey === 'inspector' ? 'Copiado' : 'Copiar'}</span>
+                </button>
+              </div>
+              <pre className="flex-1 overflow-auto p-3 text-[10px] font-mono leading-relaxed text-emerald-200 whitespace-pre-wrap break-all">
+                {liveJsonPreview}
+              </pre>
+            </aside>
+          )}
         </div>
 
         {/* Bottom Classic MS Paint Color Palette + Status Bar */}
@@ -1726,6 +2015,21 @@ export const SpecialImageEditor: React.FC = () => {
                 </select>
               </label>
 
+              {editingExistingFile && (
+                <label className="flex items-start gap-2 p-2.5 rounded bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowOverwriteExisting}
+                    onChange={e => setAllowOverwriteExisting(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span className="text-[11px] text-indigo-950 dark:text-indigo-200">
+                    <strong>Atualizar ficheiro existente na Wiki</strong> (<code>{editingExistingFile.fileName}</code>).
+                    Desmarque para salvar como uma nova cópia com outro nome.
+                  </span>
+                </label>
+              )}
+
               {currentUser.isAnonymous && (
                 <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-2">
                   <span>Faça login com Google para anexar.</span>
@@ -1749,10 +2053,14 @@ export const SpecialImageEditor: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={isSaving || currentUser.isAnonymous || !isBlazePlanActive}
+                disabled={isSaving || currentUser.isAnonymous}
                 className="px-3 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white font-semibold cursor-pointer"
               >
-                {isSaving ? 'Anexando no Firestore...' : 'Anexar e Gerar Wikitexto'}
+                {isSaving
+                  ? 'Salvando no Firestore...'
+                  : allowOverwriteExisting && editingExistingFile
+                  ? 'Atualizar Ficheiro JSON'
+                  : 'Anexar e Gerar Wikitexto'}
               </button>
             </div>
           </form>
@@ -1763,23 +2071,49 @@ export const SpecialImageEditor: React.FC = () => {
       {showGalleryModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white dark:bg-[#1a1f2c] border border-gray-300 dark:border-gray-700 rounded-lg shadow-2xl w-full max-w-2xl overflow-hidden text-xs">
-            <div className="px-4 py-3 bg-[#eaecf0] dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 flex items-center justify-between">
+            <div className="px-4 py-3 bg-[#eaecf0] dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700 flex flex-wrap items-center justify-between gap-2">
               <div className="font-bold text-sm text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-amber-600" />
-                <span>Abrir Ficheiro da Wiki ({wikiFiles.length})</span>
+                <span>Abrir Ficheiro da Wiki ({filteredWikiFiles.length})</span>
               </div>
-              <button type="button" onClick={() => setShowGalleryModal(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setGalleryFilter('all')}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold border cursor-pointer ${
+                    galleryFilter === 'all'
+                      ? 'bg-[#3366cc] text-white border-[#254b99]'
+                      : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600'
+                  }`}
+                >
+                  Todos ({wikiFiles.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGalleryFilter('json')}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold border cursor-pointer ${
+                    galleryFilter === 'json'
+                      ? 'bg-indigo-600 text-white border-indigo-700'
+                      : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600'
+                  }`}
+                >
+                  Somente JSON Editáveis ({wikiFiles.filter(f => Boolean(f.isPaintProject)).length})
+                </button>
+                <button type="button" onClick={() => setShowGalleryModal(false)} className="ml-1 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="p-4 max-h-96 overflow-y-auto">
-              {wikiFiles.length === 0 ? (
+              {filteredWikiFiles.length === 0 ? (
                 <div className="py-10 text-center text-gray-500">
-                  Nenhum ficheiro anexado ainda na Wiki.
+                  {galleryFilter === 'json'
+                    ? 'Nenhum projeto JSON editável salvo ainda na Wiki.'
+                    : 'Nenhum ficheiro anexado ainda na Wiki.'}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {wikiFiles.map(file => (
+                  {filteredWikiFiles.map(file => (
                     <button
                       key={file.id}
                       type="button"
@@ -1791,7 +2125,12 @@ export const SpecialImageEditor: React.FC = () => {
                             file.fileName.replace(/\.json$/i, '')
                           );
                           if (parsed.ok) {
-                            await loadPaintProject(parsed.project, file.title);
+                            await loadPaintProject(parsed.project, file.title, {
+                              fileName: file.fileName,
+                              ownerUid: file.uploadedByUid,
+                            });
+                            setSaveDescription(file.description || '');
+                            setSaveLicense(file.license || 'CC BY-SA 4.0');
                             return;
                           }
                         }

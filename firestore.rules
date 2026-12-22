@@ -360,8 +360,17 @@ service cloud.firestore {
         && isValidWikiFile(request.resource.data);
       allow update: if hasActiveTwoFactor()
         && isValidSlugId(fileId)
-        && isBureaucrat()
-        && isValidWikiFile(request.resource.data);
+        && isValidWikiFile(request.resource.data)
+        && (
+          isBureaucrat()
+          || (
+            isNotBlocked()
+            && resource.data.isPaintProject == true
+            && resource.data.uploadedByUid == request.auth.uid
+            && request.resource.data.uploadedByUid == resource.data.uploadedByUid
+            && request.resource.data.isPaintProject == true
+          )
+        );
       allow delete: if hasActiveTwoFactor() && isBureaucrat() && isValidSlugId(fileId);
     }
 

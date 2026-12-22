@@ -461,6 +461,8 @@ export async function saveUploadedFile(params: {
   height?: number;
   isPaintProject?: boolean;
   paintProjectJson?: string;
+  allowOverwrite?: boolean;
+  isBureaucrat?: boolean;
 }): Promise<WikiFileDoc> {
   if (!auth.currentUser || auth.currentUser.isAnonymous) {
     throw new Error('Autenticação obrigatória para enviar arquivos na wiki.');
@@ -508,6 +510,45 @@ export async function saveUploadedFile(params: {
   const fileId = slugify(fileTitle);
   const now = new Date().toISOString();
 
+  let ownerUid = auth.currentUser.uid;
+  let isUpdatingExisting = false;
+  const filePath = `${WIKI_FILES_COLLECTION}/${fileId}`;
+  const docRef = doc(db, WIKI_FILES_COLLECTION, fileId);
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as WikiFileDoc;
+      if (!params.allowOverwrite) {
+        throw new Error(
+          `Já existe um ficheiro chamado "${bareFileName}" na wiki. Marque "Atualizar ficheiro existente" ou escolha outro nome de destino.`
+        );
+      }
+      if (!existingData.isPaintProject || !isPaintProject) {
+        throw new Error(
+          `Apenas projetos JSON editáveis (${WAZZIMA_PAINT_JSON_SCHEMA}) podem ser atualizados diretamente. Escolha outro nome de destino.`
+        );
+      }
+      if (existingData.uploadedByUid !== auth.currentUser.uid && !params.isBureaucrat) {
+        throw new Error(
+          `Você só pode sobrescrever os projetos JSON enviados pela sua própria conta. Escolha outro nome para salvar uma cópia.`
+        );
+      }
+      ownerUid = existingData.uploadedByUid || auth.currentUser.uid;
+      isUpdatingExisting = true;
+    }
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('Já existe um ficheiro') ||
+        error.message.startsWith('Apenas projetos JSON') ||
+        error.message.startsWith('Você só pode sobrescrever'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, filePath);
+  }
+
   const fileDoc: WikiFileDoc = {
     id: fileId,
     title: fileTitle,
@@ -516,7 +557,7 @@ export async function saveUploadedFile(params: {
     mimeType: params.mimeType,
     size: params.size,
     uploadedBy: params.author,
-    uploadedByUid: auth.currentUser.uid,
+    uploadedByUid: ownerUid,
     description:
       params.description.trim() ||
       (isPaintProject
@@ -530,24 +571,13 @@ export async function saveUploadedFile(params: {
     ...(validatedPaintJson ? { paintProjectJson: validatedPaintJson } : {}),
   };
 
-  const filePath = `${WIKI_FILES_COLLECTION}/${fileId}`;
   try {
-    const docRef = doc(db, WIKI_FILES_COLLECTION, fileId);
-    const existingSnap = await getDoc(docRef);
-    if (existingSnap.exists()) {
-      throw new Error(
-        `Já existe um ficheiro chamado "${bareFileName}" na wiki. Escolha outro nome de destino.`
-      );
-    }
     await setDoc(docRef, fileDoc);
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith('Já existe um ficheiro')) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.CREATE, filePath);
+    handleFirestoreError(error, isUpdatingExisting ? OperationType.UPDATE : OperationType.CREATE, filePath);
   }
 
-  // Também criar a página canônica no namespace File em wiki_pages para que a página da imagem exista e seja visualizável!
+  // Também criar/atualizar a página canônica no namespace File em wiki_pages para que a página da imagem exista e seja visualizável!
   const pageDocRef = doc(db, 'wiki_pages', fileId);
   const formatRow = isPaintProject
     ? `| '''Formato Editável''' || <code>${WAZZIMA_PAINT_JSON_SCHEMA}</code> (JSON do Editor de Imagens — Update WZW.15.C.1557.7EA)\n|-\n`
@@ -569,11 +599,11 @@ ${formatRow}${dimRow}| '''Tipo de Pré-visualização''' || ${fileDoc.mimeType}
 |-
 | '''Tamanho''' || ${(fileDoc.size / 1024).toFixed(1)} KB
 |-
-| '''Carregado por''' || [[Usuário:${params.author}|${params.author}]]
+| '''${isUpdatingExisting ? 'Atualizado por' : 'Carregado por'}''' || [[Usuário:${params.author}|${params.author}]]
 |-
 | '''Licença''' || ${fileDoc.license}
 |-
-| '''Data de Envio''' || ${new Date().toLocaleDateString('pt-BR')}
+| '''${isUpdatingExisting ? 'Última Atualização' : 'Data de Envio'}''' || ${new Date().toLocaleDateString('pt-BR')}
 |}
 
 == Como Usar Este Ficheiro ==
@@ -588,6 +618,10 @@ Para incorporar este ficheiro em qualquer artigo da wiki (com redimensionamento 
 [[Categoria:Mídias Carregadas]]${isPaintProject ? '\n[[Categoria:Imagens JSON do Editor]]' : ''}`;
 
   try {
+    const existingPageSnap = isUpdatingExisting ? await getDoc(pageDocRef) : null;
+    const prevCreatedAt = existingPageSnap?.exists() ? existingPageSnap.data()?.createdAt : undefined;
+    const prevRevisionCount = existingPageSnap?.exists() ? Number(existingPageSnap.data()?.revisionCount || 1) : 0;
+
     await setDoc(
       pageDocRef,
       {
@@ -597,16 +631,16 @@ Para incorporar este ficheiro em qualquer artigo da wiki (com redimensionamento 
         namespace: 'File',
         content: pageContent,
         summary: isPaintProject
-          ? `Anexo de imagem JSON editável: ${fileDoc.fileName}`
+          ? `${isUpdatingExisting ? 'Atualização' : 'Anexo'} de imagem JSON editável: ${fileDoc.fileName}`
           : `Carregamento de nova imagem: ${fileDoc.fileName}`,
         author: params.author,
         authorId: auth.currentUser.uid,
-        revisionCount: 1,
+        revisionCount: isUpdatingExisting ? prevRevisionCount + 1 : 1,
         latestRevisionId: `rev_upload_${Date.now()}`,
         categories: isPaintProject
           ? ['Ficheiros da Wiki', 'Mídias Carregadas', 'Imagens JSON do Editor']
           : ['Ficheiros da Wiki', 'Mídias Carregadas'],
-        createdAt: now,
+        createdAt: prevCreatedAt || now,
         updatedAt: now,
       },
       { merge: true }
