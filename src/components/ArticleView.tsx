@@ -35,6 +35,7 @@ import { OPEN_PAINT_FILE_STORAGE_KEY } from './SpecialImageEditor';
 import {
   IMAGE_RESIZE_UPDATE_ID,
   PAINT_EDITOR_UPDATE_ID,
+  resizePaintProjectForWikiUpload,
   WIKI_IMAGE_WIDTH_PRESETS,
 } from '../utils/paintProject';
 import { useWiki } from '../context/WikiContext';
@@ -47,7 +48,7 @@ import {
   formatTemplateDisplayName,
 } from '../services/templateService';
 import { canUserEditPage, getEffectiveProtectionLevel } from '../services/wikiService';
-import { getFileDoc } from '../services/extensionService';
+import { getFileDoc, saveUploadedFile } from '../services/extensionService';
 import { WikiFileDoc } from '../extensions/types';
 import { PageProtectionModal } from './PageProtectionModal';
 import { CategoryExplorer } from './CategoryExplorer';
@@ -111,6 +112,13 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   const [quickDeleteError, setQuickDeleteError] = useState<string | null>(null);
   const [fileDoc, setFileDoc] = useState<WikiFileDoc | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [showJsonResizeBar, setShowJsonResizeBar] = useState(false);
+  const [jsonResizeW, setJsonResizeW] = useState<number>(800);
+  const [jsonResizeH, setJsonResizeH] = useState<number>(540);
+  const [jsonResizeLock, setJsonResizeLock] = useState<boolean>(true);
+  const [jsonResizeScale, setJsonResizeScale] = useState<boolean>(true);
+  const [isSavingJsonResize, setIsSavingJsonResize] = useState(false);
+  const [jsonResizeFeedback, setJsonResizeFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [templatesVersion, setTemplatesVersion] = useState(0);
 
   const isWatched = page ? isPageWatched(page.slug) : false;
@@ -770,6 +778,24 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               <span>{fileDoc.mimeType}</span>
             </div>
             <div className="print:hidden flex flex-wrap items-center gap-2">
+              {fileDoc.isPaintProject &&
+                fileDoc.paintProjectJson &&
+                !currentUser.isAnonymous &&
+                (currentUser.isBureaucrat || currentUser.uid === fileDoc.uploadedByUid) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJsonResizeW(fileDoc.width || 800);
+                      setJsonResizeH(fileDoc.height || 540);
+                      setJsonResizeFeedback(null);
+                      setShowJsonResizeBar(v => !v);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/60 text-[#0645ad] dark:text-[#6ba4ff] rounded font-medium cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>Redimensionar JSON</span>
+                  </button>
+                )}
               <button
                 type="button"
                 onClick={() => {
@@ -813,6 +839,133 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               </a>
             </div>
           </div>
+
+          {showJsonResizeBar && fileDoc.isPaintProject && fileDoc.paintProjectJson && (
+            <div className="print:hidden p-3 rounded bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-gray-900 dark:text-gray-100 inline-flex items-center gap-1.5">
+                  <Maximize2 className="w-3.5 h-3.5 text-[#0645ad]" />
+                  <span>Redimensionar arquivo JSON salvo no Firestore</span>
+                </span>
+                <span className="font-mono text-[10px] text-[#0645ad] dark:text-[#6ba4ff]">
+                  {IMAGE_RESIZE_UPDATE_ID}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="space-y-0.5">
+                  <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Largura (px)</span>
+                  <input
+                    type="number"
+                    min={32}
+                    max={2400}
+                    value={jsonResizeW || ''}
+                    onChange={e => {
+                      const w = Number(e.target.value) || 0;
+                      setJsonResizeW(w);
+                      if (jsonResizeLock && fileDoc.width && fileDoc.height && w > 0) {
+                        setJsonResizeH(Math.max(32, Math.round((w / fileDoc.width) * fileDoc.height)));
+                      }
+                    }}
+                    className="w-24 p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Altura (px)</span>
+                  <input
+                    type="number"
+                    min={32}
+                    max={1800}
+                    value={jsonResizeH || ''}
+                    onChange={e => {
+                      const h = Number(e.target.value) || 0;
+                      setJsonResizeH(h);
+                      if (jsonResizeLock && fileDoc.width && fileDoc.height && h > 0) {
+                        setJsonResizeW(Math.max(32, Math.round((h / fileDoc.height) * fileDoc.width)));
+                      }
+                    }}
+                    className="w-24 p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={isSavingJsonResize || !jsonResizeW || !jsonResizeH}
+                  onClick={async () => {
+                    if (!fileDoc.paintProjectJson) return;
+                    setIsSavingJsonResize(true);
+                    setJsonResizeFeedback(null);
+                    try {
+                      const resized = await resizePaintProjectForWikiUpload(
+                        fileDoc.paintProjectJson,
+                        jsonResizeW,
+                        jsonResizeH,
+                        jsonResizeScale
+                      );
+                      const updated = await saveUploadedFile({
+                        fileName: fileDoc.fileName,
+                        dataUrl: resized.previewDataUrl,
+                        mimeType: resized.mimeType,
+                        size: resized.sizeBytes,
+                        description: fileDoc.description,
+                        license: fileDoc.license,
+                        author: currentUser.username,
+                        authorId: currentUser.uid,
+                        width: resized.width,
+                        height: resized.height,
+                        isPaintProject: true,
+                        paintProjectJson: resized.paintProjectJson,
+                        allowOverwrite: true,
+                        isBureaucrat: currentUser.isBureaucrat,
+                      });
+                      setFileDoc(updated);
+                      setJsonResizeFeedback({
+                        type: 'ok',
+                        text: `JSON redimensionado e salvo para ${updated.width}×${updated.height}px!`,
+                      });
+                    } catch (err: any) {
+                      setJsonResizeFeedback({
+                        type: 'err',
+                        text: err?.message || 'Erro ao salvar JSON redimensionado.',
+                      });
+                    } finally {
+                      setIsSavingJsonResize(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white font-semibold cursor-pointer"
+                >
+                  {isSavingJsonResize ? 'Salvando...' : 'Salvar JSON redimensionado'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[10px] text-gray-600 dark:text-gray-400">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={jsonResizeLock}
+                    onChange={e => setJsonResizeLock(e.target.checked)}
+                  />
+                  <span>Manter proporção original ({fileDoc.width || '—'}×{fileDoc.height || '—'}px)</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={jsonResizeScale}
+                    onChange={e => setJsonResizeScale(e.target.checked)}
+                  />
+                  <span>Escalar conteúdo desenhado</span>
+                </label>
+              </div>
+              {jsonResizeFeedback && (
+                <div
+                  className={`text-[11px] font-medium ${
+                    jsonResizeFeedback.type === 'ok'
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-red-700 dark:text-red-300'
+                  }`}
+                >
+                  {jsonResizeFeedback.text}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

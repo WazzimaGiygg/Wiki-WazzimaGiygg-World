@@ -46,6 +46,7 @@ import {
   PlaySquare,
   Palette,
   Maximize2,
+  RotateCcw,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { wikitextToFormattedHtml, formattedHtmlToWikitext } from '../core/wikitextFormattedBridge';
@@ -74,6 +75,9 @@ import {
   IMAGE_RESIZE_UPDATE_ID,
   PAINT_EDITOR_UPDATE_ID,
   preparePaintJsonForWikiUpload,
+  resizePaintProjectForWikiUpload,
+  resizeRasterDataUrl,
+  WazzimaPaintProjectV1,
   WIKI_IMAGE_WIDTH_PRESETS,
 } from '../utils/paintProject';
 import { cleanCategoryName } from '../utils/categoryUtils';
@@ -142,6 +146,17 @@ export const EditView: React.FC<EditViewProps> = ({
   } | null>(null);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadDesc, setUploadDesc] = useState('');
+  const [uploadOrigPreview, setUploadOrigPreview] = useState<string | null>(null);
+  const [uploadOrigDims, setUploadOrigDims] = useState<{ width: number; height: number } | null>(null);
+  const [uploadOrigMime, setUploadOrigMime] = useState<string>('image/webp');
+  const [uploadOrigSize, setUploadOrigSize] = useState<number>(0);
+  const [uploadOrigPaintProject, setUploadOrigPaintProject] = useState<WazzimaPaintProjectV1 | null>(null);
+  const [uploadOrigPaintJson, setUploadOrigPaintJson] = useState<string | null>(null);
+  const [uploadResizeW, setUploadResizeW] = useState<number>(0);
+  const [uploadResizeH, setUploadResizeH] = useState<number>(0);
+  const [uploadLockRatio, setUploadLockRatio] = useState<boolean>(true);
+  const [uploadScaleContent, setUploadScaleContent] = useState<boolean>(true);
+  const [isUploadResizing, setIsUploadResizing] = useState<boolean>(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [enablingBlaze, setEnablingBlaze] = useState(false);
@@ -264,6 +279,14 @@ export const EditView: React.FC<EditViewProps> = ({
       if (isJsonPaint) {
         const prepared = await preparePaintJsonForWikiUpload(file);
         setUploadPreview(prepared.previewDataUrl);
+        setUploadOrigPreview(prepared.previewDataUrl);
+        setUploadOrigDims({ width: prepared.width, height: prepared.height });
+        setUploadOrigMime(prepared.mimeType);
+        setUploadOrigSize(prepared.sizeBytes);
+        setUploadOrigPaintProject(prepared.project);
+        setUploadOrigPaintJson(prepared.paintProjectJson);
+        setUploadResizeW(prepared.width);
+        setUploadResizeH(prepared.height);
         setUploadPreparedMeta({
           mimeType: prepared.mimeType,
           sizeBytes: prepared.sizeBytes,
@@ -276,6 +299,20 @@ export const EditView: React.FC<EditViewProps> = ({
       } else {
         const prepared = await prepareImageForWikiUpload(file);
         setUploadPreview(prepared.dataUrl);
+        setUploadOrigPreview(prepared.dataUrl);
+        setUploadOrigMime(prepared.mimeType);
+        setUploadOrigSize(prepared.sizeBytes);
+        setUploadOrigPaintProject(null);
+        setUploadOrigPaintJson(null);
+        if (prepared.width && prepared.height) {
+          setUploadOrigDims({ width: prepared.width, height: prepared.height });
+          setUploadResizeW(prepared.width);
+          setUploadResizeH(prepared.height);
+        } else {
+          setUploadOrigDims(null);
+          setUploadResizeW(0);
+          setUploadResizeH(0);
+        }
         setUploadPreparedMeta({
           mimeType: prepared.mimeType,
           sizeBytes: prepared.sizeBytes,
@@ -287,9 +324,90 @@ export const EditView: React.FC<EditViewProps> = ({
     } catch (err: any) {
       setUploadFile(null);
       setUploadPreview(null);
+      setUploadOrigPreview(null);
+      setUploadOrigDims(null);
+      setUploadOrigPaintProject(null);
+      setUploadOrigPaintJson(null);
       setUploadPreparedMeta(null);
       setUploadError(err?.message || 'Não foi possível preparar o arquivo selecionado.');
     }
+  };
+
+  const handleApplyModalUploadResize = async () => {
+    if (!uploadPreview || !uploadResizeW || !uploadResizeH) return;
+    setIsUploadResizing(true);
+    setUploadError(null);
+    try {
+      if (uploadPreparedMeta?.isPaintProject) {
+        const src = uploadOrigPaintProject || uploadPreparedMeta.paintProjectJson;
+        if (!src) throw new Error('Projeto JSON indisponível para redimensionar.');
+        const resized = await resizePaintProjectForWikiUpload(
+          src,
+          uploadResizeW,
+          uploadResizeH,
+          uploadScaleContent
+        );
+        setUploadPreview(resized.previewDataUrl);
+        setUploadResizeW(resized.width);
+        setUploadResizeH(resized.height);
+        setUploadPreparedMeta({
+          mimeType: resized.mimeType,
+          sizeBytes: resized.sizeBytes,
+          width: resized.width,
+          height: resized.height,
+          wasCompressed: true,
+          isPaintProject: true,
+          paintProjectJson: resized.paintProjectJson,
+        });
+      } else {
+        const resized = await resizeRasterDataUrl(
+          uploadOrigPreview || uploadPreview,
+          uploadResizeW,
+          uploadResizeH,
+          uploadOrigMime || uploadPreparedMeta?.mimeType || 'image/webp'
+        );
+        setUploadPreview(resized.dataUrl);
+        setUploadResizeW(resized.width);
+        setUploadResizeH(resized.height);
+        setUploadPreparedMeta({
+          mimeType: resized.mimeType,
+          sizeBytes: resized.sizeBytes,
+          width: resized.width,
+          height: resized.height,
+          wasCompressed: true,
+        });
+      }
+    } catch (err: any) {
+      setUploadError(err?.message || 'Falha ao redimensionar o arquivo.');
+    } finally {
+      setIsUploadResizing(false);
+    }
+  };
+
+  const handleResetModalUploadResize = () => {
+    if (!uploadOrigPreview || !uploadOrigDims) return;
+    setUploadPreview(uploadOrigPreview);
+    setUploadResizeW(uploadOrigDims.width);
+    setUploadResizeH(uploadOrigDims.height);
+    setUploadPreparedMeta(
+      uploadOrigPaintJson
+        ? {
+            mimeType: uploadOrigMime,
+            sizeBytes: uploadOrigSize,
+            width: uploadOrigDims.width,
+            height: uploadOrigDims.height,
+            wasCompressed: false,
+            isPaintProject: true,
+            paintProjectJson: uploadOrigPaintJson,
+          }
+        : {
+            mimeType: uploadOrigMime,
+            sizeBytes: uploadOrigSize,
+            width: uploadOrigDims.width,
+            height: uploadOrigDims.height,
+            wasCompressed: false,
+          }
+    );
   };
 
   const insertRawText = (textToInsert: string) => {
@@ -2953,6 +3071,101 @@ export const EditView: React.FC<EditViewProps> = ({
 
                   {uploadFile && (
                     <div className="space-y-3">
+                      {uploadOrigDims && (
+                        <div className="p-2.5 rounded border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-gray-800 dark:text-gray-200 inline-flex items-center gap-1.5">
+                              <Maximize2 className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>
+                                {uploadPreparedMeta?.isPaintProject
+                                  ? 'Redimensionar resolução do JSON antes do envio'
+                                  : 'Redimensionar resolução da imagem antes do envio'}
+                              </span>
+                            </span>
+                            <span className="font-mono text-[10px] text-indigo-700 dark:text-indigo-300">
+                              {IMAGE_RESIZE_UPDATE_ID}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
+                            <label className="space-y-0.5">
+                              <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Largura (px)</span>
+                              <input
+                                type="number"
+                                min={uploadPreparedMeta?.isPaintProject ? 32 : 24}
+                                max={2400}
+                                value={uploadResizeW || ''}
+                                onChange={e => {
+                                  const w = Number(e.target.value) || 0;
+                                  setUploadResizeW(w);
+                                  if (uploadLockRatio && uploadOrigDims.width > 0 && w > 0) {
+                                    const minSide = uploadPreparedMeta?.isPaintProject ? 32 : 24;
+                                    setUploadResizeH(
+                                      Math.max(minSide, Math.round((w / uploadOrigDims.width) * uploadOrigDims.height))
+                                    );
+                                  }
+                                }}
+                                className="w-full p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
+                              />
+                            </label>
+                            <label className="space-y-0.5">
+                              <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Altura (px)</span>
+                              <input
+                                type="number"
+                                min={uploadPreparedMeta?.isPaintProject ? 32 : 24}
+                                max={uploadPreparedMeta?.isPaintProject ? 1800 : 2400}
+                                value={uploadResizeH || ''}
+                                onChange={e => {
+                                  const h = Number(e.target.value) || 0;
+                                  setUploadResizeH(h);
+                                  if (uploadLockRatio && uploadOrigDims.height > 0 && h > 0) {
+                                    const minSide = uploadPreparedMeta?.isPaintProject ? 32 : 24;
+                                    setUploadResizeW(
+                                      Math.max(minSide, Math.round((h / uploadOrigDims.height) * uploadOrigDims.width))
+                                    );
+                                  }
+                                }}
+                                className="w-full p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              disabled={isUploadResizing}
+                              onClick={handleApplyModalUploadResize}
+                              className="px-2.5 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
+                            >
+                              {isUploadResizing ? 'Aplicando...' : 'Aplicar'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleResetModalUploadResize}
+                              className="px-2.5 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 inline-flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Original</span>
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-[10px] text-gray-600 dark:text-gray-400">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={uploadLockRatio}
+                                onChange={e => setUploadLockRatio(e.target.checked)}
+                              />
+                              <span>Manter proporção ({uploadOrigDims.width}×{uploadOrigDims.height}px)</span>
+                            </label>
+                            {uploadPreparedMeta?.isPaintProject && (
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={uploadScaleContent}
+                                  onChange={e => setUploadScaleContent(e.target.checked)}
+                                />
+                                <span>Escalar conteúdo desenhado</span>
+                              </label>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       <div>
                         <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
                           Nome canônico de destino na Wiki (com extensão)

@@ -461,8 +461,8 @@ export async function renderPaintProjectToCanvas(
   canvas: HTMLCanvasElement,
   project: WazzimaPaintProjectV1
 ): Promise<void> {
-  const safeW = Math.min(2400, Math.max(64, Math.round(project.width || 800)));
-  const safeH = Math.min(1800, Math.max(64, Math.round(project.height || 540)));
+  const safeW = Math.min(2400, Math.max(32, Math.round(project.width || 800)));
+  const safeH = Math.min(1800, Math.max(32, Math.round(project.height || 540)));
   canvas.width = safeW;
   canvas.height = safeH;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -608,8 +608,8 @@ export function parseImportedPaintJson(
     };
   }
   const now = new Date().toISOString();
-  const width = Math.min(2400, Math.max(64, Math.round(Number(candidate.width) || 800)));
-  const height = Math.min(1800, Math.max(64, Math.round(Number(candidate.height) || 540)));
+  const width = Math.min(2400, Math.max(32, Math.round(Number(candidate.width) || 800)));
+  const height = Math.min(1800, Math.max(32, Math.round(Number(candidate.height) || 540)));
   return {
     ok: true,
     project: {
@@ -785,6 +785,85 @@ export async function preparePaintJsonForWikiUpload(file: File): Promise<{
     sizeBytes: new TextEncoder().encode(paintProjectJson).length,
     width: canvas.width,
     height: canvas.height,
+  };
+}
+
+/**
+ * Resizes a `wazzima-paint-json/v1` project to exact target pixel dimensions and returns
+ * a compact Firestore-ready JSON payload alongside its optimized preview image.
+ */
+export async function resizePaintProjectForWikiUpload(
+  sourceProjectOrJson: WazzimaPaintProjectV1 | string,
+  targetWidth: number,
+  targetHeight: number,
+  scaleContent = true
+): Promise<{
+  project: WazzimaPaintProjectV1;
+  paintProjectJson: string;
+  previewDataUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+}> {
+  let baseProject: WazzimaPaintProjectV1;
+  if (typeof sourceProjectOrJson === 'string') {
+    const parsed = parseImportedPaintJson(sourceProjectOrJson);
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    baseProject = parsed.project;
+  } else {
+    baseProject = sourceProjectOrJson;
+  }
+
+  const safeW = Math.min(2400, Math.max(32, Math.round(targetWidth)));
+  const safeH = Math.min(1800, Math.max(32, Math.round(targetHeight)));
+
+  const srcCanvas = document.createElement('canvas');
+  await renderPaintProjectToCanvas(srcCanvas, baseProject);
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = safeW;
+  outCanvas.height = safeH;
+  const ctx = outCanvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Navegador sem suporte a redimensionamento de imagem JSON.');
+  }
+  ctx.fillStyle = sanitizePaintHexColor(baseProject.backgroundColor, '#ffffff');
+  ctx.fillRect(0, 0, safeW, safeH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  if (scaleContent) {
+    ctx.drawImage(srcCanvas, 0, 0, safeW, safeH);
+  } else {
+    ctx.drawImage(srcCanvas, 0, 0);
+  }
+
+  const resizedProject: WazzimaPaintProjectV1 = {
+    ...baseProject,
+    width: safeW,
+    height: safeH,
+    updatedAtIso: new Date().toISOString(),
+    operations: [],
+    rasterSnapshotDataUrl: outCanvas.toDataURL('image/png'),
+  };
+
+  const paintProjectJson = buildCompactPaintProjectJson(resizedProject, outCanvas);
+  const previewBudget = Math.max(120_000, 880_000 - paintProjectJson.length);
+  const preview = exportCanvasPreviewForFirestore(
+    outCanvas,
+    Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, previewBudget)
+  );
+
+  return {
+    project: resizedProject,
+    paintProjectJson,
+    previewDataUrl: preview.dataUrl,
+    mimeType: preview.mimeType,
+    sizeBytes: new TextEncoder().encode(paintProjectJson).length,
+    width: safeW,
+    height: safeH,
   };
 }
 

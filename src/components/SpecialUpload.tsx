@@ -28,7 +28,9 @@ import {
   IMAGE_RESIZE_UPDATE_ID,
   PAINT_EDITOR_UPDATE_ID,
   preparePaintJsonForWikiUpload,
+  resizePaintProjectForWikiUpload,
   resizeRasterDataUrl,
+  WazzimaPaintProjectV1,
   WIKI_IMAGE_WIDTH_PRESETS,
 } from '../utils/paintProject';
 
@@ -58,9 +60,14 @@ export const SpecialUpload: React.FC = () => {
   } | null>(null);
   const [originalPreviewUrl, setOriginalPreviewUrl] = useState<string | null>(null);
   const [originalDimensions, setOriginalDimensions] = useState<{ width: number; height: number } | null>(null);
+  const [originalMimeType, setOriginalMimeType] = useState<string>('image/webp');
+  const [originalSizeBytes, setOriginalSizeBytes] = useState<number>(0);
+  const [originalPaintProject, setOriginalPaintProject] = useState<WazzimaPaintProjectV1 | null>(null);
+  const [originalPaintJson, setOriginalPaintJson] = useState<string | null>(null);
   const [resizeW, setResizeW] = useState<number>(0);
   const [resizeH, setResizeH] = useState<number>(0);
   const [lockRatio, setLockRatio] = useState<boolean>(true);
+  const [scaleJsonContent, setScaleJsonContent] = useState<boolean>(true);
   const [isResizing, setIsResizing] = useState<boolean>(false);
   const [snippetWidth, setSnippetWidth] = useState<number>(300);
   const [uploadedResult, setUploadedResult] = useState<WikiFileDoc | null>(null);
@@ -109,6 +116,10 @@ export const SpecialUpload: React.FC = () => {
         const prepared = await preparePaintJsonForWikiUpload(file);
         setPreviewUrl(prepared.previewDataUrl);
         setOriginalPreviewUrl(prepared.previewDataUrl);
+        setOriginalMimeType(prepared.mimeType);
+        setOriginalSizeBytes(prepared.sizeBytes);
+        setOriginalPaintProject(prepared.project);
+        setOriginalPaintJson(prepared.paintProjectJson);
         setPreparedMeta({
           mimeType: prepared.mimeType,
           sizeBytes: prepared.sizeBytes,
@@ -124,6 +135,10 @@ export const SpecialUpload: React.FC = () => {
         const prepared = await prepareImageForWikiUpload(file);
         setPreviewUrl(prepared.dataUrl);
         setOriginalPreviewUrl(prepared.dataUrl);
+        setOriginalMimeType(prepared.mimeType);
+        setOriginalSizeBytes(prepared.sizeBytes);
+        setOriginalPaintProject(null);
+        setOriginalPaintJson(null);
         setPreparedMeta({
           mimeType: prepared.mimeType,
           sizeBytes: prepared.sizeBytes,
@@ -145,29 +160,57 @@ export const SpecialUpload: React.FC = () => {
       setSelectedFile(null);
       setPreviewUrl(null);
       setOriginalPreviewUrl(null);
+      setOriginalPaintProject(null);
+      setOriginalPaintJson(null);
       setPreparedMeta(null);
       setUploadError(err?.message || 'Erro ao preparar o arquivo selecionado.');
     }
   };
 
   const handleApplyCanvasResize = async () => {
-    if (!previewUrl || !resizeW || !resizeH || preparedMeta?.isPaintProject) return;
+    if (!previewUrl || !resizeW || !resizeH) return;
     setIsResizing(true);
     setUploadError(null);
     try {
-      const resized = await resizeRasterDataUrl(
-        originalPreviewUrl || previewUrl,
-        resizeW,
-        resizeH,
-        preparedMeta?.mimeType || 'image/webp'
-      );
-      setPreviewUrl(resized.dataUrl);
-      setFileDimensions({ width: resized.width, height: resized.height });
-      setPreparedMeta({
-        mimeType: resized.mimeType,
-        sizeBytes: resized.sizeBytes,
-        wasCompressed: true,
-      });
+      if (preparedMeta?.isPaintProject) {
+        const source = originalPaintProject || preparedMeta.paintProjectJson;
+        if (!source) {
+          throw new Error('Dados do projeto JSON indisponíveis para redimensionamento.');
+        }
+        const resized = await resizePaintProjectForWikiUpload(
+          source,
+          resizeW,
+          resizeH,
+          scaleJsonContent
+        );
+        setPreviewUrl(resized.previewDataUrl);
+        setFileDimensions({ width: resized.width, height: resized.height });
+        setResizeW(resized.width);
+        setResizeH(resized.height);
+        setPreparedMeta({
+          mimeType: resized.mimeType,
+          sizeBytes: resized.sizeBytes,
+          wasCompressed: true,
+          isPaintProject: true,
+          paintProjectJson: resized.paintProjectJson,
+        });
+      } else {
+        const resized = await resizeRasterDataUrl(
+          originalPreviewUrl || previewUrl,
+          resizeW,
+          resizeH,
+          originalMimeType || preparedMeta?.mimeType || 'image/webp'
+        );
+        setPreviewUrl(resized.dataUrl);
+        setFileDimensions({ width: resized.width, height: resized.height });
+        setResizeW(resized.width);
+        setResizeH(resized.height);
+        setPreparedMeta({
+          mimeType: resized.mimeType,
+          sizeBytes: resized.sizeBytes,
+          wasCompressed: true,
+        });
+      }
     } catch (err: any) {
       setUploadError(err?.message || 'Falha ao redimensionar a imagem.');
     } finally {
@@ -181,6 +224,21 @@ export const SpecialUpload: React.FC = () => {
     setFileDimensions(originalDimensions);
     setResizeW(originalDimensions.width);
     setResizeH(originalDimensions.height);
+    if (originalPaintJson) {
+      setPreparedMeta({
+        mimeType: originalMimeType,
+        sizeBytes: originalSizeBytes,
+        wasCompressed: false,
+        isPaintProject: true,
+        paintProjectJson: originalPaintJson,
+      });
+    } else {
+      setPreparedMeta({
+        mimeType: originalMimeType,
+        sizeBytes: originalSizeBytes,
+        wasCompressed: false,
+      });
+    }
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -560,13 +618,17 @@ export const SpecialUpload: React.FC = () => {
                 )}
               </div>
 
-              {/* Canvas Resize Tool (WZW.15.C.155754.7EA) */}
-              {previewUrl && originalDimensions && !preparedMeta?.isPaintProject && (
+              {/* Canvas Resize Tool (WZW.15.C.155754.7EA — Raster & JSON Paint Projects) */}
+              {previewUrl && originalDimensions && (
                 <div className="p-3 rounded border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
                       <Maximize2 className="w-3.5 h-3.5 text-[#0645ad]" />
-                      <span>Redimensionar Imagem antes do envio</span>
+                      <span>
+                        {preparedMeta?.isPaintProject
+                          ? 'Redimensionar Imagem JSON antes do envio'
+                          : 'Redimensionar Imagem antes do envio'}
+                      </span>
                     </span>
                     <span className="font-mono text-[10px] text-[#0645ad] dark:text-[#6ba4ff]">
                       {IMAGE_RESIZE_UPDATE_ID}
@@ -577,14 +639,15 @@ export const SpecialUpload: React.FC = () => {
                       <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Largura (px)</span>
                       <input
                         type="number"
-                        min={24}
+                        min={preparedMeta?.isPaintProject ? 32 : 24}
                         max={2400}
                         value={resizeW || ''}
                         onChange={e => {
                           const w = Number(e.target.value) || 0;
                           setResizeW(w);
                           if (lockRatio && originalDimensions.width > 0 && w > 0) {
-                            setResizeH(Math.max(24, Math.round((w / originalDimensions.width) * originalDimensions.height)));
+                            const minSide = preparedMeta?.isPaintProject ? 32 : 24;
+                            setResizeH(Math.max(minSide, Math.round((w / originalDimensions.width) * originalDimensions.height)));
                           }
                         }}
                         className="w-full p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
@@ -594,14 +657,15 @@ export const SpecialUpload: React.FC = () => {
                       <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">Altura (px)</span>
                       <input
                         type="number"
-                        min={24}
-                        max={2400}
+                        min={preparedMeta?.isPaintProject ? 32 : 24}
+                        max={preparedMeta?.isPaintProject ? 1800 : 2400}
                         value={resizeH || ''}
                         onChange={e => {
                           const h = Number(e.target.value) || 0;
                           setResizeH(h);
                           if (lockRatio && originalDimensions.height > 0 && h > 0) {
-                            setResizeW(Math.max(24, Math.round((h / originalDimensions.height) * originalDimensions.width)));
+                            const minSide = preparedMeta?.isPaintProject ? 32 : 24;
+                            setResizeW(Math.max(minSide, Math.round((h / originalDimensions.height) * originalDimensions.width)));
                           }
                         }}
                         className="w-full p-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-mono text-xs"
@@ -625,14 +689,26 @@ export const SpecialUpload: React.FC = () => {
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-600 dark:text-gray-400">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={lockRatio}
-                        onChange={e => setLockRatio(e.target.checked)}
-                      />
-                      <span>Manter proporção ({originalDimensions.width}×{originalDimensions.height}px)</span>
-                    </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={lockRatio}
+                          onChange={e => setLockRatio(e.target.checked)}
+                        />
+                        <span>Manter proporção ({originalDimensions.width}×{originalDimensions.height}px)</span>
+                      </label>
+                      {preparedMeta?.isPaintProject && (
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={scaleJsonContent}
+                            onChange={e => setScaleJsonContent(e.target.checked)}
+                          />
+                          <span>Escalar conteúdo desenhado</span>
+                        </label>
+                      )}
+                    </div>
                     <div className="flex flex-wrap gap-1">
                       {WIKI_IMAGE_WIDTH_PRESETS.map(w => (
                         <button
@@ -641,7 +717,8 @@ export const SpecialUpload: React.FC = () => {
                           onClick={() => {
                             setResizeW(w);
                             if (originalDimensions.width > 0) {
-                              setResizeH(Math.max(24, Math.round((w / originalDimensions.width) * originalDimensions.height)));
+                              const minSide = preparedMeta?.isPaintProject ? 32 : 24;
+                              setResizeH(Math.max(minSide, Math.round((w / originalDimensions.width) * originalDimensions.height)));
                             }
                           }}
                           className="px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 font-mono cursor-pointer hover:border-blue-500"
