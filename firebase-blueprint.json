@@ -260,7 +260,7 @@
         "width": { "type": "number" },
         "height": { "type": "number" },
         "isPaintProject": { "type": "boolean" },
-        "paintProjectJson": { "type": "string", "maxLength": 450000 }
+        "paintProjectJson": { "type": "string", "maxLength": 850000 }
       },
       "required": ["id", "title", "fileName", "url", "mimeType", "size", "uploadedBy", "timestamp"]
     },

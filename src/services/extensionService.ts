@@ -16,8 +16,10 @@ import { db, auth, handleFirestoreError, OperationType } from './firebase';
 import { CODEBASE_EXTENSIONS, ExtensionDefinition, WikiExtensionDoc, WikiFileDoc } from '../extensions';
 import { slugify } from '../core/parser';
 import {
+  MAX_FIRESTORE_COMBINED_MEDIA_BYTES,
   MAX_PAINT_JSON_BYTES,
   parseImportedPaintJson,
+  recompilePaintJsonToDataUrl,
   WAZZIMA_PAINT_JSON_SCHEMA,
 } from '../utils/paintProject';
 
@@ -498,9 +500,9 @@ export async function saveUploadedFile(params: {
   }
 
   const totalPayloadSize = params.dataUrl.length + (validatedPaintJson ? validatedPaintJson.length : 0);
-  if (totalPayloadSize > 930_000) {
+  if (totalPayloadSize > MAX_FIRESTORE_COMBINED_MEDIA_BYTES) {
     throw new Error(
-      'A soma da pré-visualização com o arquivo JSON excede o limite de 1 MB do Firestore. Reduza a resolução ou exporte com menos operações.'
+      `A soma da pré-visualização com o arquivo JSON (${Math.round(totalPayloadSize / 1024)} KB) excede o limite de 1 MB do Firestore. Reduza a resolução da imagem.`
     );
   }
 
@@ -573,6 +575,15 @@ export async function saveUploadedFile(params: {
 
   try {
     await setDoc(docRef, fileDoc);
+    // Cache immediately (and recompile full-res image from JSON if present)
+    if (fileDoc.url) {
+      cacheFileUrl(fileDoc.fileName, fileDoc.url);
+      cacheFileUrl(fileDoc.title, fileDoc.url);
+      cacheFileUrl(fileDoc.id, fileDoc.url);
+    }
+    if (fileDoc.paintProjectJson) {
+      void recompileAndCacheFileDoc(fileDoc);
+    }
   } catch (error) {
     handleFirestoreError(error, isUpdatingExisting ? OperationType.UPDATE : OperationType.CREATE, filePath);
   }
@@ -671,6 +682,9 @@ export function subscribeToUploadedFiles(
           cacheFileUrl(file.title, file.url);
           cacheFileUrl(file.id, file.url);
         }
+        if (file.isPaintProject && file.paintProjectJson) {
+          void recompileAndCacheFileDoc(file);
+        }
       });
       callback(files);
     },
@@ -683,6 +697,8 @@ export function subscribeToUploadedFiles(
 
 // Global in-memory cache of file URLs so parser and articles can resolve filenames to data URLs
 const fileUrlMemoryCache = new Map<string, string>();
+const recompiledFileKeys = new Set<string>();
+const inFlightFileLoads = new Set<string>();
 
 export function cacheFileUrl(key: string, url: string): void {
   if (!key || !url) return;
@@ -706,6 +722,87 @@ export function getCachedFileUrl(nameOrSlug: string): string | undefined {
   );
 }
 
+/**
+ * Recompiles a stored `wazzima-paint-json/v1` document into a full-resolution dataURL
+ * and replaces its thumbnail in the in-memory URL cache so articles/previews render it seamlessly.
+ */
+export async function recompileAndCacheFileDoc(file: WikiFileDoc): Promise<string | undefined> {
+  if (!file.isPaintProject || !file.paintProjectJson) {
+    return file.url;
+  }
+  const cacheKey = `${file.id}:${file.timestamp}:${file.size}`;
+  if (recompiledFileKeys.has(cacheKey)) {
+    return getCachedFileUrl(file.fileName) || file.url;
+  }
+  try {
+    const compiled = await recompilePaintJsonToDataUrl(file.paintProjectJson, cacheKey);
+    if (compiled?.dataUrl) {
+      cacheFileUrl(file.fileName, compiled.dataUrl);
+      cacheFileUrl(file.title, compiled.dataUrl);
+      cacheFileUrl(file.id, compiled.dataUrl);
+      recompiledFileKeys.add(cacheKey);
+      return compiled.dataUrl;
+    }
+  } catch (err) {
+    console.warn(`Erro ao recompilar imagem JSON ${file.fileName}:`, err);
+  }
+  return file.url;
+}
+
+/**
+ * Ensures all wiki files referenced by an article/preview are fetched from Firestore
+ * and, when stored as JSON (`wazzima-paint-json/v1`), recompiled to full resolution.
+ * Returns the number of newly loaded or recompiled files so callers can refresh rendering.
+ */
+export async function ensureFilesLoadedAndRecompiled(fileNames: string[]): Promise<number> {
+  if (!fileNames || fileNames.length === 0) return 0;
+  const unique = Array.from(
+    new Set(
+      fileNames
+        .map(name => name.replace(/^(ficheiro:|file:|imagem:|image:)/i, '').trim())
+        .filter(Boolean)
+    )
+  ).slice(0, 50);
+
+  let updatedCount = 0;
+
+  await Promise.all(
+    unique.map(async bareName => {
+      const normalizedKey = slugify(`Ficheiro:${bareName}`);
+      if (inFlightFileLoads.has(normalizedKey)) return;
+
+      // Skip fetching if already recompiled in memory during this session
+      const existingCached = getCachedFileUrl(bareName);
+      if (existingCached) {
+        const alreadyRecompiled = Array.from(recompiledFileKeys).some(k =>
+          k.startsWith(`${normalizedKey}:`)
+        );
+        if (alreadyRecompiled) return;
+      }
+
+      inFlightFileLoads.add(normalizedKey);
+      try {
+        const docData = await getFileDoc(`Ficheiro:${bareName}`);
+        if (!docData) return;
+        if (docData.isPaintProject && docData.paintProjectJson) {
+          const cacheKey = `${docData.id}:${docData.timestamp}:${docData.size}`;
+          const wasDone = recompiledFileKeys.has(cacheKey);
+          await recompileAndCacheFileDoc(docData);
+          if (!wasDone) updatedCount += 1;
+        } else if (!existingCached && docData.url) {
+          updatedCount += 1;
+        }
+      } catch (err) {
+        console.warn(`Erro ao carregar/recompilar ficheiro ${bareName}:`, err);
+      } finally {
+        inFlightFileLoads.delete(normalizedKey);
+      }
+    })
+  );
+
+  return updatedCount;
+}
+
 export async function getFileDoc(idOrTitle: string): Promise<WikiFileDoc | null> {
   try {
     const cleanId = slugify(idOrTitle);
@@ -713,10 +810,13 @@ export async function getFileDoc(idOrTitle: string): Promise<WikiFileDoc | null>
     const snap = await getDoc(docRef);
     if (snap.exists()) {
       const data = snap.data() as WikiFileDoc;
-      if (data.url) {
+      if (data.url && !getCachedFileUrl(data.fileName)) {
         cacheFileUrl(data.fileName, data.url);
         cacheFileUrl(data.title, data.url);
         cacheFileUrl(data.id, data.url);
+      }
+      if (data.isPaintProject && data.paintProjectJson) {
+        void recompileAndCacheFileDoc(data);
       }
       return data;
     }
@@ -725,4 +825,3 @@ export async function getFileDoc(idOrTitle: string): Promise<WikiFileDoc | null>
   }
   return null;
 }
-

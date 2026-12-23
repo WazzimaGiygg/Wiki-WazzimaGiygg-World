@@ -348,7 +348,12 @@ service cloud.firestore {
         && (!('width' in data) || (data.width is number && data.width > 0))
         && (!('height' in data) || (data.height is number && data.height > 0))
         && (!('isPaintProject' in data) || data.isPaintProject is bool)
-        && (!('paintProjectJson' in data) || (data.paintProjectJson is string && data.paintProjectJson.size() > 0 && data.paintProjectJson.size() <= 450000));
+        && (!('paintProjectJson' in data) || (
+          data.paintProjectJson is string
+          && data.paintProjectJson.size() > 0
+          && data.paintProjectJson.size() <= 850000
+          && (data.url.size() + data.paintProjectJson.size()) <= 960000
+        ));
     }
 
     // Wiki files and uploaded images (requires authenticated non-blocked user with active 2FA; bureaucrat may restore backup)

@@ -33,8 +33,10 @@ import {
 } from 'lucide-react';
 import { OPEN_PAINT_FILE_STORAGE_KEY } from './SpecialImageEditor';
 import {
+  extractReferencedFileNames,
   IMAGE_RESIZE_UPDATE_ID,
   PAINT_EDITOR_UPDATE_ID,
+  recompilePaintJsonToDataUrl,
   resizePaintProjectForWikiUpload,
   WIKI_IMAGE_WIDTH_PRESETS,
 } from '../utils/paintProject';
@@ -48,7 +50,7 @@ import {
   formatTemplateDisplayName,
 } from '../services/templateService';
 import { canUserEditPage, getEffectiveProtectionLevel } from '../services/wikiService';
-import { getFileDoc, saveUploadedFile } from '../services/extensionService';
+import { ensureFilesLoadedAndRecompiled, getFileDoc, saveUploadedFile } from '../services/extensionService';
 import { WikiFileDoc } from '../extensions/types';
 import { PageProtectionModal } from './PageProtectionModal';
 import { CategoryExplorer } from './CategoryExplorer';
@@ -120,6 +122,8 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   const [isSavingJsonResize, setIsSavingJsonResize] = useState(false);
   const [jsonResizeFeedback, setJsonResizeFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [templatesVersion, setTemplatesVersion] = useState(0);
+  const [mediaCacheVersion, setMediaCacheVersion] = useState(0);
+  const [recompiledFileUrl, setRecompiledFileUrl] = useState<string | null>(null);
 
   const isWatched = page ? isPageWatched(page.slug) : false;
 
@@ -187,6 +191,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
     const isFile = slug.startsWith('Ficheiro:') || slug.startsWith('File:') || page?.namespace === 'File';
     if (!isFile) {
       setFileDoc(null);
+      setRecompiledFileUrl(null);
       return;
     }
     getFileDoc(slug).then(doc => {
@@ -194,12 +199,51 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
     });
   }, [slug, page]);
 
+  // Recompile full-resolution image directly from JSON on canonical File: pages
+  useEffect(() => {
+    let cancelled = false;
+    if (!fileDoc?.isPaintProject || !fileDoc.paintProjectJson) {
+      setRecompiledFileUrl(null);
+      return;
+    }
+    const cacheKey = `${fileDoc.id}:${fileDoc.timestamp}:${fileDoc.size}`;
+    recompilePaintJsonToDataUrl(fileDoc.paintProjectJson, cacheKey)
+      .then(result => {
+        if (!cancelled && result?.dataUrl) {
+          setRecompiledFileUrl(result.dataUrl);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRecompiledFileUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fileDoc]);
+
+  // Fetch & recompile any JSON or uploaded images referenced inside the article body
+  useEffect(() => {
+    let cancelled = false;
+    const contentText = page?.content;
+    if (!contentText) return;
+    const referenced = extractReferencedFileNames(contentText);
+    if (referenced.length === 0) return;
+    ensureFilesLoadedAndRecompiled(referenced).then(updatedCount => {
+      if (!cancelled && updatedCount > 0) {
+        setMediaCacheVersion(v => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [page?.content]);
+
   const effectiveLevel = getEffectiveProtectionLevel(page);
   const editPermission = page
     ? canUserEditPage(page, currentUser)
     : { allowed: !currentUser.isAnonymous, isProtected: false, level: 'unprotected' as const };
 
-  // Expand templates and parse wikitext whenever page content or Firestore templates change
+  // Expand templates and parse wikitext whenever page content, templates, or recompiled JSON images change
   const parseResult = useMemo(() => {
     if (!page) return { html: '', toc: [], categories: [], references: [] };
     return expandWikitextTemplates(page.content, existingPageSlugs, {
@@ -209,7 +253,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
       totalPages: existingPageSlugs.size,
       disabledExtensions: disabledExtensionIds,
     });
-  }, [page, existingPageSlugs, templatesVersion, disabledExtensionIds]);
+  }, [page, existingPageSlugs, templatesVersion, mediaCacheVersion, disabledExtensionIds]);
 
   // Handle clicks on internal wiki links inside the parsed HTML
   useEffect(() => {
@@ -689,7 +733,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
         <div className="my-4 p-4 bg-[#f8f9fa] dark:bg-gray-850 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs space-y-3">
           <div className="flex flex-col items-center justify-center p-4 bg-white dark:bg-black/50 border border-gray-200 dark:border-gray-700 rounded overflow-x-auto">
             <img
-              src={fileDoc.url}
+              src={recompiledFileUrl || fileDoc.url}
               alt={fileDoc.title}
               style={
                 filePreviewWidth
@@ -771,6 +815,11 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
                   JSON · {PAINT_EDITOR_UPDATE_ID}
                 </span>
               )}
+              {recompiledFileUrl && (
+                <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 text-[10px] font-semibold">
+                  Recompilado do JSON
+                </span>
+              )}
               <span>•</span>
               <span>{(fileDoc.size / 1024).toFixed(1)} KB</span>
               {fileDoc.width && fileDoc.height && <span>• {fileDoc.width} × {fileDoc.height} pixels</span>}
@@ -830,7 +879,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
                 </button>
               )}
               <a
-                href={fileDoc.url}
+                href={recompiledFileUrl || fileDoc.url}
                 download={fileDoc.paintProjectJson ? fileDoc.fileName.replace(/\.json$/i, '.png') : fileDoc.fileName}
                 className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#3366cc] hover:bg-[#254b99] text-white rounded font-medium shadow-2xs"
               >

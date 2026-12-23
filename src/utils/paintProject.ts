@@ -9,8 +9,9 @@ export const IMAGE_RESIZE_UPDATE_ID = 'WZW.15.C.155754.7EA';
 export const UPDATE_SPEC_UPDATE_ID = 'WZW.15.C.1558.7EA';
 
 export const WAZZIMA_PAINT_JSON_SCHEMA = 'wazzima-paint-json/v1' as const;
-export const MAX_PAINT_JSON_BYTES = 450_000;
-export const MAX_PAINT_PREVIEW_DATAURL_BYTES = 440_000;
+export const MAX_PAINT_JSON_BYTES = 850_000; // Estritamente < 1 MB (deixando folga para metadados e miniatura no Firestore)
+export const MAX_PAINT_PREVIEW_DATAURL_BYTES = 80_000; // Miniatura compacta; imagem completa fica gravada no JSON e é recompilada ao exibir
+export const MAX_FIRESTORE_COMBINED_MEDIA_BYTES = 960_000;
 export const PAINT_SOURCE_REPO_URL =
   'https://github.com/WazzimaGiygg/Gerenciador-do-Ecossistema-WazzimaGiygg';
 
@@ -734,7 +735,7 @@ export function buildCompactPaintProjectJson(
   }
 
   // Fall back to a compact raster snapshot so the JSON remains 100% self-contained & editable
-  const preview = exportCanvasPreviewForFirestore(canvas, Math.min(340_000, MAX_PAINT_JSON_BYTES - 40_000));
+  const preview = exportCanvasPreviewForFirestore(canvas, Math.min(800_000, MAX_PAINT_JSON_BYTES - 40_000));
   const snapshotOnly: WazzimaPaintProjectV1 = {
     ...withOps,
     operations: [],
@@ -742,7 +743,7 @@ export function buildCompactPaintProjectJson(
   };
   serialized = JSON.stringify(snapshotOnly);
   if (serialized.length > MAX_PAINT_JSON_BYTES) {
-    throw new Error('O projeto JSON excede o limite máximo de 450 KB para anexo no Firestore.');
+    throw new Error('O projeto JSON excede o limite máximo de 850 KB (< 1 MB) para anexo no Firestore.');
   }
   return serialized;
 }
@@ -771,11 +772,11 @@ export async function preparePaintJsonForWikiUpload(file: File): Promise<{
   await renderPaintProjectToCanvas(canvas, parsed.project);
 
   const paintProjectJson = buildCompactPaintProjectJson(parsed.project, canvas);
-  const previewBudget = Math.max(120_000, 880_000 - paintProjectJson.length);
-  const preview = exportCanvasPreviewForFirestore(
-    canvas,
-    Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, previewBudget)
+  const previewBudget = Math.max(
+    20_000,
+    Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, MAX_FIRESTORE_COMBINED_MEDIA_BYTES - paintProjectJson.length)
   );
+  const preview = exportCompactThumbnailDataUrl(canvas, previewBudget);
 
   return {
     project: parsed.project,
@@ -786,6 +787,242 @@ export async function preparePaintJsonForWikiUpload(file: File): Promise<{
     width: canvas.width,
     height: canvas.height,
   };
+}
+
+/**
+ * Generates a compact thumbnail preview dataURL (<= maxBytes) so the wiki_files doc
+ * keeps maximum budget for the full-resolution image stored inside paintProjectJson.
+ */
+function exportCompactThumbnailDataUrl(
+  sourceCanvas: HTMLCanvasElement,
+  maxBytes = MAX_PAINT_PREVIEW_DATAURL_BYTES
+): { dataUrl: string; mimeType: string } {
+  const srcW = Math.max(1, sourceCanvas.width);
+  const srcH = Math.max(1, sourceCanvas.height);
+  const maxDim = 320;
+  const baseScale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const thumb = document.createElement('canvas');
+  const ctx = thumb.getContext('2d');
+  if (!ctx) {
+    return exportCanvasPreviewForFirestore(sourceCanvas, maxBytes);
+  }
+
+  for (const factor of [1, 0.75, 0.55, 0.4]) {
+    const w = Math.max(24, Math.round(srcW * baseScale * factor));
+    const h = Math.max(24, Math.round(srcH * baseScale * factor));
+    thumb.width = w;
+    thumb.height = h;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(sourceCanvas, 0, 0, w, h);
+    for (const mime of ['image/webp', 'image/jpeg'] as const) {
+      for (const quality of [0.72, 0.52, 0.36]) {
+        const url = thumb.toDataURL(mime, quality);
+        if (url.length <= maxBytes) {
+          return { dataUrl: url, mimeType: mime };
+        }
+      }
+    }
+  }
+  return { dataUrl: thumb.toDataURL('image/jpeg', 0.3), mimeType: 'image/jpeg' };
+}
+
+/**
+ * Converts any safe raster image file (PNG, JPG, WebP, GIF, AVIF) into a self-contained
+ * `wazzima-paint-json/v1` JSON payload guaranteed to be strictly smaller than 1 MB
+ * (`<= MAX_PAINT_JSON_BYTES`, default 850 KB) and ready to be stored in Firestore and
+ * recompiled on demand whenever used in articles or pages.
+ */
+export async function convertRasterFileToJsonImage(
+  file: File,
+  author = 'Operador WazzimaGiygg',
+  maxJsonBytes = MAX_PAINT_JSON_BYTES
+): Promise<{
+  project: WazzimaPaintProjectV1;
+  paintProjectJson: string;
+  previewDataUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  wasOptimized: boolean;
+}> {
+  const allowedMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif'];
+  const fileMime = (file.type || '').toLowerCase();
+  if (!allowedMimes.includes(fileMime)) {
+    throw new Error('Selecione uma imagem raster válida (PNG, JPG, WebP, GIF ou AVIF) para converter em JSON.');
+  }
+
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Falha ao ler o arquivo de imagem selecionado.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Não foi possível decodificar a imagem selecionada.'));
+    el.src = rawDataUrl;
+  });
+
+  const origW = Math.max(32, img.naturalWidth || 800);
+  const origH = Math.max(32, img.naturalHeight || 600);
+  const maxInitialSide = 1600;
+  const initialScale = Math.min(1, maxInitialSide / Math.max(origW, origH));
+  const titleBase =
+    file.name
+      .replace(/\.(png|jpg|jpeg|webp|gif|avif|json)$/i, '')
+      .replace(/\s+/g, '_')
+      .slice(0, 110) || 'Imagem_JSON';
+  const now = new Date().toISOString();
+  const encoder = new TextEncoder();
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Navegador sem suporte a renderização 2D para converter a imagem em JSON.');
+  }
+
+  let wasOptimized = initialScale < 1;
+
+  for (const scaleStep of [1, 0.85, 0.72, 0.6, 0.5, 0.4, 0.3]) {
+    const w = Math.max(32, Math.round(origW * initialScale * scaleStep));
+    const h = Math.max(32, Math.round(origH * initialScale * scaleStep));
+    if (scaleStep < 1) wasOptimized = true;
+    canvas.width = w;
+    canvas.height = h;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const mimeAttempts: Array<{ mime: 'image/webp' | 'image/jpeg' | 'image/png'; qualities: Array<number | undefined> }> =
+      fileMime === 'image/png' && scaleStep === 1 && w * h <= 640 * 480
+        ? [
+            { mime: 'image/png', qualities: [undefined] },
+            { mime: 'image/webp', qualities: [0.9, 0.8, 0.68, 0.55] },
+            { mime: 'image/jpeg', qualities: [0.85, 0.7, 0.55, 0.4] },
+          ]
+        : [
+            { mime: 'image/webp', qualities: [0.9, 0.8, 0.68, 0.55, 0.42] },
+            { mime: 'image/jpeg', qualities: [0.85, 0.72, 0.58, 0.44] },
+          ];
+
+    for (const attempt of mimeAttempts) {
+      for (const quality of attempt.qualities) {
+        const snapshotUrl = canvas.toDataURL(attempt.mime, quality);
+        const project: WazzimaPaintProjectV1 = {
+          schema: WAZZIMA_PAINT_JSON_SCHEMA,
+          id: `jsonimg_${Date.now().toString(36)}`,
+          title: titleBase,
+          author: String(author || 'Operador WazzimaGiygg').slice(0, 120),
+          width: w,
+          height: h,
+          backgroundColor: '#ffffff',
+          createdAtIso: now,
+          updatedAtIso: now,
+          operations: [],
+          rasterSnapshotDataUrl: snapshotUrl,
+        };
+        const jsonStr = JSON.stringify(project);
+        const byteSize = encoder.encode(jsonStr).length;
+        if (byteSize <= maxJsonBytes) {
+          const thumbBudget = Math.max(
+            20_000,
+            Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, MAX_FIRESTORE_COMBINED_MEDIA_BYTES - jsonStr.length)
+          );
+          const thumb = exportCompactThumbnailDataUrl(canvas, thumbBudget);
+          return {
+            project,
+            paintProjectJson: jsonStr,
+            previewDataUrl: thumb.dataUrl,
+            mimeType: thumb.mimeType,
+            sizeBytes: byteSize,
+            width: w,
+            height: h,
+            wasOptimized: wasOptimized || attempt.mime !== fileMime || quality !== undefined,
+          };
+        }
+      }
+    }
+  }
+
+  throw new Error(
+    `Não foi possível compactar esta imagem para um JSON menor que 1 MB (${Math.round(maxJsonBytes / 1000)} KB). Reduza a resolução e tente novamente.`
+  );
+}
+
+const recompiledJsonCache = new Map<string, string>();
+
+/**
+ * Recompiles a stored `wazzima-paint-json/v1` JSON string back into a renderable image dataURL.
+ * Uses an in-memory cache keyed by `cacheKey` (e.g. `${id}:${timestamp}:${size}`) so repeated
+ * renders across articles are instantaneous.
+ */
+export async function recompilePaintJsonToDataUrl(
+  rawJson: string,
+  cacheKey?: string
+): Promise<{ dataUrl: string; width: number; height: number } | null> {
+  const effectiveKey = cacheKey || `${rawJson.length}:${rawJson.slice(0, 64)}`;
+  const cached = recompiledJsonCache.get(effectiveKey);
+  if (cached) {
+    return { dataUrl: cached, width: 0, height: 0 };
+  }
+
+  const parsed = parseImportedPaintJson(rawJson);
+  if (!parsed.ok) return null;
+
+  const project = parsed.project;
+  // Fast path: raster-to-JSON images with no vector operations recompile losslessly directly from snapshot
+  if (project.operations.length === 0 && project.rasterSnapshotDataUrl) {
+    const safeUrl = sanitizePaintDataUrl(project.rasterSnapshotDataUrl);
+    if (safeUrl) {
+      if (recompiledJsonCache.size > 80) {
+        const firstKey = recompiledJsonCache.keys().next().value;
+        if (firstKey) recompiledJsonCache.delete(firstKey);
+      }
+      recompiledJsonCache.set(effectiveKey, safeUrl);
+      return { dataUrl: safeUrl, width: project.width, height: project.height };
+    }
+  }
+
+  // Vector / hybrid path: render all operations onto an offscreen canvas and compile to PNG/WebP
+  const canvas = document.createElement('canvas');
+  await renderPaintProjectToCanvas(canvas, project);
+  let compiledUrl = canvas.toDataURL('image/png');
+  if (compiledUrl.length > 1_200_000) {
+    compiledUrl = canvas.toDataURL('image/webp', 0.9);
+  }
+  if (recompiledJsonCache.size > 80) {
+    const firstKey = recompiledJsonCache.keys().next().value;
+    if (firstKey) recompiledJsonCache.delete(firstKey);
+  }
+  recompiledJsonCache.set(effectiveKey, compiledUrl);
+  return { dataUrl: compiledUrl, width: canvas.width, height: canvas.height };
+}
+
+/**
+ * Extracts deduplicated wiki file names referenced in wikitext (`[[Ficheiro:...]]`, `[[File:...]]`,
+ * `[[Imagem:...]]`, `[[Image:...]]`, and infobox `foto`/`imagem` fields).
+ */
+export function extractReferencedFileNames(wikitext: string): string[] {
+  if (!wikitext) return [];
+  const found = new Set<string>();
+  const regex = /(?:Ficheiro|File|Imagem|Image):([^|\]]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(wikitext)) !== null) {
+    const raw = (match[1] || '').trim().replace(/\s+/g, '_').replace(/[<>"]/g, '');
+    if (raw && !/^https?:/i.test(raw) && !/^data:/i.test(raw)) {
+      found.add(raw);
+      if (found.size >= 50) break;
+    }
+  }
+  return Array.from(found);
 }
 
 /**
@@ -850,11 +1087,11 @@ export async function resizePaintProjectForWikiUpload(
   };
 
   const paintProjectJson = buildCompactPaintProjectJson(resizedProject, outCanvas);
-  const previewBudget = Math.max(120_000, 880_000 - paintProjectJson.length);
-  const preview = exportCanvasPreviewForFirestore(
-    outCanvas,
-    Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, previewBudget)
+  const previewBudget = Math.max(
+    20_000,
+    Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, MAX_FIRESTORE_COMBINED_MEDIA_BYTES - paintProjectJson.length)
   );
+  const preview = exportCompactThumbnailDataUrl(outCanvas, previewBudget);
 
   return {
     project: resizedProject,

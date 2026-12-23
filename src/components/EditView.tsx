@@ -47,12 +47,17 @@ import {
   Palette,
   Maximize2,
   RotateCcw,
+  Download,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { wikitextToFormattedHtml, formattedHtmlToWikitext } from '../core/wikitextFormattedBridge';
 import { WikiPage } from '../types/wiki';
 import { savePage, canUserEditPage, getEffectiveProtectionLevel } from '../services/wikiService';
-import { saveUploadedFile, subscribeToUploadedFiles } from '../services/extensionService';
+import {
+  ensureFilesLoadedAndRecompiled,
+  saveUploadedFile,
+  subscribeToUploadedFiles,
+} from '../services/extensionService';
 import { queryGoogleSearchGrounding, SearchGroundingResult } from '../services/groundingService';
 import { verifyAndFlagArticleAfterSave } from '../services/botVerificationService';
 import { notifyArticleCreatorOnAction } from '../services/userNotificationService';
@@ -72,7 +77,10 @@ import { computeRevisionDiff } from '../core/diff';
 import { DEFAULT_CATEGORY_DEFINITIONS } from '../core/defaultCategories';
 import { prepareImageForWikiUpload } from '../utils/imageCompression';
 import {
+  convertRasterFileToJsonImage,
+  extractReferencedFileNames,
   IMAGE_RESIZE_UPDATE_ID,
+  MAX_PAINT_JSON_BYTES,
   PAINT_EDITOR_UPDATE_ID,
   preparePaintJsonForWikiUpload,
   resizePaintProjectForWikiUpload,
@@ -133,8 +141,10 @@ export const EditView: React.FC<EditViewProps> = ({
   const [imageWidth, setImageWidth] = useState('300px');
 
   // Quick upload state inside modal
+  const [uploadMode, setUploadMode] = useState<'json' | 'raster'>('json');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadPreview, setUploadPreview] = useState<string | null>(null);
+  const [mediaCacheVersion, setMediaCacheVersion] = useState(0);
   const [uploadPreparedMeta, setUploadPreparedMeta] = useState<{
     mimeType: string;
     sizeBytes: number;
@@ -261,20 +271,26 @@ export const EditView: React.FC<EditViewProps> = ({
 
   const handleSelectModalFile = async (file: File) => {
     const isJsonPaint = /\.json$/i.test(file.name) || file.type === 'application/json';
-    if (!isJsonPaint && !isBlazePlanActive) {
+    const shouldStoreAsJson = isJsonPaint || uploadMode === 'json';
+
+    if (!shouldStoreAsJson && !isBlazePlanActive) {
       setUploadFile(null);
       setUploadPreview(null);
       setUploadPreparedMeta(null);
       setUploadError(
-        'O upload de imagens raster (PNG/JPG/WebP/GIF) requer o Plano Blaze ativo. Arquivos .json do Editor de Imagens podem ser anexados diretamente no Firestore mesmo sem o Plano Blaze.'
+        'O upload de imagens raster diretas (PNG/JPG/WebP/GIF) requer o Plano Blaze ativo. Alterne para "Enviar como JSON (< 1 MB)" para gravar a imagem no Firestore mesmo sem o Plano Blaze.'
       );
       return;
     }
     setUploadFile(file);
     setUploadError(null);
     setUploadPreparedMeta(null);
-    const clean = file.name.replace(/\s+/g, '_');
-    setUploadTitle(clean);
+    const cleanBase = file.name.replace(/\s+/g, '_');
+    const destName =
+      !isJsonPaint && shouldStoreAsJson
+        ? `${cleanBase.replace(/\.(png|jpg|jpeg|webp|gif|avif)$/i, '')}.json`
+        : cleanBase;
+    setUploadTitle(destName);
     try {
       if (isJsonPaint) {
         const prepared = await preparePaintJsonForWikiUpload(file);
@@ -295,6 +311,30 @@ export const EditView: React.FC<EditViewProps> = ({
           wasCompressed: false,
           isPaintProject: true,
           paintProjectJson: prepared.paintProjectJson,
+        });
+      } else if (shouldStoreAsJson) {
+        const converted = await convertRasterFileToJsonImage(
+          file,
+          currentUser.username || 'Operador WazzimaGiygg',
+          MAX_PAINT_JSON_BYTES
+        );
+        setUploadPreview(converted.previewDataUrl);
+        setUploadOrigPreview(converted.previewDataUrl);
+        setUploadOrigDims({ width: converted.width, height: converted.height });
+        setUploadOrigMime(converted.mimeType);
+        setUploadOrigSize(converted.sizeBytes);
+        setUploadOrigPaintProject(converted.project);
+        setUploadOrigPaintJson(converted.paintProjectJson);
+        setUploadResizeW(converted.width);
+        setUploadResizeH(converted.height);
+        setUploadPreparedMeta({
+          mimeType: converted.mimeType,
+          sizeBytes: converted.sizeBytes,
+          width: converted.width,
+          height: converted.height,
+          wasCompressed: converted.wasOptimized,
+          isPaintProject: true,
+          paintProjectJson: converted.paintProjectJson,
         });
       } else {
         const prepared = await prepareImageForWikiUpload(file);
@@ -331,6 +371,21 @@ export const EditView: React.FC<EditViewProps> = ({
       setUploadPreparedMeta(null);
       setUploadError(err?.message || 'Não foi possível preparar o arquivo selecionado.');
     }
+  };
+
+  const handleDownloadPreparedJson = () => {
+    const jsonPayload = uploadPreparedMeta?.paintProjectJson;
+    if (!jsonPayload) return;
+    const blob = new Blob([jsonPayload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const base = (uploadTitle || uploadFile?.name || 'imagem').replace(/\.json$/i, '');
+    a.download = `${base}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleApplyModalUploadResize = async () => {
@@ -471,12 +526,20 @@ export const EditView: React.FC<EditViewProps> = ({
 
       const tag = buildImageSyntax(savedDoc.fileName, imageCaption, imageAlign, imageWidth);
       insertRawText(tag);
+      setMediaCacheVersion(v => v + 1);
       setShowImageModal(false);
       setUploadFile(null);
       setUploadPreview(null);
+      setUploadOrigPreview(null);
+      setUploadOrigDims(null);
+      setUploadOrigPaintProject(null);
+      setUploadOrigPaintJson(null);
       setUploadPreparedMeta(null);
       setUploadTitle('');
       setUploadDesc('');
+      if (modalFileInputRef.current) {
+        modalFileInputRef.current.value = '';
+      }
     } catch (err: any) {
       setUploadError('Falha no upload: ' + (err.message || String(err)));
     } finally {
@@ -733,6 +796,25 @@ export const EditView: React.FC<EditViewProps> = ({
     setContent(nextWikitext);
   };
 
+  // Recompile any referenced JSON images whenever the user opens preview mode
+  React.useEffect(() => {
+    if (activePreview !== 'preview' && formattedPaneMode !== 'preview') return;
+    const referenced = extractReferencedFileNames(content);
+    if (referenced.length === 0) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      ensureFilesLoadedAndRecompiled(referenced).then(updatedCount => {
+        if (!cancelled && updatedCount > 0) {
+          setMediaCacheVersion(v => v + 1);
+        }
+      });
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [content, activePreview, formattedPaneMode]);
+
   const formattedPreviewResult = useMemo(() => {
     if (effectiveEditorLayout === 'code' || formattedPaneMode !== 'preview') return null;
     return expandWikitextTemplates(content, existingPageSlugs, {
@@ -752,6 +834,7 @@ export const EditView: React.FC<EditViewProps> = ({
     slug,
     liveTemplates,
     disabledExtensionIds,
+    mediaCacheVersion,
   ]);
 
   // Computed live preview with templateService expansion
@@ -773,6 +856,7 @@ export const EditView: React.FC<EditViewProps> = ({
     slug,
     liveTemplates,
     disabledExtensionIds,
+    mediaCacheVersion,
   ]);
 
   const filteredTemplates = useMemo(() => {
@@ -2953,7 +3037,7 @@ export const EditView: React.FC<EditViewProps> = ({
                 }`}
               >
                 <UploadCloud className="w-3.5 h-3.5" />
-                <span>1. Carregar Arquivo {isBlazePlanActive ? '' : '(.JSON livre)'}</span>
+                <span>1. Carregar Arquivo (JSON &lt; 1 MB)</span>
               </button>
 
               <button
@@ -2994,11 +3078,55 @@ export const EditView: React.FC<EditViewProps> = ({
               {/* TAB 1: UPLOAD NOVO ARQUIVO */}
               {imageModalTab === 'upload' && (
                 <div className="space-y-4">
+                  {/* Mode toggle: JSON (< 1 MB) vs direct raster */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadMode('json');
+                        setUploadError(null);
+                      }}
+                      className={`px-3 py-2 rounded-md text-left transition-colors cursor-pointer ${
+                        uploadMode === 'json'
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-gray-700 dark:text-gray-300 hover:bg-white/70 dark:hover:bg-gray-700'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5 text-[11px]">
+                        <Braces className="w-3.5 h-3.5" />
+                        <span>Enviar como JSON (&lt; 1 MB)</span>
+                      </div>
+                      <div className={`text-[10px] mt-0.5 ${uploadMode === 'json' ? 'text-indigo-100' : 'text-gray-500 dark:text-gray-400'}`}>
+                        Converte PNG/JPG/WebP/GIF em JSON e recompila ao exibir no artigo (sem exigir Blaze)
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadMode('raster');
+                        setUploadError(null);
+                      }}
+                      className={`px-3 py-2 rounded-md text-left transition-colors cursor-pointer ${
+                        uploadMode === 'raster'
+                          ? 'bg-[#3366cc] text-white shadow-2xs'
+                          : 'text-gray-700 dark:text-gray-300 hover:bg-white/70 dark:hover:bg-gray-700'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5 text-[11px]">
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>Imagem Raster Direta {!isBlazePlanActive ? '(Requer Blaze)' : ''}</span>
+                      </div>
+                      <div className={`text-[10px] mt-0.5 ${uploadMode === 'raster' ? 'text-blue-100' : 'text-gray-500 dark:text-gray-400'}`}>
+                        Grava o arquivo original diretamente sem encapsular em JSON
+                      </div>
+                    </button>
+                  </div>
+
                   <input
                     ref={modalFileInputRef}
                     type="file"
                     accept={
-                      isBlazePlanActive
+                      uploadMode === 'json' || isBlazePlanActive
                         ? 'image/png,image/jpeg,image/webp,image/gif,image/avif,.json,application/json'
                         : '.json,application/json'
                     }
@@ -3016,14 +3144,16 @@ export const EditView: React.FC<EditViewProps> = ({
                     >
                       <UploadCloud className="w-8 h-8 mx-auto text-blue-600 dark:text-blue-400 mb-2" />
                       <div className="font-semibold text-gray-800 dark:text-gray-200">
-                        {isBlazePlanActive
-                          ? 'Clique para selecionar uma imagem ou arquivo .json do Editor'
-                          : 'Clique para anexar um arquivo .json exportado do Editor de Imagens'}
+                        {uploadMode === 'json'
+                          ? 'Clique para selecionar qualquer imagem (PNG, JPG, WebP, GIF, AVIF) ou .json'
+                          : isBlazePlanActive
+                          ? 'Clique para selecionar uma imagem raster direta ou arquivo .json'
+                          : 'Modo raster direto requer Plano Blaze — alterne para JSON acima'}
                       </div>
                       <div className="text-[11px] text-gray-500 mt-1">
-                        {isBlazePlanActive
-                          ? 'Formatos suportados: PNG, JPG, WebP, GIF, AVIF e .JSON (wazzima-paint-json/v1) — máx. 10MB'
-                          : 'Modo sem Plano Blaze: apenas arquivos .JSON (wazzima-paint-json/v1) gravados diretamente no Firestore.'}
+                        {uploadMode === 'json'
+                          ? 'A imagem será compactada automaticamente para um JSON menor que 1 MB (máx. 850 KB) e recompilada ao usar no artigo.'
+                          : 'Formatos suportados: PNG, JPG, WebP, GIF, AVIF e .JSON (wazzima-paint-json/v1) — máx. 10 MB'}
                       </div>
                     </div>
                   ) : (
@@ -3037,34 +3167,56 @@ export const EditView: React.FC<EditViewProps> = ({
                           />
                         </div>
                       )}
-                      <div className="flex-1 space-y-1">
-                        <div className="font-medium text-gray-800 dark:text-gray-200 truncate flex items-center gap-1.5">
-                          <span className="truncate">{uploadFile.name}</span>
+                      <div className="flex-1 space-y-1 min-w-0">
+                        <div className="font-medium text-gray-800 dark:text-gray-200 truncate flex flex-wrap items-center gap-1.5">
+                          <span className="truncate">{uploadTitle || uploadFile.name}</span>
                           {uploadPreparedMeta?.isPaintProject && (
-                            <span className="shrink-0 px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-mono text-[10px]">
-                              JSON
+                            <span className="shrink-0 px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-mono text-[10px] font-bold">
+                              JSON · {((uploadPreparedMeta.sizeBytes || 0) / 1024).toFixed(1)} KB / {Math.round(MAX_PAINT_JSON_BYTES / 1024)} KB (&lt; 1 MB)
                             </span>
                           )}
                         </div>
                         <div className="text-[11px] text-gray-500">
                           {((uploadPreparedMeta?.sizeBytes ?? uploadFile.size) / 1024).toFixed(1)} KB •{' '}
-                          {uploadPreparedMeta?.mimeType || uploadFile.type || 'Imagem'}
+                          {uploadPreparedMeta?.isPaintProject ? 'wazzima-paint-json/v1' : (uploadPreparedMeta?.mimeType || uploadFile.type || 'Imagem')}
                           {uploadPreparedMeta?.width && uploadPreparedMeta?.height
                             ? ` • ${uploadPreparedMeta.width}×${uploadPreparedMeta.height}px`
                             : ''}
-                          {uploadPreparedMeta?.wasCompressed ? ' • Otimizada para Firestore' : ''}
+                          {uploadPreparedMeta?.wasCompressed ? ' • Otimizada para < 1 MB' : ''}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUploadFile(null);
-                            setUploadPreview(null);
-                            setUploadPreparedMeta(null);
-                          }}
-                          className="text-red-600 dark:text-red-400 hover:underline cursor-pointer text-[11px]"
-                        >
-                          Trocar arquivo
-                        </button>
+                        {uploadPreparedMeta?.isPaintProject && (
+                          <div className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">
+                            Será gravada em JSON no banco de dados e recompilada automaticamente ao exibir no artigo.
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadFile(null);
+                              setUploadPreview(null);
+                              setUploadOrigPreview(null);
+                              setUploadOrigDims(null);
+                              setUploadOrigPaintProject(null);
+                              setUploadOrigPaintJson(null);
+                              setUploadPreparedMeta(null);
+                              if (modalFileInputRef.current) modalFileInputRef.current.value = '';
+                            }}
+                            className="text-red-600 dark:text-red-400 hover:underline cursor-pointer text-[11px]"
+                          >
+                            Trocar arquivo
+                          </button>
+                          {uploadPreparedMeta?.paintProjectJson && (
+                            <button
+                              type="button"
+                              onClick={handleDownloadPreparedJson}
+                              className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer text-[11px] font-medium"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>Baixar .JSON</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}

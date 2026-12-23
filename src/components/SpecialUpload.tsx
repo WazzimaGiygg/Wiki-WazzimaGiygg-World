@@ -19,13 +19,17 @@ import {
   Palette,
   Maximize2,
   RotateCcw,
+  Download,
+  Braces,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { WikiFileDoc } from '../extensions/types';
 import { saveUploadedFile, subscribeToUploadedFiles } from '../services/extensionService';
 import { prepareImageForWikiUpload } from '../utils/imageCompression';
 import {
+  convertRasterFileToJsonImage,
   IMAGE_RESIZE_UPDATE_ID,
+  MAX_PAINT_JSON_BYTES,
   PAINT_EDITOR_UPDATE_ID,
   preparePaintJsonForWikiUpload,
   resizePaintProjectForWikiUpload,
@@ -41,6 +45,7 @@ export const SpecialUpload: React.FC = () => {
   const [loadingFiles, setLoadingFiles] = useState(true);
 
   // Upload Form State
+  const [uploadMode, setUploadMode] = useState<'json' | 'raster'>('json');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [destFileName, setDestFileName] = useState('');
@@ -90,13 +95,14 @@ export const SpecialUpload: React.FC = () => {
     if (!file) return;
 
     const isJsonPaint = /\.json$/i.test(file.name) || file.type === 'application/json';
+    const shouldStoreAsJson = isJsonPaint || uploadMode === 'json';
     const allowedRaster = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif'];
     if (!isJsonPaint && !allowedRaster.includes(file.type.toLowerCase())) {
       setUploadError('Por segurança da wiki, selecione uma imagem raster válida (PNG, JPG, GIF, WebP, AVIF) ou arquivo .json do Editor de Imagens.');
       return;
     }
-    if (!isJsonPaint && !isBlazePlanActive) {
-      setUploadError('O envio de imagens raster (PNG, JPG, GIF, WebP, AVIF) requer o Plano Blaze ativado na extensão UploadWizard. Projetos .json do Editor de Imagens podem ser anexados livremente.');
+    if (!shouldStoreAsJson && !isBlazePlanActive) {
+      setUploadError('O envio de imagens raster diretas (PNG, JPG, GIF, WebP, AVIF) requer o Plano Blaze ativado na extensão UploadWizard. Alterne para "Enviar como JSON (< 1 MB)" para salvar a imagem no Firestore sem precisar do Blaze.');
       return;
     }
 
@@ -109,7 +115,11 @@ export const SpecialUpload: React.FC = () => {
     setSelectedFile(file);
 
     const rawClean = file.name.replace(/\s+/g, '_');
-    setDestFileName(rawClean);
+    const destClean =
+      !isJsonPaint && shouldStoreAsJson
+        ? `${rawClean.replace(/\.(png|jpg|jpeg|webp|gif|avif)$/i, '')}.json`
+        : rawClean;
+    setDestFileName(destClean);
 
     try {
       if (isJsonPaint) {
@@ -131,6 +141,29 @@ export const SpecialUpload: React.FC = () => {
         setOriginalDimensions({ width: prepared.width, height: prepared.height });
         setResizeW(prepared.width);
         setResizeH(prepared.height);
+      } else if (shouldStoreAsJson) {
+        const converted = await convertRasterFileToJsonImage(
+          file,
+          currentUser.username || 'Operador WazzimaGiygg',
+          MAX_PAINT_JSON_BYTES
+        );
+        setPreviewUrl(converted.previewDataUrl);
+        setOriginalPreviewUrl(converted.previewDataUrl);
+        setOriginalMimeType(converted.mimeType);
+        setOriginalSizeBytes(converted.sizeBytes);
+        setOriginalPaintProject(converted.project);
+        setOriginalPaintJson(converted.paintProjectJson);
+        setPreparedMeta({
+          mimeType: converted.mimeType,
+          sizeBytes: converted.sizeBytes,
+          wasCompressed: converted.wasOptimized,
+          isPaintProject: true,
+          paintProjectJson: converted.paintProjectJson,
+        });
+        setFileDimensions({ width: converted.width, height: converted.height });
+        setOriginalDimensions({ width: converted.width, height: converted.height });
+        setResizeW(converted.width);
+        setResizeH(converted.height);
       } else {
         const prepared = await prepareImageForWikiUpload(file);
         setPreviewUrl(prepared.dataUrl);
@@ -165,6 +198,21 @@ export const SpecialUpload: React.FC = () => {
       setPreparedMeta(null);
       setUploadError(err?.message || 'Erro ao preparar o arquivo selecionado.');
     }
+  };
+
+  const handleDownloadPreparedJson = () => {
+    const jsonPayload = preparedMeta?.paintProjectJson;
+    if (!jsonPayload) return;
+    const blob = new Blob([jsonPayload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const base = (destFileName || selectedFile?.name || 'imagem').replace(/\.json$/i, '');
+    a.download = `${base}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleApplyCanvasResize = async () => {
@@ -542,8 +590,56 @@ export const SpecialUpload: React.FC = () => {
         <div className="lg:col-span-7 bg-white dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded-lg p-5 shadow-xs space-y-4">
           <h2 className="text-base font-serif font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 pb-2 border-b border-gray-200 dark:border-gray-800">
             <Upload className="w-4 h-4 text-blue-600" />
-            <span>{isBlazePlanActive ? 'Enviar Nova Imagem ou .JSON' : 'Anexar Imagem .JSON do Editor'}</span>
+            <span>
+              {uploadMode === 'json'
+                ? 'Enviar Imagem em JSON (< 1 MB) ou Projeto .JSON'
+                : 'Enviar Imagem Raster Direta'}
+            </span>
           </h2>
+
+            {/* Upload mode toggle: JSON (< 1 MB) vs Direct Raster */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadMode('json');
+                  setUploadError(null);
+                }}
+                className={`px-3 py-2 rounded-md text-left transition-colors cursor-pointer ${
+                  uploadMode === 'json'
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-gray-700 dark:text-gray-300 hover:bg-white/70 dark:hover:bg-gray-700'
+                }`}
+              >
+                <div className="font-bold flex items-center gap-1.5 text-[11px]">
+                  <Braces className="w-3.5 h-3.5" />
+                  <span>Converter / Enviar em JSON (&lt; 1 MB)</span>
+                </div>
+                <div className={`text-[10px] mt-0.5 ${uploadMode === 'json' ? 'text-indigo-100' : 'text-gray-500 dark:text-gray-400'}`}>
+                  Qualquer PNG/JPG/WebP/GIF gravado em JSON e recompilado nos artigos (sem Blaze)
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadMode('raster');
+                  setUploadError(null);
+                }}
+                className={`px-3 py-2 rounded-md text-left transition-colors cursor-pointer ${
+                  uploadMode === 'raster'
+                    ? 'bg-[#3366cc] text-white shadow-2xs'
+                    : 'text-gray-700 dark:text-gray-300 hover:bg-white/70 dark:hover:bg-gray-700'
+                }`}
+              >
+                <div className="font-bold flex items-center gap-1.5 text-[11px]">
+                  <Image className="w-3.5 h-3.5" />
+                  <span>Imagem Raster Direta {!isBlazePlanActive ? '(Requer Blaze)' : ''}</span>
+                </div>
+                <div className={`text-[10px] mt-0.5 ${uploadMode === 'raster' ? 'text-blue-100' : 'text-gray-500 dark:text-gray-400'}`}>
+                  Envia a imagem diretamente sem conversão para JSON
+                </div>
+              </button>
+            </div>
 
             {uploadError && (
               <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-200 rounded text-xs flex items-center gap-2">
@@ -568,7 +664,11 @@ export const SpecialUpload: React.FC = () => {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileChange}
-                  accept={isBlazePlanActive ? 'image/png,image/jpeg,image/gif,image/webp,image/avif,.json,application/json' : '.json,application/json'}
+                  accept={
+                    uploadMode === 'json' || isBlazePlanActive
+                      ? 'image/png,image/jpeg,image/gif,image/webp,image/avif,.json,application/json'
+                      : '.json,application/json'
+                  }
                   className="hidden"
                 />
 
@@ -581,20 +681,38 @@ export const SpecialUpload: React.FC = () => {
                         className="max-h-44 max-w-full object-contain rounded border border-gray-200 dark:border-gray-700 shadow-2xs"
                       />
                     </div>
-                    <div className="text-xs text-gray-700 dark:text-gray-300 font-medium">
-                      <span>{selectedFile?.name}</span>
+                    <div className="text-xs text-gray-700 dark:text-gray-300 font-medium flex flex-wrap items-center justify-center gap-1.5">
+                      <span>{destFileName || selectedFile?.name}</span>
                       {preparedMeta?.isPaintProject && (
-                        <span className="ml-2 px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-mono text-[10px]">
-                          wazzima-paint-json/v1
+                        <span className="px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-mono text-[10px] font-bold">
+                          JSON · {((preparedMeta.sizeBytes || 0) / 1024).toFixed(1)} KB / {Math.round(MAX_PAINT_JSON_BYTES / 1024)} KB (&lt; 1 MB)
                         </span>
                       )}
                       {fileDimensions && (
-                        <span className="text-gray-500 ml-2 tabular-nums">
-                          ({fileDimensions.width} × {fileDimensions.height} px, {((preparedMeta?.sizeBytes || selectedFile?.size || 0) / 1024).toFixed(1)} KB
-                          {preparedMeta?.wasCompressed ? ' · otimizada/redimensionada' : ''})
+                        <span className="text-gray-500 tabular-nums">
+                          ({fileDimensions.width} × {fileDimensions.height} px
+                          {preparedMeta?.wasCompressed ? ' · otimizada para < 1 MB' : ''})
                         </span>
                       )}
                     </div>
+                    {preparedMeta?.isPaintProject && (
+                      <div className="flex flex-wrap items-center justify-center gap-2 text-[11px]">
+                        <span className="text-emerald-700 dark:text-emerald-300 font-medium">
+                          Recompilada automaticamente ao usar em artigos
+                        </span>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            handleDownloadPreparedJson();
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-gray-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 cursor-pointer font-medium"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>Baixar .JSON</span>
+                        </button>
+                      </div>
+                    )}
                     <p className="text-[11px] text-blue-600 hover:underline">
                       Clique para trocar de arquivo
                     </p>
@@ -605,14 +723,16 @@ export const SpecialUpload: React.FC = () => {
                       <Image className="w-6 h-6" />
                     </div>
                     <div className="font-medium text-gray-800 dark:text-gray-200">
-                      {isBlazePlanActive
-                        ? 'Arraste uma imagem ou .json aqui ou clique para selecionar'
-                        : 'Arraste um arquivo .json do Editor de Imagens ou clique para selecionar'}
+                      {uploadMode === 'json'
+                        ? 'Arraste qualquer imagem (PNG, JPG, WebP, GIF, AVIF) ou .json aqui'
+                        : isBlazePlanActive
+                        ? 'Arraste uma imagem raster aqui ou clique para selecionar'
+                        : 'Modo raster direto requer Plano Blaze — alterne para JSON acima'}
                     </div>
                     <p className="text-[11px] text-gray-500">
-                      {isBlazePlanActive
-                        ? 'Formatos aceitos: PNG, JPG, GIF, WebP, AVIF e .JSON (Editor de Imagens) — Máximo 10 MB'
-                        : 'Modo sem Blaze: .JSON (wazzima-paint-json/v1) liberado diretamente no Firestore'}
+                      {uploadMode === 'json'
+                        ? 'Convertida automaticamente para JSON (< 1 MB / máx. 850 KB) no Firestore e recompilada ao exibir'
+                        : 'Formatos aceitos: PNG, JPG, GIF, WebP, AVIF — Máximo 10 MB'}
                     </p>
                   </div>
                 )}

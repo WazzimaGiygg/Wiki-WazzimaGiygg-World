@@ -1045,11 +1045,11 @@ export const SpecialImageEditor: React.FC = () => {
         updatedAtIso: new Date().toISOString(),
       };
       const compactJson = buildCompactPaintProjectJson(projectToSave, canvas);
-      const previewBudget = Math.max(120_000, 880_000 - compactJson.length);
-      const preview = exportCanvasPreviewForFirestore(
-        canvas,
-        Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, previewBudget)
+      const previewBudget = Math.max(
+        20_000,
+        Math.min(MAX_PAINT_PREVIEW_DATAURL_BYTES, 960_000 - compactJson.length)
       );
+      const preview = exportCanvasPreviewForFirestore(canvas, previewBudget);
 
       const docResult = await saveUploadedFile({
         fileName: normalizedFileName,
