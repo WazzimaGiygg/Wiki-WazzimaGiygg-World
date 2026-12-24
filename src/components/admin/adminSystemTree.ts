@@ -13,7 +13,9 @@ export type AdminExplorerTabTarget =
   | 'arbcom'
   | 'ucoc'
   | 'seo'
-  | 'database';
+  | 'database'
+  | 'notifications'
+  | 'vault';
 
 export type SystemAdminFolderId =
   | 'sistema'
@@ -31,6 +33,8 @@ export type SystemAdminFolderId =
   | 'sistema/administracao/registros'
   | 'sistema/administracao/seo'
   | 'sistema/administracao/banco'
+  | 'sistema/administracao/notificacoes'
+  | 'sistema/administracao/colecoes_admin'
   | 'sistema/extensoes';
 
 export type FolderSection = 'root' | 'pedidos' | 'configuracoes';
@@ -239,6 +243,34 @@ export const ADMIN_FOLDER_TREE: Record<SystemAdminFolderId, AdminFolderMeta> = {
     accentClass: 'text-teal-600 dark:text-teal-400',
     targetTab: 'database',
   },
+  'sistema/administracao/notificacoes': {
+    id: 'sistema/administracao/notificacoes',
+    name: 'Notificações da Administração e Burocrata',
+    shortName: 'Notificações Admin',
+    parentId: 'sistema/administracao',
+    section: 'configuracoes',
+    description:
+      'Alertas de spam ignorados pelos editores, triagem administrativa e subcoleção de notas internas (WZW.18.C.1236.7EA)',
+    fileHint: 'Alertas .notif · .note',
+    accentClass: 'text-red-600 dark:text-red-400',
+    targetTab: 'notifications',
+    wikiPageSlug: 'Especial:Notificações_da_Administração',
+    staffOnly: true,
+  },
+  'sistema/administracao/colecoes_admin': {
+    id: 'sistema/administracao/colecoes_admin',
+    name: 'Coleções e Subcoleções Exclusivas',
+    shortName: 'Coleções Admin',
+    parentId: 'sistema/administracao',
+    section: 'configuracoes',
+    description:
+      'Dossiês confidenciais (+ entries/attachments), fila de moderação, políticas internas (+ revisions) e snapshots (WZW.18.C.123742.7EA)',
+    fileHint: 'Dossiês .dos · .pol · .snap',
+    accentClass: 'text-indigo-700 dark:text-indigo-400',
+    targetTab: 'vault',
+    wikiPageSlug: 'Especial:Coleções_Administrativas',
+    staffOnly: true,
+  },
 
   'sistema/extensoes': {
     id: 'sistema/extensoes',
@@ -262,6 +294,8 @@ export const REQUEST_FOLDER_IDS: SystemAdminFolderId[] = [
 ];
 
 export const CONFIG_FOLDER_IDS: SystemAdminFolderId[] = [
+  'sistema/administracao/notificacoes',
+  'sistema/administracao/colecoes_admin',
   'sistema/administracao/direitos',
   'sistema/administracao/usuarios',
   'sistema/administracao/bots',
@@ -291,6 +325,8 @@ export const TAB_TO_FOLDER_ID: Record<AdminExplorerTabTarget, SystemAdminFolderI
   logs: 'sistema/administracao/registros',
   seo: 'sistema/administracao/seo',
   database: 'sistema/administracao/banco',
+  notifications: 'sistema/administracao/notificacoes',
+  vault: 'sistema/administracao/colecoes_admin',
 };
 
 export interface AdminGroupDefinition {

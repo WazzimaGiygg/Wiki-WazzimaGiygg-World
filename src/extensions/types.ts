@@ -57,5 +57,6 @@ export interface WikiFileDoc {
   height?: number;
   isPaintProject?: boolean;
   paintProjectJson?: string;
+  categories?: string[];
 }
 

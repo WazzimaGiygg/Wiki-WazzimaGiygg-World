@@ -463,6 +463,7 @@ export async function saveUploadedFile(params: {
   height?: number;
   isPaintProject?: boolean;
   paintProjectJson?: string;
+  categories?: string[];
   allowOverwrite?: boolean;
   isBureaucrat?: boolean;
 }): Promise<WikiFileDoc> {
@@ -551,6 +552,17 @@ export async function saveUploadedFile(params: {
     handleFirestoreError(error, OperationType.GET, filePath);
   }
 
+  const sanitizedCategories = Array.from(
+    new Set(
+      [
+        ...(isPaintProject ? ['Imagens JSON do Editor'] : []),
+        ...(params.categories || [])
+          .map(c => c.replace(/[\[\]|{}\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80))
+          .filter(Boolean),
+      ]
+    )
+  ).slice(0, 12);
+
   const fileDoc: WikiFileDoc = {
     id: fileId,
     title: fileTitle,
@@ -571,6 +583,7 @@ export async function saveUploadedFile(params: {
     ...(typeof params.height === 'number' && params.height > 0 ? { height: params.height } : {}),
     ...(isPaintProject ? { isPaintProject: true } : {}),
     ...(validatedPaintJson ? { paintProjectJson: validatedPaintJson } : {}),
+    ...(sanitizedCategories.length > 0 ? { categories: sanitizedCategories } : {}),
   };
 
   try {
@@ -598,6 +611,11 @@ export async function saveUploadedFile(params: {
       ? `| '''Dimensões''' || ${fileDoc.width} × ${fileDoc.height} px\n|-\n`
       : '';
 
+  const pageCategories = Array.from(
+    new Set(['Ficheiros da Wiki', 'Mídias Carregadas', ...sanitizedCategories])
+  );
+  const categoryWikitext = pageCategories.map(cat => `[[Categoria:${cat}]]`).join('\n');
+
   const pageContent = `== Resumo do Ficheiro ==
 ${fileDoc.description}
 
@@ -610,7 +628,7 @@ ${formatRow}${dimRow}| '''Tipo de Pré-visualização''' || ${fileDoc.mimeType}
 |-
 | '''Tamanho''' || ${(fileDoc.size / 1024).toFixed(1)} KB
 |-
-| '''${isUpdatingExisting ? 'Atualizado por' : 'Carregado por'}''' || [[Usuário:${params.author}|${params.author}]]
+${sanitizedCategories.length > 0 ? `| '''Categorias JSON''' || ${sanitizedCategories.map(c => `[[:Categoria:${c}|${c}]]`).join(', ')}\n|-\n` : ''}| '''${isUpdatingExisting ? 'Atualizado por' : 'Carregado por'}''' || [[Usuário:${params.author}|${params.author}]]
 |-
 | '''Licença''' || ${fileDoc.license}
 |-
@@ -625,8 +643,7 @@ Para incorporar este ficheiro em qualquer artigo da wiki (com redimensionamento 
 [[${fileTitle}|thumb|420x280px|Com largura e altura máximas]]
 </syntaxhighlight>
 
-[[Categoria:Ficheiros da Wiki]]
-[[Categoria:Mídias Carregadas]]${isPaintProject ? '\n[[Categoria:Imagens JSON do Editor]]' : ''}`;
+${categoryWikitext}`;
 
   try {
     const existingPageSnap = isUpdatingExisting ? await getDoc(pageDocRef) : null;
@@ -648,9 +665,7 @@ Para incorporar este ficheiro em qualquer artigo da wiki (com redimensionamento 
         authorId: auth.currentUser.uid,
         revisionCount: isUpdatingExisting ? prevRevisionCount + 1 : 1,
         latestRevisionId: `rev_upload_${Date.now()}`,
-        categories: isPaintProject
-          ? ['Ficheiros da Wiki', 'Mídias Carregadas', 'Imagens JSON do Editor']
-          : ['Ficheiros da Wiki', 'Mídias Carregadas'],
+        categories: pageCategories,
         createdAt: prevCreatedAt || now,
         updatedAt: now,
       },

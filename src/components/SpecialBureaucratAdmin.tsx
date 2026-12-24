@@ -59,6 +59,8 @@ import { FirebaseAdminPanel } from './admin/FirebaseAdminPanel';
 import { LgpdRequestsPanel } from './admin/LgpdRequestsPanel';
 import { AdminDiscussionPanel } from './admin/AdminDiscussionPanel';
 import { BotPatrolPanel } from './admin/BotPatrolPanel';
+import { AdminNotificationsPanel } from './admin/AdminNotificationsPanel';
+import { AdminVaultPanel } from './admin/AdminVaultPanel';
 import { AdminSystemExplorer } from './admin/AdminSystemExplorer';
 import {
   ADMIN_FOLDER_TREE,
@@ -84,7 +86,9 @@ export type BureaucratAdminTab =
   | 'arbcom'
   | 'ucoc'
   | 'seo'
-  | 'database';
+  | 'database'
+  | 'notifications'
+  | 'vault';
 
 export interface SpecialBureaucratAdminProps {
   initialTab?: BureaucratAdminTab;
@@ -1278,6 +1282,17 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
 
       {/* TAB 12: BANCO DE DADOS FIREBASE */}
       {activeTab === 'database' && <FirebaseAdminPanel />}
+
+      {/* TAB 13: NOTIFICAÇÕES DA ADMINISTRAÇÃO E BUROCRATA (WZW.18.C.1236.7EA) */}
+      {activeTab === 'notifications' && (
+        <AdminNotificationsPanel
+          currentUser={currentUser}
+          onNavigate={(slug, options) => navigateToPage(slug, options?.view === 'read' ? 'view' : options?.view)}
+        />
+      )}
+
+      {/* TAB 14: COLEÇÕES E SUBCOLEÇÕES EXCLUSIVAS DA ADMINISTRAÇÃO (WZW.18.C.123742.7EA) */}
+      {activeTab === 'vault' && <AdminVaultPanel currentUser={currentUser} />}
 
       {/* Page Protection Modal */}
       {selectedPageForProtection && (

@@ -11,6 +11,7 @@ import {
   renderWikimediaAlertTemplateHtml,
   renderYouTubeTemplateHtml,
 } from '../utils/youtube';
+import { renderPossibleSpamTemplateHtml } from '../utils/spamAlert';
 
 export interface ParseResult {
   html: string;
@@ -967,6 +968,15 @@ function expandTemplatesAndFunctions(input: string, ctx: ExpansionContext): stri
           );
           const alertHtml = renderWikimediaAlertTemplateHtml(expandedArgs);
           out += ctx.emitCodeBlockFn ? ctx.emitCodeBlockFn(alertHtml) : alertHtml;
+          i = j;
+          continue;
+        }
+        if (/^(?:poss[ií]vel[_\s]+spam|alerta[_\s]+spam|spam)$/i.test(headTrimmed)) {
+          const expandedArgs = restParts.map(arg =>
+            expandTemplatesAndFunctions(arg, { ...ctx, depth: ctx.depth + 1 })
+          );
+          const spamHtml = renderPossibleSpamTemplateHtml(expandedArgs);
+          out += ctx.emitCodeBlockFn ? ctx.emitCodeBlockFn(spamHtml) : spamHtml;
           i = j;
           continue;
         }

@@ -7,6 +7,22 @@
 export const PAINT_EDITOR_UPDATE_ID = 'WZW.15.C.1557.7EA';
 export const IMAGE_RESIZE_UPDATE_ID = 'WZW.15.C.155754.7EA';
 export const UPDATE_SPEC_UPDATE_ID = 'WZW.15.C.1558.7EA';
+export const JSON_IMAGE_UPLOAD_UPDATE_ID = 'WZW.18.C.1237.7EA';
+export const JSON_IMAGE_CATEGORIES_UPDATE_ID = 'WZW.18.C.123750.7EA';
+
+export const JSON_IMAGE_CATEGORY_PRESETS = [
+  'Imagens JSON do Editor',
+  'Fotos Convertidas em JSON',
+  'Ilustrações JSON',
+  'Diagramas e Esquemas JSON',
+  'Logotipos e Ícones JSON',
+  'Capturas de Tela JSON',
+  'Gráficos e Tabelas JSON',
+  'Mapas e Plantas JSON',
+  'Arte Digital JSON',
+] as const;
+
+export type JsonImageCategoryPreset = (typeof JSON_IMAGE_CATEGORY_PRESETS)[number];
 
 export const WAZZIMA_PAINT_JSON_SCHEMA = 'wazzima-paint-json/v1' as const;
 export const MAX_PAINT_JSON_BYTES = 850_000; // Estritamente < 1 MB (deixando folga para metadados e miniatura no Firestore)

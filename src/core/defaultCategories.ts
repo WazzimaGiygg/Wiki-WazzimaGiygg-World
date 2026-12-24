@@ -496,6 +496,92 @@ export const DEFAULT_CATEGORY_DEFINITIONS: CategorySeedMeta[] = [
     description: 'Páginas marcadas com {{Sem_imagem}} para enriquecimento visual.',
     parentCategories: ['WikiWazzimaGiygg'],
   },
+  // =========================================================================
+  // CATEGORIAS DE IMAGENS ANEXADAS EM JSON (WZW.18.C.123750.7EA)
+  // =========================================================================
+  {
+    name: 'Imagens JSON do Editor',
+    kind: 'page',
+    revId: 'rev_cat_imagens_json_editor',
+    summary: 'Categoria principal para imagens gravadas em formato JSON editável (wazzima-paint-json/v1)',
+    description: 'Agrupa todos os ficheiros de imagem salvos em JSON (< 1 MB) e recompilados automaticamente ao serem exibidos nos artigos (WZW.18.C.123750.7EA / WZW.18.C.1237.7EA).',
+    parentCategories: ['WikiWazzimaGiygg'],
+  },
+  {
+    name: 'Fotos Convertidas em JSON',
+    kind: 'page',
+    revId: 'rev_cat_fotos_json',
+    summary: 'Fotografias raster (PNG, JPG, WebP, GIF, AVIF) convertidas para JSON compacto (< 1 MB)',
+    description: 'Imagens fotográficas enviadas em artigos ou páginas que foram convertidas automaticamente para JSON recompilável.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  {
+    name: 'Ilustrações JSON',
+    kind: 'page',
+    revId: 'rev_cat_ilustracoes_json',
+    summary: 'Ilustrações vetoriais ou desenhadas no Editor de Imagens e salvas em JSON',
+    description: 'Obras ilustrativas criadas ou editadas no formato wazzima-paint-json/v1.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  {
+    name: 'Diagramas e Esquemas JSON',
+    kind: 'page',
+    revId: 'rev_cat_diagramas_json',
+    summary: 'Diagramas técnicos, fluxogramas e esquemas explicativos anexados em JSON',
+    description: 'Representações esquemáticas usadas em artigos científicos e técnicos.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  {
+    name: 'Logotipos e Ícones JSON',
+    kind: 'page',
+    revId: 'rev_cat_logotipos_json',
+    summary: 'Identidades visuais, brasões, selos e ícones em JSON',
+    description: 'Símbolos gráficos institucionais e ícones anexados ao acervo em JSON.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  {
+    name: 'Capturas de Tela JSON',
+    kind: 'page',
+    revId: 'rev_cat_capturas_json',
+    summary: 'Capturas de interface e documentação visual armazenadas em JSON',
+    description: 'Screenshots otimizados para uso em manuais e tutoriais da Wiki.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  {
+    name: 'Gráficos e Tabelas JSON',
+    kind: 'page',
+    revId: 'rev_cat_graficos_json',
+    summary: 'Gráficos estatísticos e infográficos convertidos para JSON',
+    description: 'Visualizações numéricas e comparativas integradas aos artigos.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  {
+    name: 'Mapas e Plantas JSON',
+    kind: 'page',
+    revId: 'rev_cat_mapas_json',
+    summary: 'Mapas geográficos, plantas baixas e traçados viários em JSON',
+    description: 'Material cartográfico anexado em formato JSON compacto.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  {
+    name: 'Arte Digital JSON',
+    kind: 'page',
+    revId: 'rev_cat_arte_digital_json',
+    summary: 'Artes digitais e pinturas criadas no Editor WazzimaGiygg em JSON',
+    description: 'Composições artísticas editáveis salvas no banco de dados.',
+    parentCategories: ['Imagens JSON do Editor'],
+  },
+  // =========================================================================
+  // CATEGORIA DE MANUTENÇÃO ANTI-SPAM (WZW.18.C.1236.7EA)
+  // =========================================================================
+  {
+    name: 'Possível spam',
+    kind: 'page',
+    revId: 'rev_cat_possivel_spam',
+    summary: 'Artigos sinalizados com {{Possível_spam}} após alerta de robôs anti-spam ignorado',
+    description: 'Categoria de manutenção para artigos onde editores ignoraram o alerta dos robôs anti-spam e que aguardam análise da administração e burocratas (WZW.18.C.1236.7EA).',
+    parentCategories: ['Artigos que carecem de revisão'],
+  },
 ];
 
 function slugifyCategoryTitle(name: string): string {

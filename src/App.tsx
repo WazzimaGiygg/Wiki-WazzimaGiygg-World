@@ -27,6 +27,8 @@ import { SpecialReports } from './components/SpecialReports';
 import { SpecialImportArticles } from './components/SpecialImportArticles';
 import { SpecialImportGeneralData } from './components/SpecialImportGeneralData';
 import { CategoryExplorer } from './components/CategoryExplorer';
+import { WikiFileBrowser } from './components/WikiFileBrowser';
+import { SpecialUserNotifications } from './components/SpecialUserNotifications';
 import { TemplateDirectory } from './components/TemplateDirectory';
 import { ConsentBanner } from './components/ConsentBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -191,6 +193,38 @@ function WikiMain() {
         : renderDisabledExtensionNotice('Índice de Todas as Páginas', 'all-pages-index');
     }
     if (
+      currentSlug === 'Especial:Navegador_de_Arquivos' ||
+      currentSlug === 'Especial:Navegador_de_arquivos' ||
+      currentSlug === 'Especial:Explorador_Wiki' ||
+      currentSlug === 'Especial:Arquivos_Wiki' ||
+      currentSlug === 'Special:FileExplorer'
+    ) {
+      return (
+        <WikiFileBrowser
+          onNavigate={(slug, opts) =>
+            navigateToPage(slug, opts?.view === 'read' ? 'view' : opts?.view)
+          }
+          onCreateNewPage={title => {
+            if (title) navigateToPage(title, 'edit');
+          }}
+        />
+      );
+    }
+    if (
+      currentSlug === 'Especial:Notificações' ||
+      currentSlug === 'Especial:Notificacoes' ||
+      currentSlug === 'Special:Notifications'
+    ) {
+      return (
+        <SpecialUserNotifications
+          currentUser={null}
+          onNavigate={(slug, opts) =>
+            navigateToPage(slug, opts?.view === 'read' ? 'view' : opts?.view)
+          }
+        />
+      );
+    }
+    if (
       currentSlug === 'Especial:Predefinições' ||
       currentSlug === 'Especial:Predefinicoes' ||
       currentSlug === 'Special:Templates'
@@ -323,6 +357,21 @@ function WikiMain() {
       currentSlug === 'Special:Database'
     ) {
       return <SpecialBureaucratAdmin initialTab="database" />;
+    }
+    if (
+      currentSlug === 'Especial:Notificações_da_Administração' ||
+      currentSlug === 'Especial:Notificacoes_da_Administracao' ||
+      currentSlug === 'Especial:Notificações_Admin' ||
+      currentSlug === 'Special:AdminNotifications'
+    ) {
+      return <SpecialBureaucratAdmin initialTab="notifications" />;
+    }
+    if (
+      currentSlug === 'Especial:Coleções_Administrativas' ||
+      currentSlug === 'Especial:Colecoes_Administrativas' ||
+      currentSlug === 'Special:AdminCollections'
+    ) {
+      return <SpecialBureaucratAdmin initialTab="vault" />;
     }
     if (
       currentSlug === 'Especial:Extensões' ||

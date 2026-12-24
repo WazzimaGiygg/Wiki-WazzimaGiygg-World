@@ -31,6 +31,10 @@ import {
   botAntiVandalismoExtension,
   botVerificadorCriteriosExtension,
   botVerificadorWikimediaExtension,
+  botAntiSpamLinksExtension,
+  botAntiSpamPromocionalExtension,
+  botAntiSpamRepeticaoExtension,
+  botAntiSpamContatoExtension,
 } from './adminExtensions';
 import {
   vectorModernSkinExtension,
@@ -97,6 +101,10 @@ export const CODEBASE_EXTENSIONS: ExtensionDefinition[] = [
   botAntiVandalismoExtension,
   botVerificadorCriteriosExtension,
   botVerificadorWikimediaExtension,
+  botAntiSpamLinksExtension,
+  botAntiSpamPromocionalExtension,
+  botAntiSpamRepeticaoExtension,
+  botAntiSpamContatoExtension,
   talkPagesExtension,
   revisionHistoryExtension,
   recentChangesExtension,

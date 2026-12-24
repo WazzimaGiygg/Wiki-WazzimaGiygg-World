@@ -29,6 +29,8 @@ import {
   FileSpreadsheet,
   Globe,
   Palette,
+  HardDrive,
+  Bell,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { getRandomPageSlug } from '../utils/randomPage';
@@ -87,6 +89,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
       : []),
     ...(isExtensionActive('dynamic-page-list')
       ? [{ label: 'Categorias', slug: 'Especial:Categorias', icon: Tag }]
+      : []),
+    { label: 'Navegador de arquivos', slug: 'Especial:Navegador_de_Arquivos', icon: HardDrive },
+    ...(!currentUser.isAnonymous
+      ? [{ label: 'Minhas notificações', slug: 'Especial:Notificações', icon: Bell }]
+      : []),
+    ...(isAdmin || isBureaucrat
+      ? [{ label: 'Notificações Admin', slug: 'Especial:Notificações_da_Administração', icon: Bell }]
       : []),
     ...(isExtensionActive('arbcom-ucoc-governance')
       ? [

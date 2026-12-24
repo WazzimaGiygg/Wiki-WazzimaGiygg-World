@@ -7,15 +7,21 @@ export type BotIssueCategory =
   | 'duplicado'
   | 'vandalismo'
   | 'sem_criterio'
-  | 'wikimedia_nao_permitido';
+  | 'wikimedia_nao_permitido'
+  | 'spam';
 
 export type BotAgentName =
   | 'BotAntiDuplicados'
   | 'BotAntiVandalismo'
   | 'BotVerificadorCritérios'
-  | 'BotVerificadorWikimedia';
+  | 'BotVerificadorWikimedia'
+  | 'BotAntiSpamLinks'
+  | 'BotAntiSpamPromocional'
+  | 'BotAntiSpamRepetição'
+  | 'BotAntiSpamContato';
 
 export const WIKIMEDIA_BOT_UPDATE_ID = 'WZW.14.C.111618.7EA';
+export const SPAM_BOTS_UPDATE_ID = 'WZW.18.C.1236.7EA';
 
 export interface BotFinding {
   bot: BotAgentName;
@@ -83,11 +89,251 @@ const MALICIOUS_HTML_PATTERNS: RegExp[] = [
   /\bon(?:error|load|click|mouseover)\s*=/i,
 ];
 
+const URL_SHORTENER_PATTERN =
+  /\b(?:bit\.ly|tinyurl\.com|cutt\.ly|t\.co|goo\.gl|is\.gd|shorturl\.at|rebrand\.ly|rb\.gy|ow\.ly|t\.me|wa\.me|chat\.whatsapp\.com)\/\S+/gi;
+
+const SUSPICIOUS_TLD_PATTERN =
+  /https?:\/\/[a-z0-9.-]+\.(?:xyz|top|click|loan|win|gq|ml|cf|tk|shop|bet|casino|vip)\b/gi;
+
+const COMMERCIAL_SPAM_PATTERNS: RegExp[] = [
+  /\b(compre\s+agora|clique\s+aqui|promo[çc][aã]o\s+imperd[ií]vel|ganhe\s+dinheiro\s+r[aá]pido|renda\s+extra\s+garantida|lucro\s+garantido|multiplique\s+seu\s+dinheiro|investimento\s+sem\s+risco|fa[çc]a\s+seu\s+or[çc]amento\s+gr[aá]tis|melhor\s+pre[çc]o\s+do\s+mercado|cupom\s+de\s+desconto|desconto\s+exclusivo|oferta\s+por\s+tempo\s+limitado|vendas?\s+direta|pe[çc]a\s+j[aá]|atendimento\s+24h|fale\s+conosco\s+agora|empr[eé]stimo\s+f[aá]cil|negativado|aposta\s+esportiva|tigrinho|fortune\s+tiger|casa\s+de\s+apostas|b[oô]nus\s+de\s+cadastro|sinais?\s+cripto|pump\s+and\s+dump|airdrop\s+gr[aá]tis)\b/i,
+  /\b(buy\s+now|free\s+money|click\s+here|limited\s+offer|guaranteed\s+profit|crypto\s+giveaway|online\s+casino|cheap\s+viagra|work\s+from\s+home\s+\$)\b/i,
+];
+
+const CONTACT_SPAM_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: 'WhatsApp/Telegram', regex: /\b(?:whatsapp|zap|wpp|telegram|chama\s+no\s+dm|chama\s+no\s+direct)\b/i },
+  { label: 'chave Pix / pagamento', regex: /\b(?:chave\s+pix|mande\s+um\s+pix|fa[çc]a\s+um\s+pix|pix\s*:)\b/i },
+  { label: 'telefone comercial', regex: /(?:\+?55\s*)?(?:\(\d{2}\)|\b\d{2}\b)[\s.-]*9?\d{4}[\s.-]*\d{4}\b/ },
+  { label: 'e-mail direto no corpo', regex: /\b[a-z0-9._%+-]+@(?:gmail|hotmail|yahoo|outlook|live|uol|bol|terra)\.com(?:\.br)?\b/i },
+];
+
 function sanitizeTemplateField(val: string): string {
   return String(val || '')
     .replace(/[|{}[\]\r\n]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function hasPossibleSpamTemplate(content: string): boolean {
+  return /\{\{\s*(?:Poss[ií]vel[_\s]+spam|Alerta[_\s]+spam)\b/i.test(content || '');
+}
+
+export function stripPossibleSpamTemplate(content: string): string {
+  if (!content) return '';
+  let out = content;
+  let match = out.match(/\{\{\s*(?:Poss[ií]vel[_\s]+spam|Alerta[_\s]+spam)\b/i);
+  while (match && match.index !== undefined) {
+    const startIdx = match.index;
+    let depth = 0;
+    let endIdx = -1;
+    for (let i = startIdx; i < out.length - 1; i++) {
+      if (out[i] === '{' && out[i + 1] === '{') {
+        depth++;
+        i++;
+      } else if (out[i] === '}' && out[i + 1] === '}') {
+        depth--;
+        i++;
+        if (depth === 0) {
+          endIdx = i + 1;
+          break;
+        }
+      }
+    }
+    if (endIdx === -1) break;
+    out = out.slice(0, startIdx) + out.slice(endIdx);
+    match = out.match(/\{\{\s*(?:Poss[ií]vel[_\s]+spam|Alerta[_\s]+spam)\b/i);
+  }
+  return out.replace(/^\s+/, '');
+}
+
+export function prependPossibleSpamTemplate(
+  content: string,
+  params: {
+    reason: string;
+    bots: string[];
+    author: string;
+  }
+): string {
+  const cleaned = stripPossibleSpamTemplate(content || '');
+  const dateStr = new Date().toLocaleDateString('pt-BR');
+  const safeReason = sanitizeTemplateField(params.reason).slice(0, 320);
+  const safeBots = sanitizeTemplateField(params.bots.join(', ')).slice(0, 140) || 'BotAntiSpamLinks';
+  const safeAuthor = sanitizeTemplateField(params.author).slice(0, 80) || 'Editor';
+  const template = `{{Possível_spam|motivo=${safeReason}|bots=${safeBots}|autor=${safeAuthor}|data=${dateStr}|id=${SPAM_BOTS_UPDATE_ID}}}`;
+  return cleaned ? `${template}\n\n${cleaned}` : template;
+}
+
+export interface SpamBotFinding {
+  bot:
+    | 'BotAntiSpamLinks'
+    | 'BotAntiSpamPromocional'
+    | 'BotAntiSpamRepetição'
+    | 'BotAntiSpamContato';
+  severity: 'alta' | 'media';
+  reason: string;
+  matches?: string[];
+}
+
+export function detectSpamWithBots(rawContent: string, title = ''): SpamBotFinding[] {
+  const content = String(rawContent || '');
+  const body = stripPossibleSpamTemplate(stripReevaluationTemplate(content));
+  const combined = `${title}\n${body}`;
+  const findings: SpamBotFinding[] = [];
+
+  // 1. BotAntiSpamLinks
+  const allUrls = body.match(/https?:\/\/[^\s<>\]"']+/gi) || [];
+  const shortenerMatches = Array.from(new Set((body.match(URL_SHORTENER_PATTERN) || []).map(m => m.slice(0, 48))));
+  const suspiciousTldMatches = Array.from(new Set((body.match(SUSPICIOUS_TLD_PATTERN) || []).map(m => m.slice(0, 48))));
+
+  if (shortenerMatches.length > 0 || suspiciousTldMatches.length > 0) {
+    const flagged = [...shortenerMatches, ...suspiciousTldMatches].slice(0, 5);
+    findings.push({
+      bot: 'BotAntiSpamLinks',
+      severity: 'alta',
+      reason: `Links encurtados ou domínios de alto risco de spam detectados (${flagged.join(', ')}).`,
+      matches: flagged,
+    });
+  } else if (allUrls.length >= 8) {
+    // Allow heavily referenced articles if URLs are inside <ref> tags
+    const outsideRefs = body.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, '');
+    const externalOutsideRefs = outsideRefs.match(/https?:\/\/[^\s<>\]"']+/gi) || [];
+    if (externalOutsideRefs.length >= 6) {
+      findings.push({
+        bot: 'BotAntiSpamLinks',
+        severity: 'media',
+        reason: `Excesso de links externos fora de referências (${externalOutsideRefs.length} URLs detectadas).`,
+        matches: externalOutsideRefs.slice(0, 5).map(u => u.slice(0, 60)),
+      });
+    }
+  }
+
+  // 2. BotAntiSpamPromocional
+  const promoHits: string[] = [];
+  for (const pat of COMMERCIAL_SPAM_PATTERNS) {
+    const m = combined.match(pat);
+    if (m && m[0]) promoHits.push(m[0].trim());
+  }
+  if (promoHits.length > 0) {
+    const uniqueHits = Array.from(new Set(promoHits)).slice(0, 5);
+    findings.push({
+      bot: 'BotAntiSpamPromocional',
+      severity: 'alta',
+      reason: `Linguagem promocional, publicitária ou de golpe comercial detectada (${uniqueHits.join(', ')}).`,
+      matches: uniqueHits,
+    });
+  }
+
+  // 3. BotAntiSpamRepetição
+  const plainWords = body
+    .replace(/\{\{[\s\S]*?\}\}/g, ' ')
+    .replace(/\[\[Categoria:[^\]]+\]\]/gi, ' ')
+    .toLowerCase()
+    .replace(/[^a-zà-öø-ÿ0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 4 && !STOPWORDS_PT.has(w));
+
+  if (plainWords.length >= 20) {
+    const freq = new Map<string, number>();
+    for (const w of plainWords) {
+      freq.set(w, (freq.get(w) || 0) + 1);
+    }
+    let worstWord = '';
+    let worstCount = 0;
+    for (const [w, c] of freq.entries()) {
+      if (c > worstCount) {
+        worstWord = w;
+        worstCount = c;
+      }
+    }
+    if (worstCount >= 8 && worstCount / plainWords.length >= 0.16) {
+      findings.push({
+        bot: 'BotAntiSpamRepetição',
+        severity: 'media',
+        reason: `Repetição excessiva da palavra "${worstWord}" (${worstCount} vezes — possível keyword stuffing).`,
+        matches: [worstWord],
+      });
+    }
+  }
+
+  const lines = body
+    .split(/\r?\n/)
+    .map(l => l.trim().toLowerCase())
+    .filter(l => l.length >= 20);
+  if (lines.length >= 4) {
+    const lineCounts = new Map<string, number>();
+    for (const line of lines) {
+      lineCounts.set(line, (lineCounts.get(line) || 0) + 1);
+    }
+    const maxDupLine = Math.max(...Array.from(lineCounts.values()));
+    if (maxDupLine >= 3) {
+      findings.push({
+        bot: 'BotAntiSpamRepetição',
+        severity: 'alta',
+        reason: `Linha ou frase idêntica repetida ${maxDupLine} vezes (flood de texto / spam).`,
+      });
+    }
+  }
+
+  if (/[!?]{5,}|[$€£]{3,}/.test(body)) {
+    findings.push({
+      bot: 'BotAntiSpamRepetição',
+      severity: 'media',
+      reason: 'Excesso de pontuação ou símbolos monetários repetidos característicos de propaganda/spam.',
+    });
+  }
+
+  // 4. BotAntiSpamContato
+  const contactHits: string[] = [];
+  for (const item of CONTACT_SPAM_PATTERNS) {
+    if (item.regex.test(body)) {
+      contactHits.push(item.label);
+    }
+  }
+  if (contactHits.length > 0) {
+    findings.push({
+      bot: 'BotAntiSpamContato',
+      severity: contactHits.length >= 2 ? 'alta' : 'media',
+      reason: `Dados de contato comercial ou cobrança detectados no corpo do artigo (${contactHits.join(', ')}).`,
+      matches: contactHits,
+    });
+  }
+
+  return findings;
+}
+
+export interface DraftSpamCheckResult {
+  hasSpamAlert: boolean;
+  spamFindings: SpamBotFinding[];
+  botsTriggered: string[];
+  combinedReason: string;
+}
+
+/**
+ * Executa pré-verificação rápida dos robôs anti-spam antes de salvar um artigo/página (WZW.18.C.1236.7EA).
+ */
+export function analyzeDraftForSpamAndIrregularities(params: {
+  title: string;
+  content: string;
+  namespace?: string;
+}): DraftSpamCheckResult {
+  const ns = params.namespace || 'Main';
+  if (['Special', 'Talk', 'Category', 'File'].includes(ns)) {
+    return {
+      hasSpamAlert: false,
+      spamFindings: [],
+      botsTriggered: [],
+      combinedReason: '',
+    };
+  }
+  const spamFindings = detectSpamWithBots(params.content, params.title);
+  const botsTriggered = Array.from(new Set(spamFindings.map(f => f.bot)));
+  const combinedReason = spamFindings.map(f => f.reason).join(' ');
+  return {
+    hasSpamAlert: spamFindings.length > 0,
+    spamFindings,
+    botsTriggered,
+    combinedReason,
+  };
 }
 
 /**
@@ -599,21 +845,36 @@ export function analyzeArticleWithBots(params: {
     });
   }
 
+  // =========================================================================
+  // 5. ROBÔS ANTI-SPAM (WZW.18.C.1236.7EA)
+  // =========================================================================
+  const spamFindings = detectSpamWithBots(page.content || '', page.title || '');
+  for (const sf of spamFindings) {
+    findings.push({
+      bot: sf.bot,
+      category: 'spam',
+      severity: sf.severity,
+      reason: sf.reason,
+    });
+  }
+
   const needsReevaluation = findings.length > 0;
   const categoryLabelsMap: Record<BotIssueCategory, string> = {
     vandalismo: 'Vandalismo',
+    spam: 'Possível spam',
     duplicado: 'Duplicado',
     sem_criterio: 'Sem critério',
     wikimedia_nao_permitido: 'Wikimedia Foundation não permitido',
   };
 
-  // Prioritize vandalism > wikimedia compliance > duplicate > criteria
+  // Prioritize vandalism > spam > wikimedia compliance > duplicate > criteria
   const sortedFindings = [...findings].sort((a, b) => {
     const order: Record<BotIssueCategory, number> = {
       vandalismo: 0,
-      wikimedia_nao_permitido: 1,
-      duplicado: 2,
-      sem_criterio: 3,
+      spam: 1,
+      wikimedia_nao_permitido: 2,
+      duplicado: 3,
+      sem_criterio: 4,
     };
     return order[a.category] - order[b.category];
   });
@@ -862,13 +1123,18 @@ async function executeBotBatchOverTargets(params: {
     }
 
     const hasWmFinding = analysis.findings.some(f => f.category === 'wikimedia_nao_permitido');
-    const hasNonWmFinding = analysis.findings.some(f => f.category !== 'wikimedia_nao_permitido');
+    const hasSpamFinding = analysis.findings.some(f => f.category === 'spam');
+    const hasNonSpecialFinding = analysis.findings.some(
+      f => f.category !== 'wikimedia_nao_permitido' && f.category !== 'spam'
+    );
     const alreadyWmAlert = hasWikimediaAlertTemplate(page.content);
+    const alreadySpamAlert = hasPossibleSpamTemplate(page.content);
 
     const needsWmInsert = hasWmFinding && !alreadyWmAlert;
-    const needsReevalInsert = hasNonWmFinding && !analysis.alreadyHasBanner;
+    const needsSpamInsert = hasSpamFinding && !alreadySpamAlert;
+    const needsReevalInsert = hasNonSpecialFinding && !analysis.alreadyHasBanner;
 
-    if (!needsWmInsert && !needsReevalInsert) {
+    if (!needsWmInsert && !needsSpamInsert && !needsReevalInsert) {
       alreadyFlaggedCount++;
       items.push({
         slug: page.slug,
@@ -881,13 +1147,23 @@ async function executeBotBatchOverTargets(params: {
 
     let nextContent = page.content;
     if (needsReevalInsert) {
-      const nonWmFindings = analysis.findings.filter(f => f.category !== 'wikimedia_nao_permitido');
-      const nonWmReason = nonWmFindings.map(f => f.reason).join(' ');
+      const regularFindings = analysis.findings.filter(
+        f => f.category !== 'wikimedia_nao_permitido' && f.category !== 'spam'
+      );
+      const regularReason = regularFindings.map(f => f.reason).join(' ');
       nextContent = prependReevaluationTemplate(nextContent, {
         primaryCategoryLabel: analysis.primaryCategoryLabel,
-        combinedReason: nonWmReason || analysis.combinedReason,
-        primaryBotName: nonWmFindings[0]?.bot || analysis.primaryBotName,
+        combinedReason: regularReason || analysis.combinedReason,
+        primaryBotName: regularFindings[0]?.bot || analysis.primaryBotName,
         duplicateOfSlug: analysis.duplicateOfSlug,
+      });
+    }
+    if (needsSpamInsert) {
+      const spamOnly = analysis.findings.filter(f => f.category === 'spam');
+      nextContent = prependPossibleSpamTemplate(nextContent, {
+        reason: spamOnly.map(f => f.reason).join(' '),
+        bots: Array.from(new Set(spamOnly.map(f => f.bot))),
+        author: page.author || 'Editor',
       });
     }
     if (needsWmInsert) {
@@ -1005,6 +1281,46 @@ export async function clearReevaluationBannerFromArticle(params: {
     topicTitle: `Reavaliação aprovada em "${updatedPage.title}"`,
     details: `A predefinição "O conteúdo tem que ser reavaliado" foi removida do artigo "${updatedPage.title}" após revisão editorial.`,
     reason: note?.trim() || 'Conteúdo aprovado na revisão administrativa.',
+    performedBy: actingUser.username,
+    performedByUid: actingUser.uid,
+    performedByRole: actingUser.isBureaucrat ? 'Burocrata' : 'Administrador',
+    skipIfSelf: true,
+  }).catch(() => {});
+
+  return updatedPage;
+}
+
+/**
+ * Removes the {{Possível_spam|...}} template after administrative review (WZW.18.C.1236.7EA).
+ */
+export async function clearPossibleSpamBannerFromArticle(params: {
+  page: WikiPage;
+  actingUser: WikiUser;
+  note?: string;
+}): Promise<WikiPage> {
+  const { page, actingUser, note } = params;
+  const cleanedContent = stripPossibleSpamTemplate(page.content);
+  const finalSummary = note?.trim()
+    ? `[${SPAM_BOTS_UPDATE_ID}] Predefinição {{Possível_spam}} removida por ${actingUser.username}: ${note.trim()}`
+    : `[${SPAM_BOTS_UPDATE_ID}] Predefinição {{Possível_spam}} removida após revisão administrativa de ${actingUser.username}.`;
+
+  const updatedPage = await savePage({
+    slug: page.slug,
+    title: page.title,
+    content: cleanedContent,
+    summary: finalSummary.slice(0, 480),
+    author: actingUser.username,
+    authorId: actingUser.uid,
+    namespace: page.namespace,
+    user: actingUser,
+  });
+
+  await notifyArticleCreatorOnAction({
+    page: updatedPage,
+    category: 'edicao_artigo',
+    topicTitle: `Marcação de possível spam removida em "${updatedPage.title}" (${SPAM_BOTS_UPDATE_ID})`,
+    details: `A predefinição {{Possível_spam}} foi removida do artigo "${updatedPage.title}" após revisão da administração.`,
+    reason: note?.trim() || 'Publicação liberada pela administração.',
     performedBy: actingUser.username,
     performedByUid: actingUser.uid,
     performedByRole: actingUser.isBureaucrat ? 'Burocrata' : 'Administrador',

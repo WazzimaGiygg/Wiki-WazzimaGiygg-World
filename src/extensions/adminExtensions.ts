@@ -196,3 +196,107 @@ export const botVerificadorWikimediaExtension: ExtensionDefinition = {
     executableType: 'Aplicativo Executável (.exe)',
   },
 };
+
+export const botAntiSpamLinksExtension: ExtensionDefinition = {
+  id: 'bot-antispam-links',
+  name: 'BotAntiSpamLinks',
+  category: 'admin',
+  version: '1.18.0-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZW.18.C.1236.7EA'],
+  description:
+    'Aplicativo executável que detecta excesso de links externos, encurtadores suspeitos e domínios de alto risco de spam ao editar ou publicar artigos.',
+  url: 'https://wikiwazzimagiygg.wazzimagiygg.com',
+  gitTag: 'WZW.18.C.1236.7EA',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PagePreSave', 'PageSaveComplete', 'BotPatrolFullScan'],
+  exampleWikitext:
+    '{{Possível_spam|motivo=Excesso de links externos ou encurtadores suspeitos|bots=BotAntiSpamLinks|id=WZW.18.C.1236.7EA}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotAntiSpamLinks.exe',
+    executableScope: 'recent',
+    botAgent: 'BotAntiSpamLinks',
+    executableSizeKb: 268,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+
+export const botAntiSpamPromocionalExtension: ExtensionDefinition = {
+  id: 'bot-antispam-promocional',
+  name: 'BotAntiSpamPromocional',
+  category: 'admin',
+  version: '1.18.0-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZW.18.C.1236.7EA'],
+  description:
+    'Aplicativo executável especializado em detectar propaganda, golpes financeiros, apostas, cripto-esquemas e chamadas comerciais indevidas.',
+  url: 'https://wikiwazzimagiygg.wazzimagiygg.com',
+  gitTag: 'WZW.18.C.1236.7EA',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PagePreSave', 'PageSaveComplete', 'BotPatrolFullScan'],
+  exampleWikitext:
+    '{{Possível_spam|motivo=Conteúdo promocional ou comercial suspeito|bots=BotAntiSpamPromocional|id=WZW.18.C.1236.7EA}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotAntiSpamPromocional.exe',
+    executableScope: 'all',
+    botAgent: 'BotAntiSpamPromocional',
+    executableSizeKb: 284,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+
+export const botAntiSpamRepeticaoExtension: ExtensionDefinition = {
+  id: 'bot-antispam-repeticao',
+  name: 'BotAntiSpamRepetição',
+  category: 'admin',
+  version: '1.18.0-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZW.18.C.1236.7EA'],
+  description:
+    'Aplicativo executável que identifica keyword stuffing, frases repetidas em massa e pontuação abusiva típica de spam automatizado.',
+  url: 'https://wikiwazzimagiygg.wazzimagiygg.com',
+  gitTag: 'WZW.18.C.1236.7EA',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PagePreSave', 'PageSaveComplete', 'BotPatrolFullScan'],
+  exampleWikitext:
+    '{{Possível_spam|motivo=Repetição artificial de palavras ou frases|bots=BotAntiSpamRepetição|id=WZW.18.C.1236.7EA}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotAntiSpamRepetição.exe',
+    executableScope: 'recent',
+    botAgent: 'BotAntiSpamRepetição',
+    executableSizeKb: 242,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};
+
+export const botAntiSpamContatoExtension: ExtensionDefinition = {
+  id: 'bot-antispam-contato',
+  name: 'BotAntiSpamContato',
+  category: 'admin',
+  version: '1.18.0-exe',
+  authors: ['Equipe WikiWazzimaGiygg', 'WZW.18.C.1236.7EA'],
+  description:
+    'Aplicativo executável que detecta inserção não solicitada de telefones, WhatsApp, Telegram, e-mails ou chaves Pix em artigos enciclopédicos.',
+  url: 'https://wikiwazzimagiygg.wazzimagiygg.com',
+  gitTag: 'WZW.18.C.1236.7EA',
+  license: 'GPL-2.0-or-later',
+  hooks: ['PagePreSave', 'PageSaveComplete', 'BotPatrolFullScan'],
+  exampleWikitext:
+    '{{Possível_spam|motivo=Dados de contato comercial/spam inseridos no artigo|bots=BotAntiSpamContato|id=WZW.18.C.1236.7EA}}',
+  defaultActive: true,
+  installedVia: 'code',
+  config: {
+    isExecutableApp: true,
+    executableFileName: 'BotAntiSpamContato.exe',
+    executableScope: 'all',
+    botAgent: 'BotAntiSpamContato',
+    executableSizeKb: 256,
+    executableType: 'Aplicativo Executável (.exe)',
+  },
+};

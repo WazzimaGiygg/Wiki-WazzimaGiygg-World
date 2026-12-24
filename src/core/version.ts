@@ -31,6 +31,52 @@ export interface UpdateFeatureSpec {
   extensionId?: string;
 }
 
+export const WZW_18_C_UPDATES: WzwSystemUpdateItem[] = [
+  {
+    code: 'WZW.18.C.123750.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Implementação de categorias de imagens anexadas em JSON',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '24/12/2026, 12:37',
+  },
+  {
+    code: 'WZW.18.C.123742.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Adicione mais coleções e subcoleções de uso exclusivo da administração',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '24/12/2026, 12:37',
+  },
+  {
+    code: 'WZW.18.C.123730.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implementação de categorias Wiki, e navegação geral por todas as páginas e artigos Wiki, igual à um navegador de arquivos, como acontece no sistema operacional',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '24/12/2026, 12:37',
+  },
+  {
+    code: 'WZW.18.C.1237.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Permitir upload de imagens para ser inseridas nos artigos, as imagens serão gravadas em JSON e recompiladas quando forem usadas, o JSON final tem que dar menos de 1MB',
+    category: 'Estrutura',
+    status: 'Publicado',
+    registeredAt: '24/12/2026, 12:37',
+  },
+  {
+    code: 'WZW.18.C.1236.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implementação de mais robôs de verificação de possíveis problemas de spam, ao editar e adicionar, se houver irregularidades, o robô alertará sobre a irregularidade, acaso o editor clicar em ignorar, será adicionado uma pré definição que o artigo pode ser spam, e a página de notificações da administração e burocrata será notificada, juntamente com a página de notificações do usuário',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '24/12/2026, 12:36',
+  },
+];
+
 export const WZW_15_C_UPDATES: WzwSystemUpdateItem[] = [
   {
     code: 'WZW.15.C.1558.7EA',
@@ -60,6 +106,59 @@ export const WZW_15_C_UPDATES: WzwSystemUpdateItem[] = [
 ];
 
 export const UPDATE_FEATURE_SPECS: UpdateFeatureSpec[] = [
+  {
+    updateId: 'WZW.18.C.123750.7EA',
+    date: '24/12/2026',
+    featureName: 'Categorias de Imagens Anexadas em JSON',
+    kind: 'Editor / Mídia',
+    routeSlug: 'Especial:Carregar_arquivo',
+    routeLabel: 'Especial:Carregar_arquivo',
+    specification:
+      'Seletor multi-categoria no envio de imagens JSON (Editor de Imagens, modal de edição de artigos e UploadWizard), gravação de categories em wiki_files e tags [[Categoria:...]] automáticas na página Ficheiro:, com 9 categorias dedicadas.',
+    extensionId: 'wazzima-image-editor',
+  },
+  {
+    updateId: 'WZW.18.C.123742.7EA',
+    date: '24/12/2026',
+    featureName: 'Coleções e Subcoleções Exclusivas da Administração',
+    kind: 'Segurança / Auth',
+    routeSlug: 'Especial:Coleções_Administrativas',
+    routeLabel: 'Especial:Coleções_Administrativas',
+    specification:
+      'Novas coleções/subcoleções protegidas no Firestore sem leitura pública: admin_notifications (+ notes), admin_moderation_queue, admin_dossiers (+ entries e attachments), admin_policies_internal (+ revisions), admin_discussions/notes e admin_system_snapshots.',
+  },
+  {
+    updateId: 'WZW.18.C.123730.7EA',
+    date: '24/12/2026',
+    featureName: 'Navegador de Arquivos Wiki (Estilo Sistema Operacional)',
+    kind: 'Interface / Versão',
+    routeSlug: 'Especial:Navegador_de_Arquivos',
+    routeLabel: 'Especial:Navegador_de_Arquivos',
+    specification:
+      'Explorador estilo gerenciador de arquivos de SO para todas as páginas, artigos, categorias Wiki e imagens JSON: árvore lateral de pastas, barra de endereço breadcrumb, histórico voltar/subir, grade de ícones vs tabela detalhada, busca e painel de inspeção.',
+  },
+  {
+    updateId: 'WZW.18.C.1237.7EA',
+    date: '24/12/2026',
+    featureName: 'Upload de Imagens Convertidas em JSON (< 1 MB) e Recompilação',
+    kind: 'Editor / Mídia',
+    routeSlug: 'Especial:Carregar_arquivo',
+    routeLabel: 'Especial:Carregar_arquivo',
+    specification:
+      'Padronização Estrutural de Identificadores: conversão automática de imagens raster (PNG, JPEG, WebP, GIF, AVIF) para wazzima-paint-json/v1 estritamente abaixo de 1 MB, com recompilação automática ao exibir nos artigos e páginas Ficheiro:.',
+    extensionId: 'upload-wizard',
+  },
+  {
+    updateId: 'WZW.18.C.1236.7EA',
+    date: '24/12/2026',
+    featureName: 'Robôs Anti-Spam com Alerta Pré-Publicação e Notificações',
+    kind: 'Bot / Verificação',
+    routeSlug: 'Especial:Notificações_da_Administração',
+    routeLabel: 'Especial:Notificações_da_Administração',
+    specification:
+      'Quatro novos bots executáveis (BotAntiSpamLinks, BotAntiSpamPromocional, BotAntiSpamRepetição e BotAntiSpamContato). Ao editar/adicionar, irregularidades exibem modal com opção de corrigir ou ignorar; ao ignorar, insere {{Possível_spam}}, notifica administração/burocrata e registra na página de notificações do usuário.',
+    extensionId: 'bot-antispam-links',
+  },
   {
     updateId: 'WZW.15.C.1558.7EA',
     date: '21/12/2026',

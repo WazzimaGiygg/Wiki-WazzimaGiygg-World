@@ -369,7 +369,12 @@ export type AdminAuditAction =
   | 'user_notify'
   | 'two_factor_reset'
   | 'system_resync'
-  | 'settings_update';
+  | 'settings_update'
+  | 'spam_ignored'
+  | 'admin_notification'
+  | 'admin_dossier'
+  | 'admin_policy'
+  | 'admin_snapshot';
 
 export interface AdminAuditLogEntry {
   id?: string;
@@ -442,3 +447,166 @@ export interface UserTwoFactorRecord {
   updatedAt: string;
 }
 
+// 9. Notificações Administrativas e de Burocrata (WZW.18.C.1236.7EA / WZW.18.C.123742.7EA)
+export type AdminNotificationType =
+  | 'spam_ignored'
+  | 'bot_alert'
+  | 'moderation_flag'
+  | 'security_event'
+  | 'policy_review'
+  | 'system_notice';
+
+export type AdminNotificationSeverity = 'baixa' | 'media' | 'alta' | 'critica';
+
+export type AdminNotificationStatus =
+  | 'pendente'
+  | 'em_analise'
+  | 'resolvida'
+  | 'arquivada';
+
+export interface AdminNotificationRecord {
+  id: string;
+  type: AdminNotificationType;
+  severity: AdminNotificationSeverity;
+  status: AdminNotificationStatus;
+  title: string;
+  message: string;
+  pageSlug?: string;
+  pageTitle?: string;
+  targetUser?: string;
+  botNames?: string[];
+  updateId?: string;
+  createdBy: string;
+  createdByUid: string;
+  handledBy?: string;
+  resolutionNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminInternalNote {
+  id: string;
+  content: string;
+  author: string;
+  authorUid: string;
+  authorRole: string;
+  createdAt: string;
+}
+
+// 10. Fila de Moderação Exclusiva da Administração
+export type AdminModerationQueueStatus =
+  | 'aberto'
+  | 'em_revisao'
+  | 'concluido'
+  | 'descartado';
+
+export type AdminModerationPriority = 'baixa' | 'normal' | 'alta' | 'urgente';
+
+export interface AdminModerationQueueItem {
+  id: string;
+  kind: 'spam_suspeito' | 'wikimedia_alerta' | 'conteudo_revisao' | 'pedido_admin';
+  priority: AdminModerationPriority;
+  status: AdminModerationQueueStatus;
+  title: string;
+  reason: string;
+  pageSlug?: string;
+  pageTitle?: string;
+  submittedBy: string;
+  submittedByUid: string;
+  assignedTo?: string;
+  decisionNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// 11. Dossiês Administrativos Confidenciais (com subcoleções entries e attachments)
+export type AdminDossierCategory =
+  | 'investigacao'
+  | 'seguranca'
+  | 'governanca'
+  | 'auditoria'
+  | 'incidente';
+
+export type AdminDossierStatus = 'ativo' | 'em_sigilo' | 'encerrado' | 'arquivado';
+
+export interface AdminDossierRecord {
+  id: string;
+  code: string;
+  title: string;
+  category: AdminDossierCategory;
+  status: AdminDossierStatus;
+  summary: string;
+  createdBy: string;
+  createdByUid: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminDossierEntry {
+  id: string;
+  entryType: 'nota' | 'evidencia' | 'decisao' | 'registro';
+  content: string;
+  author: string;
+  authorUid: string;
+  authorRole: string;
+  createdAt: string;
+}
+
+export interface AdminDossierAttachment {
+  id: string;
+  label: string;
+  referenceType: 'pagina_wiki' | 'arquivo_json' | 'caso_interno' | 'link_externo';
+  referenceValue: string;
+  notes?: string;
+  addedBy: string;
+  addedByUid: string;
+  createdAt: string;
+}
+
+// 12. Políticas Internas da Administração (com subcoleção revisions)
+export type AdminInternalPolicyScope =
+  | 'administracao'
+  | 'burocracia'
+  | 'moderacao'
+  | 'bots_antispam'
+  | 'seguranca_dados';
+
+export type AdminInternalPolicyStatus = 'rascunho' | 'vigente' | 'revogada';
+
+export interface AdminInternalPolicyRecord {
+  id: string;
+  code: string;
+  title: string;
+  scope: AdminInternalPolicyScope;
+  status: AdminInternalPolicyStatus;
+  content: string;
+  version: number;
+  updatedBy: string;
+  updatedByUid: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminInternalPolicyRevision {
+  id: string;
+  version: number;
+  content: string;
+  changeSummary: string;
+  author: string;
+  authorUid: string;
+  createdAt: string;
+}
+
+// 13. Snapshots Internos do Sistema (exclusivo Burocrata)
+export interface AdminSystemSnapshotRecord {
+  id: string;
+  label: string;
+  summary: string;
+  wikiVersion: string;
+  totalCollections: number;
+  totalDocuments: number;
+  countsJson: string;
+  createdBy: string;
+  createdByUid: string;
+  createdAt: string;
+}

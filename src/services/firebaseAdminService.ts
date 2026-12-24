@@ -167,7 +167,12 @@ const MONITORED_COLLECTIONS: Array<{ id: string; label: string; description: str
   { id: 'unblock_requests', label: 'Pedidos de Desbloqueio', description: 'Recursos comunitários' },
   { id: 'arbcom_cases', label: 'Casos ArbCom', description: 'Conselho de Arbitragem' },
   { id: 'ucoc_reports', label: 'Denúncias UCoC', description: 'Código Universal de Conduta' },
-  { id: 'admin_discussions', label: 'Discussão de Admins', description: 'Debates internos da equipe' },
+  { id: 'admin_discussions', label: 'Discussão de Admins', description: 'Debates internos da equipe (+ subcoleção notes)' },
+  { id: 'admin_notifications', label: 'Notificações Admin', description: 'Alertas de spam e triagem (+ subcoleção notes)' },
+  { id: 'admin_moderation_queue', label: 'Fila de Moderação', description: 'Itens aguardando análise exclusiva da equipe' },
+  { id: 'admin_dossiers', label: 'Dossiês Admin', description: 'Dossiês confidenciais (+ entries / attachments)' },
+  { id: 'admin_policies_internal', label: 'Políticas Internas', description: 'Normas administrativas (+ subcoleção revisions)' },
+  { id: 'admin_system_snapshots', label: 'Snapshots do Sistema', description: 'Registros estruturais exclusivos de burocratas' },
   { id: 'user_watchlists', label: 'Páginas Vigiadas', description: 'Listas de monitoramento de usuários' },
   { id: 'admin_audit_logs', label: 'Auditoria Admin', description: 'Registro central de ações do banco' },
 ];

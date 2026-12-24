@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { List, Search, Plus, BookOpen, Tag, RefreshCw } from 'lucide-react';
+import { List, Search, Plus, BookOpen, Tag, RefreshCw, HardDrive } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { WikiPage } from '../types/wiki';
 import { subscribeToAllPages } from '../services/wikiService';
+import { WikiFileBrowser } from './WikiFileBrowser';
 
 export const SpecialAllPages: React.FC = () => {
   const { navigateToPage, navigateToDiff } = useWiki();
@@ -11,6 +12,7 @@ export const SpecialAllPages: React.FC = () => {
   const [selectedNamespace, setSelectedNamespace] = useState<string>('all');
   const [filterText, setFilterText] = useState('');
   const [newPageTitle, setNewPageTitle] = useState('');
+  const [displayMode, setDisplayMode] = useState<'grid' | 'explorer'>('grid');
 
   // REAL-TIME: Subscribe to all pages in Firestore
   useEffect(() => {
@@ -72,10 +74,51 @@ export const SpecialAllPages: React.FC = () => {
             </span>
           </div>
         </h1>
-        <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
-          Índice alfabético completo de todos os artigos do WikiWazzimaGiygg conectado reativamente ao Firestore.
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+          <div className="text-[11px] text-gray-500 dark:text-gray-400">
+            Índice alfabético completo de todos os artigos do WikiWazzimaGiygg conectado reativamente ao Firestore.
+          </div>
+          <div className="inline-flex rounded border border-gray-300 dark:border-gray-700 overflow-hidden text-xs">
+            <button
+              type="button"
+              onClick={() => setDisplayMode('grid')}
+              className={`px-2.5 py-1 inline-flex items-center gap-1 cursor-pointer ${
+                displayMode === 'grid'
+                  ? 'bg-[#0645ad] text-white font-medium'
+                  : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              Grade
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode('explorer')}
+              className={`px-2.5 py-1 inline-flex items-center gap-1 cursor-pointer ${
+                displayMode === 'explorer'
+                  ? 'bg-[#0645ad] text-white font-medium'
+                  : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              <HardDrive className="w-3.5 h-3.5" />
+              Navegador de arquivos
+            </button>
+          </div>
         </div>
       </div>
+
+      {displayMode === 'explorer' ? (
+        <WikiFileBrowser
+          embedded
+          onNavigate={(slug, opts) =>
+            navigateToPage(slug, opts?.view === 'read' ? 'view' : opts?.view)
+          }
+          onCreateNewPage={title => {
+            if (title) navigateToPage(title, 'edit');
+          }}
+        />
+      ) : (
+        <>
 
       {/* Filter and Create form */}
       <div className="p-3 bg-[#f8f9fa] dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs mb-4 space-y-3">
@@ -190,6 +233,8 @@ export const SpecialAllPages: React.FC = () => {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

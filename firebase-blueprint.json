@@ -260,7 +260,8 @@
         "width": { "type": "number" },
         "height": { "type": "number" },
         "isPaintProject": { "type": "boolean" },
-        "paintProjectJson": { "type": "string", "maxLength": 850000 }
+        "paintProjectJson": { "type": "string", "maxLength": 850000 },
+        "categories": { "type": "array" }
       },
       "required": ["id", "title", "fileName", "url", "mimeType", "size", "uploadedBy", "timestamp"]
     },
@@ -304,7 +305,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "enum": ["page_delete", "site_notice_update", "maintenance_toggle", "backup_export", "backup_import", "article_import", "general_data_import", "bot_patrol", "user_notify", "two_factor_reset", "system_resync", "settings_update"]
+          "enum": ["page_delete", "site_notice_update", "maintenance_toggle", "backup_export", "backup_import", "article_import", "general_data_import", "bot_patrol", "user_notify", "two_factor_reset", "system_resync", "settings_update", "spam_ignored", "admin_notification", "admin_dossier", "admin_policy", "admin_snapshot"]
         },
         "target": { "type": "string", "maxLength": 200 },
         "details": { "type": "string", "maxLength": 2000 },
@@ -400,6 +401,159 @@
         "expiry": { "type": "string", "maxLength": 100 }
       },
       "required": ["timestamp", "bureaucratUid", "bureaucratName", "targetUid", "targetName", "addedGroups", "removedGroups", "reason", "expiry"]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Administrative and bureaucrat notification inbox including ignored spam bot alerts (WZW.18.C.1236.7EA)",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["spam_ignored", "bot_alert", "moderation_flag", "security_event", "policy_review", "system_notice"] },
+        "severity": { "type": "string", "enum": ["baixa", "media", "alta", "critica"] },
+        "status": { "type": "string", "enum": ["pendente", "em_analise", "resolvida", "arquivada"] },
+        "title": { "type": "string", "maxLength": 250 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "pageSlug": { "type": "string", "maxLength": 200 },
+        "pageTitle": { "type": "string", "maxLength": 250 },
+        "targetUser": { "type": "string", "maxLength": 100 },
+        "botNames": { "type": "array" },
+        "updateId": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 100 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "handledBy": { "type": "string", "maxLength": 100 },
+        "resolutionNote": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["type", "severity", "status", "title", "message", "createdBy", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AdminInternalNote": {
+      "title": "AdminInternalNote",
+      "description": "Append-only internal note inside admin notifications or internal discussions",
+      "type": "object",
+      "properties": {
+        "content": { "type": "string", "maxLength": 4000 },
+        "author": { "type": "string", "maxLength": 100 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorRole": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["content", "author", "authorUid", "authorRole", "createdAt"]
+    },
+    "AdminModerationQueueItem": {
+      "title": "AdminModerationQueueItem",
+      "description": "Exclusive administration moderation queue for flagged edits and spam reviews",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["spam_suspeito", "wikimedia_alerta", "conteudo_revisao", "pedido_admin"] },
+        "priority": { "type": "string", "enum": ["baixa", "normal", "alta", "urgente"] },
+        "status": { "type": "string", "enum": ["aberto", "em_revisao", "concluido", "descartado"] },
+        "title": { "type": "string", "maxLength": 250 },
+        "reason": { "type": "string", "maxLength": 4000 },
+        "pageSlug": { "type": "string", "maxLength": 200 },
+        "pageTitle": { "type": "string", "maxLength": 250 },
+        "submittedBy": { "type": "string", "maxLength": 100 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "assignedTo": { "type": "string", "maxLength": 100 },
+        "decisionNote": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["kind", "priority", "status", "title", "reason", "submittedBy", "submittedByUid", "createdAt", "updatedAt"]
+    },
+    "AdminDossier": {
+      "title": "AdminDossier",
+      "description": "Strictly admin/bureaucrat confidential case dossiers",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 250 },
+        "category": { "type": "string", "enum": ["investigacao", "seguranca", "governanca", "auditoria", "incidente"] },
+        "status": { "type": "string", "enum": ["ativo", "em_sigilo", "encerrado", "arquivado"] },
+        "summary": { "type": "string", "maxLength": 5000 },
+        "createdBy": { "type": "string", "maxLength": 100 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["code", "title", "category", "status", "summary", "createdBy", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AdminDossierEntry": {
+      "title": "AdminDossierEntry",
+      "description": "Append-only chronological entry inside an administrative dossier",
+      "type": "object",
+      "properties": {
+        "entryType": { "type": "string", "enum": ["nota", "evidencia", "decisao", "registro"] },
+        "content": { "type": "string", "maxLength": 8000 },
+        "author": { "type": "string", "maxLength": 100 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorRole": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["entryType", "content", "author", "authorUid", "authorRole", "createdAt"]
+    },
+    "AdminDossierAttachment": {
+      "title": "AdminDossierAttachment",
+      "description": "Reference attachment linked to an administrative dossier",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "maxLength": 200 },
+        "referenceType": { "type": "string", "enum": ["pagina_wiki", "arquivo_json", "caso_interno", "link_externo"] },
+        "referenceValue": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "addedBy": { "type": "string", "maxLength": 100 },
+        "addedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["label", "referenceType", "referenceValue", "addedBy", "addedByUid", "createdAt"]
+    },
+    "AdminInternalPolicy": {
+      "title": "AdminInternalPolicy",
+      "description": "Internal administration and bureaucrat policies with immutable revision history",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 250 },
+        "scope": { "type": "string", "enum": ["administracao", "burocracia", "moderacao", "bots_antispam", "seguranca_dados"] },
+        "status": { "type": "string", "enum": ["rascunho", "vigente", "revogada"] },
+        "content": { "type": "string", "maxLength": 20000 },
+        "version": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["code", "title", "scope", "status", "content", "version", "updatedBy", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "AdminInternalPolicyRevision": {
+      "title": "AdminInternalPolicyRevision",
+      "description": "Immutable revision snapshot of an internal administrative policy",
+      "type": "object",
+      "properties": {
+        "version": { "type": "number" },
+        "content": { "type": "string", "maxLength": 20000 },
+        "changeSummary": { "type": "string", "maxLength": 500 },
+        "author": { "type": "string", "maxLength": 100 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["version", "content", "changeSummary", "author", "authorUid", "createdAt"]
+    },
+    "AdminSystemSnapshot": {
+      "title": "AdminSystemSnapshot",
+      "description": "Bureaucrat-only structural snapshot records of Firestore collections",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "wikiVersion": { "type": "string", "maxLength": 64 },
+        "totalCollections": { "type": "number" },
+        "totalDocuments": { "type": "number" },
+        "countsJson": { "type": "string", "maxLength": 8000 },
+        "createdBy": { "type": "string", "maxLength": 100 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["label", "summary", "wikiVersion", "totalCollections", "totalDocuments", "countsJson", "createdBy", "createdByUid", "createdAt"]
     }
   },
   "firestore": {
@@ -478,6 +632,46 @@
     "/bureaucrat_logs/{logId}": {
       "schema": { "$ref": "#/entities/BureaucratLog" },
       "description": "Append-only bureaucrat rights and administrative log"
+    },
+    "/admin_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "Admin and bureaucrat notification inbox including ignored spam alerts"
+    },
+    "/admin_notifications/{notifId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/AdminInternalNote" },
+      "description": "Append-only internal triage notes attached to an admin notification"
+    },
+    "/admin_moderation_queue/{itemId}": {
+      "schema": { "$ref": "#/entities/AdminModerationQueueItem" },
+      "description": "Exclusive administration moderation queue"
+    },
+    "/admin_dossiers/{dossierId}": {
+      "schema": { "$ref": "#/entities/AdminDossier" },
+      "description": "Confidential administrative dossiers accessible strictly to admins and bureaucrats"
+    },
+    "/admin_dossiers/{dossierId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/AdminDossierEntry" },
+      "description": "Append-only dossier chronological entries"
+    },
+    "/admin_dossiers/{dossierId}/attachments/{attachId}": {
+      "schema": { "$ref": "#/entities/AdminDossierAttachment" },
+      "description": "Structured dossier attachment references"
+    },
+    "/admin_policies_internal/{policyId}": {
+      "schema": { "$ref": "#/entities/AdminInternalPolicy" },
+      "description": "Internal administration policies managed by bureaucrats"
+    },
+    "/admin_policies_internal/{policyId}/revisions/{revId}": {
+      "schema": { "$ref": "#/entities/AdminInternalPolicyRevision" },
+      "description": "Immutable revision history for internal administrative policies"
+    },
+    "/admin_discussions/{topicId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/AdminInternalNote" },
+      "description": "Staff-only private annotation subcollection on internal admin discussions"
+    },
+    "/admin_system_snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/AdminSystemSnapshot" },
+      "description": "Bureaucrat-only structural snapshots of the Firestore database"
     }
   }
 }
