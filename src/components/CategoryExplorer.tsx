@@ -777,35 +777,48 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {sortedAndFilteredCategories.map(cat => (
-                <button
-                  key={cat.key}
-                  type="button"
-                  onClick={() => handleSelectCategory(cat.key)}
-                  className="p-3 rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1a1f2c] hover:border-[#3366cc] dark:hover:border-blue-500 hover:bg-[#f8f9fa] dark:hover:bg-gray-900/70 transition-colors text-left flex items-center justify-between gap-2 group cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <FolderOpen
-                      className={`w-4 h-4 shrink-0 ${
-                        cat.kind === 'article'
-                          ? 'text-[#0645ad] dark:text-[#6ba4ff]'
-                          : 'text-teal-600 dark:text-teal-400'
-                      }`}
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-xs sm:text-sm font-medium text-gray-900 dark:text-gray-100 group-hover:text-[#0645ad] dark:group-hover:text-[#6ba4ff] truncate">
-                        {cat.name}
-                      </span>
-                      <span className="block text-[10px] text-gray-500 dark:text-gray-400 truncate">
-                        {cat.kind === 'article' ? 'Artigos' : 'Páginas'}
+              {sortedAndFilteredCategories.map(cat => {
+                const subCount = cat.members.filter(m => isCategoryWikiPage(m.page)).length;
+                const seedMeta = defaultCategoryMetaMap.get(cat.key);
+                const parentHint = seedMeta?.parentCategories?.[0];
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => handleSelectCategory(cat.key)}
+                    className="p-3 rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1a1f2c] hover:border-[#3366cc] dark:hover:border-blue-500 hover:bg-[#f8f9fa] dark:hover:bg-gray-900/70 transition-colors text-left flex items-center justify-between gap-2 group cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <FolderOpen
+                        className={`w-4 h-4 shrink-0 ${
+                          cat.kind === 'article'
+                            ? 'text-[#0645ad] dark:text-[#6ba4ff]'
+                            : 'text-teal-600 dark:text-teal-400'
+                        }`}
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-xs sm:text-sm font-medium text-gray-900 dark:text-gray-100 group-hover:text-[#0645ad] dark:group-hover:text-[#6ba4ff] truncate">
+                          {cat.name}
+                        </span>
+                        <span className="block text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                          {cat.kind === 'article' ? 'Artigos' : 'Páginas'}
+                          {parentHint ? ` · em ${parentHint}` : ''}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <span className="text-[11px] font-mono tabular-nums text-gray-500 dark:text-gray-400 shrink-0">
-                    {cat.members.length} {cat.members.length === 1 ? 'página' : 'páginas'}
-                  </span>
-                </button>
-              ))}
+                    <span className="text-[11px] font-mono tabular-nums text-gray-500 dark:text-gray-400 shrink-0 text-right">
+                      <span className="block">
+                        {cat.members.length} {cat.members.length === 1 ? 'página' : 'páginas'}
+                      </span>
+                      {subCount > 0 && (
+                        <span className="block text-[10px] text-[#0645ad] dark:text-[#6ba4ff]">
+                          {subCount} {subCount === 1 ? 'subcategoria' : 'subcategorias'}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

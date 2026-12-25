@@ -18,8 +18,15 @@ export const JSON_IMAGE_CATEGORY_PRESETS = [
   'Logotipos e Ícones JSON',
   'Capturas de Tela JSON',
   'Gráficos e Tabelas JSON',
+  'Infográficos JSON',
   'Mapas e Plantas JSON',
   'Arte Digital JSON',
+  'Bandeiras e Brasões JSON',
+  'Retratos e Pessoas JSON',
+  'Arquitetura e Monumentos JSON',
+  'Transportes e Veículos JSON',
+  'Ciência e Natureza JSON',
+  'Esboços e Rascunhos JSON',
 ] as const;
 
 export type JsonImageCategoryPreset = (typeof JSON_IMAGE_CATEGORY_PRESETS)[number];

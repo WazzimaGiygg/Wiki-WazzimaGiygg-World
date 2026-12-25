@@ -26,6 +26,7 @@ import { WikiFileDoc } from '../extensions/types';
 import { getAllPagesList } from '../services/wikiService';
 import { WIKI_FILE_BROWSER_UPDATE_ID, JSON_IMAGE_CATEGORIES_UPDATE_ID } from '../utils/spamAlert';
 import { JSON_IMAGE_CATEGORY_PRESETS } from '../utils/paintProject';
+import { DEFAULT_CATEGORY_DEFINITIONS } from '../core/defaultCategories';
 import { UpdateIdBadge } from './UpdateIdBadge';
 
 interface WikiFileBrowserProps {
@@ -137,10 +138,31 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
     return counts;
   }, [pages, files]);
 
+  const { categoryParentsMap, categoryChildrenMap, knownCategoryNames } = useMemo(() => {
+    const parents = new Map<string, string[]>();
+    const children = new Map<string, string[]>();
+    const names = new Set<string>();
+    for (const def of DEFAULT_CATEGORY_DEFINITIONS) {
+      names.add(def.name);
+      const pList = (def.parentCategories || []).filter(Boolean);
+      parents.set(def.name, pList);
+      for (const p of pList) {
+        const list = children.get(p) || [];
+        if (!list.includes(def.name)) list.push(def.name);
+        children.set(p, list);
+      }
+    }
+    return { categoryParentsMap: parents, categoryChildrenMap: children, knownCategoryNames: names };
+  }, []);
+
   const sortedCategories = useMemo(() => {
-    const all = new Set<string>([...JSON_IMAGE_CATEGORY_PRESETS, ...Array.from(categoryCounts.keys())]);
+    const all = new Set<string>([
+      ...JSON_IMAGE_CATEGORY_PRESETS,
+      ...Array.from(knownCategoryNames),
+      ...Array.from(categoryCounts.keys()),
+    ]);
     return Array.from(all).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [categoryCounts]);
+  }, [categoryCounts, knownCategoryNames]);
 
   const jsonImagePresetSet = useMemo<Set<string>>(
     () => new Set<string>(JSON_IMAGE_CATEGORY_PRESETS),
@@ -165,6 +187,14 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
     if (key === 'root') return 'root';
     if (key.startsWith('cat:')) {
       const name = key.slice(4);
+      if (jsonImagePresetSet.has(name) && name !== 'Imagens JSON do Editor') {
+        return 'imagens_json';
+      }
+      const parents = categoryParentsMap.get(name) || [];
+      const firstParent = parents.find(p => p && p !== name);
+      if (firstParent) {
+        return `cat:${firstParent}`;
+      }
       return jsonImagePresetSet.has(name) ? 'imagens_json' : 'categorias';
     }
     if (key.startsWith('ns:')) return 'espacos';
@@ -212,17 +242,26 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
     if (currentFolder.startsWith('cat:')) {
       const name = currentFolder.slice(4);
       const isJsonCat = jsonImagePresetSet.has(name);
+      const trail: Array<{ key: string; label: string }> = [];
+      const visited = new Set<string>();
+      let cursor: string | undefined = name;
+      while (cursor && !visited.has(cursor) && trail.length < 6) {
+        visited.add(cursor);
+        trail.unshift({ key: `cat:${cursor}`, label: cursor });
+        const parents: string[] = categoryParentsMap.get(cursor) || [];
+        cursor = parents.find((p: string) => p && !visited.has(p));
+      }
       return [
         { key: 'root', label: 'WikiWazzimaGiygg' },
         {
           key: isJsonCat ? 'imagens_json' : 'categorias',
           label: isJsonCat ? 'Imagens em JSON' : 'Categorias Wiki',
         },
-        { key: currentFolder, label: name },
+        ...trail,
       ];
     }
     return [{ key: 'root', label: 'WikiWazzimaGiygg' }];
-  }, [currentFolder, jsonImagePresetSet]);
+  }, [currentFolder, jsonImagePresetSet, categoryParentsMap]);
 
   const itemsInFolder = useMemo<BrowserItem[]>(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -290,16 +329,27 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
       ];
     } else if (currentFolder === 'categorias') {
       list = sortedCategories
-        .filter(c => !jsonImagePresetSet.has(c))
-        .map(name => ({
-          id: `folder:cat:${name}`,
-          kind: 'folder' as const,
-          title: name,
-          slug: `cat:${name}`,
-          sizeBytes: 0,
-          sizeLabel: `${categoryCounts.get(name) || 0} itens`,
-          summary: `Pasta da categoria [[Categoria:${name}]]`,
-        }));
+        .filter(c => {
+          if (jsonImagePresetSet.has(c)) return false;
+          const parents = categoryParentsMap.get(c) || [];
+          return parents.length === 0;
+        })
+        .map(name => {
+          const subCount = (categoryChildrenMap.get(name) || []).length;
+          const itemCount = categoryCounts.get(name) || 0;
+          return {
+            id: `folder:cat:${name}`,
+            kind: 'folder' as const,
+            title: name,
+            slug: `cat:${name}`,
+            sizeBytes: 0,
+            sizeLabel:
+              subCount > 0
+                ? `${subCount} subpasta${subCount === 1 ? '' : 's'} · ${itemCount} itens`
+                : `${itemCount} itens`,
+            summary: `Categoria raiz [[Categoria:${name}]]`,
+          };
+        });
     } else if (currentFolder === 'imagens_json') {
       const catFolders: BrowserItem[] = JSON_IMAGE_CATEGORY_PRESETS.map(name => ({
         id: `folder:cat:${name}`,
@@ -407,7 +457,26 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
           previewUrl: f.url,
           summary: f.description,
         }));
-      list = [...matchedPages, ...extraFiles];
+      const subFolders: BrowserItem[] = (categoryChildrenMap.get(catName) || [])
+        .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+        .map(subName => {
+          const subSubCount = (categoryChildrenMap.get(subName) || []).length;
+          const subItems = categoryCounts.get(subName) || 0;
+          return {
+            id: `folder:cat:${subName}`,
+            kind: 'folder' as const,
+            title: subName,
+            slug: `cat:${subName}`,
+            sizeBytes: 0,
+            sizeLabel:
+              subSubCount > 0
+                ? `${subSubCount} subpasta${subSubCount === 1 ? '' : 's'} · ${subItems} itens`
+                : `${subItems} itens`,
+            isJsonImage: jsonImagePresetSet.has(subName),
+            summary: `Subcategoria de ${catName}`,
+          };
+        });
+      list = [...subFolders, ...matchedPages, ...extraFiles];
     }
 
     // Sort: folders first, then files/pages
@@ -430,6 +499,8 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
     fileMapById,
     sortedCategories,
     categoryCounts,
+    categoryParentsMap,
+    categoryChildrenMap,
     jsonImagePresetSet,
     sortBy,
     sortDir,
