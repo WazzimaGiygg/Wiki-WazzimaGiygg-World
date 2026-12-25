@@ -20,18 +20,21 @@ import {
   analyzeArticleWithBots,
   BotAnalysisResult,
   BotPatrolBatchSummary,
+  clearPossibleSpamBannerFromArticle,
   clearReevaluationBannerFromArticle,
   clearWikimediaAlertFromArticle,
   flagArticleForReevaluationManually,
+  hasPossibleSpamTemplate,
   hasReevaluationTemplate,
   hasWikimediaAlertTemplate,
   runFullWikiBotScan,
   runRecentWikiBotScan,
   runWikimediaWikiBotScan,
+  SPAM_BOTS_UPDATE_ID,
   WIKIMEDIA_BOT_UPDATE_ID,
 } from '../../services/botVerificationService';
 
-type PatrolFilter = 'flagged' | 'wikimedia' | 'needs_attention' | 'all';
+type PatrolFilter = 'flagged' | 'spam' | 'wikimedia' | 'needs_attention' | 'all';
 
 export const BotPatrolPanel: React.FC = () => {
   const { currentUser, isAdmin, isBureaucrat, navigateToPage } = useWiki();
@@ -87,29 +90,35 @@ export const BotPatrolPanel: React.FC = () => {
   const stats = useMemo(() => {
     let withBanner = 0;
     let withWikimediaBanner = 0;
+    let withSpamBanner = 0;
     let detected = 0;
     let duplicates = 0;
     let vandalism = 0;
     let criteria = 0;
     let wikimedia = 0;
+    let spam = 0;
     for (const { page, analysis } of liveAnalyses) {
       if (hasReevaluationTemplate(page.content)) withBanner++;
       if (hasWikimediaAlertTemplate(page.content)) withWikimediaBanner++;
+      if (hasPossibleSpamTemplate(page.content)) withSpamBanner++;
       if (analysis.needsReevaluation) detected++;
       if (analysis.findings.some(f => f.category === 'duplicado')) duplicates++;
       if (analysis.findings.some(f => f.category === 'vandalismo')) vandalism++;
       if (analysis.findings.some(f => f.category === 'sem_criterio')) criteria++;
       if (analysis.findings.some(f => f.category === 'wikimedia_nao_permitido')) wikimedia++;
+      if (analysis.findings.some(f => f.category === 'spam')) spam++;
     }
     return {
       total: mainPages.length,
       withBanner,
       withWikimediaBanner,
+      withSpamBanner,
       detected,
       duplicates,
       vandalism,
       criteria,
       wikimedia,
+      spam,
     };
   }, [liveAnalyses, mainPages.length]);
 
@@ -118,7 +127,15 @@ export const BotPatrolPanel: React.FC = () => {
     return liveAnalyses.filter(({ page, analysis }) => {
       const hasBanner = hasReevaluationTemplate(page.content);
       const hasWmBanner = hasWikimediaAlertTemplate(page.content);
-      if (filterMode === 'flagged' && !hasBanner && !hasWmBanner) return false;
+      const hasSpamBanner = hasPossibleSpamTemplate(page.content);
+      if (filterMode === 'flagged' && !hasBanner && !hasWmBanner && !hasSpamBanner) return false;
+      if (
+        filterMode === 'spam' &&
+        !hasSpamBanner &&
+        !analysis.findings.some(f => f.category === 'spam')
+      ) {
+        return false;
+      }
       if (
         filterMode === 'wikimedia' &&
         !hasWmBanner &&
@@ -130,7 +147,8 @@ export const BotPatrolPanel: React.FC = () => {
         filterMode === 'needs_attention' &&
         !analysis.needsReevaluation &&
         !hasBanner &&
-        !hasWmBanner
+        !hasWmBanner &&
+        !hasSpamBanner
       ) {
         return false;
       }
@@ -205,6 +223,29 @@ export const BotPatrolPanel: React.FC = () => {
     }
   };
 
+  const handleClearSpamAlert = async (page: WikiPage) => {
+    if (!isStaff || busySlug) return;
+    setBusySlug(page.slug);
+    setFeedback(null);
+    try {
+      await clearPossibleSpamBannerFromArticle({
+        page,
+        actingUser: currentUser,
+      });
+      setFeedback({
+        type: 'ok',
+        text: `Alerta {{Possível_spam}} (${SPAM_BOTS_UPDATE_ID}) removido de "${page.title}".`,
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Erro ao remover alerta de spam.',
+      });
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
   const handleClearBanner = async (page: WikiPage) => {
     if (!isStaff || busySlug) return;
     setBusySlug(page.slug);
@@ -271,6 +312,9 @@ export const BotPatrolPanel: React.FC = () => {
                 </span>
                 <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-800">
                   {WIKIMEDIA_BOT_UPDATE_ID}
+                </span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-200 border border-red-300 dark:border-red-800">
+                  {SPAM_BOTS_UPDATE_ID}
                 </span>
               </h2>
               <p className="text-[11px] text-gray-600 dark:text-gray-300">
@@ -385,7 +429,7 @@ export const BotPatrolPanel: React.FC = () => {
       )}
 
       {/* Metrics Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
         <div className="p-3 rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
           <div className="text-[10px] uppercase text-gray-500 font-semibold">Artigos (Main)</div>
           <div className="text-lg font-bold text-gray-900 dark:text-gray-100 mt-0.5">
@@ -398,6 +442,15 @@ export const BotPatrolPanel: React.FC = () => {
           </div>
           <div className="text-lg font-bold text-red-700 dark:text-red-300 mt-0.5">
             {stats.withBanner}
+          </div>
+        </div>
+        <div className="p-3 rounded border border-red-300 dark:border-red-800 bg-red-50/80 dark:bg-red-950/30">
+          <div className="text-[10px] uppercase text-red-800 dark:text-red-300 font-semibold flex items-center gap-1">
+            <ShieldAlert className="w-3 h-3 text-red-600" />
+            Spam
+          </div>
+          <div className="text-lg font-bold text-red-700 dark:text-red-300 mt-0.5">
+            {stats.withSpamBanner + stats.spam > 0 ? `${stats.withSpamBanner}/${stats.spam}` : 0}
           </div>
         </div>
         <div className="p-3 rounded border border-orange-300 dark:border-orange-900 bg-orange-50/70 dark:bg-orange-950/20">
@@ -526,7 +579,18 @@ export const BotPatrolPanel: React.FC = () => {
                 : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300'
             }`}
           >
-            Sinalizados no Topo ({stats.withBanner + stats.withWikimediaBanner})
+            Sinalizados no Topo ({stats.withBanner + stats.withWikimediaBanner + stats.withSpamBanner})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterMode('spam')}
+            className={`px-3 py-1.5 rounded border font-medium cursor-pointer ${
+              filterMode === 'spam'
+                ? 'bg-red-700 text-white border-red-800'
+                : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300'
+            }`}
+          >
+            Possível Spam ({stats.withSpamBanner || stats.spam})
           </button>
           <button
             type="button"
@@ -597,6 +661,7 @@ export const BotPatrolPanel: React.FC = () => {
               {filteredItems.map(({ page, analysis }) => {
                 const hasBanner = hasReevaluationTemplate(page.content);
                 const hasWmBanner = hasWikimediaAlertTemplate(page.content);
+                const hasSpamBanner = hasPossibleSpamTemplate(page.content);
                 return (
                   <tr key={page.slug} className="hover:bg-white dark:hover:bg-gray-800/40">
                     <td className="p-2.5 align-top">
@@ -663,6 +728,11 @@ export const BotPatrolPanel: React.FC = () => {
 
                     <td className="p-2.5 align-top whitespace-nowrap">
                       <div className="flex flex-col items-start gap-1">
+                        {hasSpamBanner && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200 border border-red-300 dark:border-red-800 font-semibold text-[10px]">
+                            {'{{Possível_spam}}'} · {SPAM_BOTS_UPDATE_ID}
+                          </span>
+                        )}
                         {hasWmBanner && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200 border border-orange-300 dark:border-orange-800 font-semibold text-[10px]">
                             {'{{Alerta_Wikimedia}}'} · {WIKIMEDIA_BOT_UPDATE_ID}
@@ -672,7 +742,7 @@ export const BotPatrolPanel: React.FC = () => {
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-300 dark:border-red-800 font-semibold text-[10px]">
                             Ativa (&ldquo;O conteúdo tem que ser reavaliado&rdquo;)
                           </span>
-                        ) : !hasWmBanner ? (
+                        ) : !hasWmBanner && !hasSpamBanner ? (
                           <span className="text-[11px] text-gray-500">Não inserida</span>
                         ) : null}
                       </div>
@@ -680,6 +750,17 @@ export const BotPatrolPanel: React.FC = () => {
 
                     <td className="p-2.5 align-top text-right whitespace-nowrap">
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {hasSpamBanner && (
+                          <button
+                            type="button"
+                            disabled={!isStaff || busySlug === page.slug}
+                            onClick={() => handleClearSpamAlert(page)}
+                            className="px-2.5 py-1 rounded bg-red-700 hover:bg-red-800 text-white font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Remover Alerta Spam</span>
+                          </button>
+                        )}
                         {hasWmBanner && (
                           <button
                             type="button"

@@ -23,6 +23,9 @@ import {
   isCategoryWikiPage,
   normalizeCategoryKey,
 } from '../utils/categoryUtils';
+import { WikiFileBrowser } from './WikiFileBrowser';
+import { UpdateIdBadge } from './UpdateIdBadge';
+import { WIKI_FILE_BROWSER_UPDATE_ID } from '../utils/spamAlert';
 
 export interface CategoryExplorerProps {
   initialCategory?: string;
@@ -89,6 +92,7 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
   const [articleFilter, setArticleFilter] = useState('');
   const [namespaceFilter, setNamespaceFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'alpha' | 'count'>('alpha');
+  const [viewMode, setViewMode] = useState<'directory' | 'browser'>('directory');
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(() =>
     initialCategory ? normalizeCategoryKey(initialCategory) : null
   );
@@ -376,23 +380,61 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
           </div>
         </div>
       ) : (
-        <div className="border-b border-[#a2a9b1] dark:border-gray-700 pb-2.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="border-b border-[#a2a9b1] dark:border-gray-700 pb-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-2xl font-serif text-gray-900 dark:text-gray-100 flex items-center gap-2">
               <Tag className="w-5 h-5 text-[#0645ad] dark:text-[#6ba4ff]" />
               <span>Categorias</span>
             </h1>
-            <div className="text-xs font-mono tabular-nums text-gray-500 dark:text-gray-400">
-              {categoryGroups.length} categorias · {totalCategorizedPages} páginas categorizadas
+            <div className="flex flex-wrap items-center gap-2">
+              <UpdateIdBadge id={WIKI_FILE_BROWSER_UPDATE_ID} tone="teal" />
+              <div className="inline-flex rounded border border-gray-300 dark:border-gray-700 overflow-hidden text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('directory')}
+                  className={`px-2.5 py-1 font-medium cursor-pointer ${
+                    viewMode === 'directory'
+                      ? 'bg-[#3366cc] text-white'
+                      : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  }`}
+                >
+                  Diretório
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('browser')}
+                  className={`px-2.5 py-1 font-medium border-l border-gray-300 dark:border-gray-700 cursor-pointer ${
+                    viewMode === 'browser'
+                      ? 'bg-[#3366cc] text-white'
+                      : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  }`}
+                >
+                  Navegador de arquivos
+                </button>
+              </div>
+              <span className="text-xs font-mono tabular-nums text-gray-500 dark:text-gray-400">
+                {categoryGroups.length} categorias · {totalCategorizedPages} páginas categorizadas
+              </span>
             </div>
           </div>
-          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+          <p className="text-xs text-gray-600 dark:text-gray-400">
             Navegue por todas as categorias indexadas do WikiWazzimaGiygg e consulte os artigos associados em tempo real.
           </p>
         </div>
       )}
 
-      {loading && firestorePages.length === 0 ? (
+      {!embedded && !categoryPageMode && viewMode === 'browser' ? (
+        <WikiFileBrowser
+          embedded
+          initialFolderKey="categorias"
+          onNavigate={(targetSlug, opts) =>
+            navigateToPage(targetSlug, opts?.view === 'read' ? 'view' : opts?.view)
+          }
+          onCreateNewPage={title => {
+            if (title) navigateToPage(title, 'edit');
+          }}
+        />
+      ) : loading && firestorePages.length === 0 ? (
         <div className="py-10 text-center text-xs text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2 border border-gray-200 dark:border-gray-800 rounded bg-white dark:bg-[#1a1f2c]">
           <RefreshCw className="w-4 h-4 animate-spin text-[#3366cc]" />
           <span>Carregando índice de categorias...</span>

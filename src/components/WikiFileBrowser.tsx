@@ -95,7 +95,7 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
   const loadPages = async () => {
     setLoading(true);
     try {
-      const list = await getAllPagesList('all');
+      const list = await getAllPagesList();
       setPages(list);
     } catch {
       setPages([]);

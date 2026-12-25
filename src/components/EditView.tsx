@@ -59,8 +59,22 @@ import {
   subscribeToUploadedFiles,
 } from '../services/extensionService';
 import { queryGoogleSearchGrounding, SearchGroundingResult } from '../services/groundingService';
-import { verifyAndFlagArticleAfterSave } from '../services/botVerificationService';
-import { notifyArticleCreatorOnAction } from '../services/userNotificationService';
+import {
+  analyzeDraftForSpamAndIrregularities,
+  hasPossibleSpamTemplate,
+  prependPossibleSpamTemplate,
+  SpamBotFinding,
+  SPAM_BOTS_UPDATE_ID,
+  verifyAndFlagArticleAfterSave,
+} from '../services/botVerificationService';
+import {
+  createAdminNotification,
+  createModerationQueueItem,
+} from '../services/adminNotificationService';
+import {
+  notifyArticleCreatorOnAction,
+  notifyUserTalkPage,
+} from '../services/userNotificationService';
 import {
   subscribeToTemplates,
   saveTemplate,
@@ -80,6 +94,9 @@ import {
   convertRasterFileToJsonImage,
   extractReferencedFileNames,
   IMAGE_RESIZE_UPDATE_ID,
+  JSON_IMAGE_CATEGORIES_UPDATE_ID,
+  JSON_IMAGE_CATEGORY_PRESETS,
+  JSON_IMAGE_UPLOAD_UPDATE_ID,
   MAX_PAINT_JSON_BYTES,
   PAINT_EDITOR_UPDATE_ID,
   preparePaintJsonForWikiUpload,
@@ -90,6 +107,7 @@ import {
 } from '../utils/paintProject';
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { OPEN_PAINT_FILE_STORAGE_KEY } from './SpecialImageEditor';
+import { UpdateIdBadge } from './UpdateIdBadge';
 
 interface EditViewProps {
   page: WikiPage | null;
@@ -167,6 +185,16 @@ export const EditView: React.FC<EditViewProps> = ({
   const [uploadLockRatio, setUploadLockRatio] = useState<boolean>(true);
   const [uploadScaleContent, setUploadScaleContent] = useState<boolean>(true);
   const [isUploadResizing, setIsUploadResizing] = useState<boolean>(false);
+  const [selectedJsonCategories, setSelectedJsonCategories] = useState<string[]>([
+    'Fotos Convertidas em JSON',
+  ]);
+  const [spamAlertDraft, setSpamAlertDraft] = useState<{
+    expandedContent: string;
+    pageTitle: string;
+    findings: SpamBotFinding[];
+    botsTriggered: string[];
+    combinedReason: string;
+  } | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [enablingBlaze, setEnablingBlaze] = useState(false);
@@ -522,6 +550,7 @@ export const EditView: React.FC<EditViewProps> = ({
         description: uploadDesc || imageCaption,
         isPaintProject: uploadPreparedMeta?.isPaintProject,
         paintProjectJson: uploadPreparedMeta?.paintProjectJson,
+        categories: isJsonProject ? selectedJsonCategories : undefined,
       });
 
       const tag = buildImageSyntax(savedDoc.fileName, imageCaption, imageAlign, imageWidth);
@@ -1143,41 +1172,94 @@ export const EditView: React.FC<EditViewProps> = ({
     return lines.join('\n') + '\n';
   }, [quickTableRows, quickTableCols, quickTableHeader, quickTableCaption]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (currentUser.isAnonymous) {
-      setErrorMessage('Contribuições não são permitidas sem login. Por favor, entre com sua conta para poder publicar alterações.');
-      return;
-    }
-    if (!editPermission.allowed) {
-      setErrorMessage(`Operação bloqueada: ${editPermission.reason}`);
-      return;
-    }
-    if (!content.trim()) {
-      setErrorMessage('O conteúdo da página não pode estar vazio.');
-      return;
-    }
+  const toggleJsonCategory = (category: string) => {
+    setSelectedJsonCategories(prev =>
+      prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]
+    );
+  };
 
+  const executePublishSave = async (opts: {
+    expandedContent: string;
+    pageTitle: string;
+    ignoredSpam?: {
+      botsTriggered: string[];
+      combinedReason: string;
+      findings: SpamBotFinding[];
+    };
+  }) => {
     setIsSaving(true);
     setErrorMessage(null);
 
     try {
-      const pageTitle = page?.title || slug.replace(/_/g, ' ');
       const previousContent = page?.content;
-      const expandedContent = expandSubstInWikitext(content, pageTitle);
-      if (expandedContent !== content) {
-        setContent(expandedContent);
+      const finalContent = opts.ignoredSpam
+        ? prependPossibleSpamTemplate(opts.expandedContent, {
+            reason: opts.ignoredSpam.combinedReason,
+            bots: opts.ignoredSpam.botsTriggered,
+            author: currentUser.username,
+          })
+        : opts.expandedContent;
+
+      if (finalContent !== content) {
+        setContent(finalContent);
       }
+
       const saved = await savePage({
         slug,
-        title: pageTitle,
-        content: expandedContent,
-        summary: summary || (page ? 'Edição de conteúdo' : 'Criação inicial da página'),
+        title: opts.pageTitle,
+        content: finalContent,
+        summary: opts.ignoredSpam
+          ? `${summary || (page ? 'Edição de conteúdo' : 'Criação inicial da página')} [Alerta anti-spam ignorado: ${SPAM_BOTS_UPDATE_ID}]`
+          : summary || (page ? 'Edição de conteúdo' : 'Criação inicial da página'),
         author: currentUser.username,
         authorId: currentUser.uid,
         minorEdit: isMinor,
         user: currentUser,
       });
+
+      if (opts.ignoredSpam) {
+        const botsList = opts.ignoredSpam.botsTriggered.join(', ');
+        await Promise.allSettled([
+          createAdminNotification({
+            type: 'spam_ignored',
+            severity: 'alta',
+            title: `Possível spam (alerta ignorado): ${saved.title}`,
+            message: `O editor "${currentUser.username}" ignorou o alerta dos robôs anti-spam (${botsList}) ao salvar "${saved.title}". A predefinição {{Possível_spam}} foi inserida automaticamente no topo do artigo. Motivo: ${opts.ignoredSpam.combinedReason}`,
+            pageSlug: saved.slug,
+            pageTitle: saved.title,
+            targetUser: currentUser.username,
+            botNames: opts.ignoredSpam.botsTriggered,
+            updateId: SPAM_BOTS_UPDATE_ID,
+            createdBy: currentUser.username,
+          }),
+          createModerationQueueItem({
+            kind: 'spam_suspeito',
+            priority: 'alta',
+            title: `Revisar possível spam em "${saved.title}"`,
+            reason: `Editor "${currentUser.username}" ignorou os robôs (${botsList}). ${opts.ignoredSpam.combinedReason}`,
+            pageSlug: saved.slug,
+            pageTitle: saved.title,
+            submittedBy: currentUser.username,
+          }),
+          notifyUserTalkPage({
+            targetUsername: currentUser.username,
+            targetUid: currentUser.uid,
+            category: 'bot_reavaliacao',
+            topicTitle: `Alerta Anti-Spam (${SPAM_BOTS_UPDATE_ID}): "${saved.title}"`,
+            details: `Você optou por ignorar o aviso automático dos robôs anti-spam (${botsList}) ao publicar "${saved.title}". Por segurança, a predefinição {{Possível_spam}} foi aplicada e a administração/burocracia foi notificada para revisão.`,
+            reason: opts.ignoredSpam.combinedReason,
+            performedBy: opts.ignoredSpam.botsTriggered[0] || 'BotAntiSpamLinks',
+            performedByUid: currentUser.uid,
+            performedByRole: `Robô Anti-Spam ${SPAM_BOTS_UPDATE_ID}`,
+            relatedPageSlug: saved.slug,
+            relatedPageTitle: saved.title,
+            extraBullets: [
+              `'''ID da Atualização:''' ${SPAM_BOTS_UPDATE_ID}`,
+              `'''Robôs acionados:''' ${botsList}`,
+            ],
+          }),
+        ]);
+      }
 
       // WZM1.9.1RP.42: Notify original creator when another user or admin edits their existing article
       if (page && saved.namespace !== 'Talk') {
@@ -1211,6 +1293,7 @@ export const EditView: React.FC<EditViewProps> = ({
         }
       }
 
+      setSpamAlertDraft(null);
       onSaved(finalPage);
     } catch (err: any) {
       console.error('Error saving wiki page:', err);
@@ -1218,6 +1301,56 @@ export const EditView: React.FC<EditViewProps> = ({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (currentUser.isAnonymous) {
+      setErrorMessage('Contribuições não são permitidas sem login. Por favor, entre com sua conta para poder publicar alterações.');
+      return;
+    }
+    if (!editPermission.allowed) {
+      setErrorMessage(`Operação bloqueada: ${editPermission.reason}`);
+      return;
+    }
+    if (!content.trim()) {
+      setErrorMessage('O conteúdo da página não pode estar vazio.');
+      return;
+    }
+
+    const pageTitle = page?.title || slug.replace(/_/g, ' ');
+    const expandedContent = expandSubstInWikitext(content, pageTitle);
+    if (expandedContent !== content) {
+      setContent(expandedContent);
+    }
+
+    // WZW.18.C.1236.7EA: Pre-save spam bot inspection
+    const ns = page?.namespace || 'Main';
+    const isExemptNamespace =
+      ns === 'Special' || ns === 'Talk' || ns === 'Category' || ns === 'File';
+    if (
+      !isExemptNamespace &&
+      !currentUser.groups?.includes('bot') &&
+      !hasPossibleSpamTemplate(expandedContent)
+    ) {
+      const check = analyzeDraftForSpamAndIrregularities({
+        title: pageTitle,
+        content: expandedContent,
+        namespace: ns,
+      });
+      if (check.hasSpamAlert) {
+        setSpamAlertDraft({
+          expandedContent,
+          pageTitle,
+          findings: check.spamFindings,
+          botsTriggered: check.botsTriggered,
+          combinedReason: check.combinedReason,
+        });
+        return;
+      }
+    }
+
+    await executePublishSave({ expandedContent, pageTitle });
   };
 
   const presetSummaries = [
@@ -3122,6 +3255,11 @@ export const EditView: React.FC<EditViewProps> = ({
                     </button>
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <UpdateIdBadge id={JSON_IMAGE_UPLOAD_UPDATE_ID} tone="blue" />
+                    <UpdateIdBadge id={JSON_IMAGE_CATEGORIES_UPDATE_ID} tone="teal" />
+                  </div>
+
                   <input
                     ref={modalFileInputRef}
                     type="file"
@@ -3360,6 +3498,36 @@ export const EditView: React.FC<EditViewProps> = ({
                           </select>
                         </div>
                       </div>
+                      {(uploadMode === 'json' || uploadPreparedMeta?.isPaintProject) && (
+                        <div className="p-2.5 rounded border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-semibold text-emerald-950 dark:text-emerald-200 flex items-center gap-1">
+                              <Tag className="w-3.5 h-3.5" />
+                              <span>Categorias da imagem em JSON</span>
+                            </span>
+                            <UpdateIdBadge id={JSON_IMAGE_CATEGORIES_UPDATE_ID} tone="teal" />
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {JSON_IMAGE_CATEGORY_PRESETS.map(cat => {
+                              const active = selectedJsonCategories.includes(cat);
+                              return (
+                                <button
+                                  key={cat}
+                                  type="button"
+                                  onClick={() => toggleJsonCategory(cat)}
+                                  className={`px-2 py-0.5 rounded border text-[10px] font-medium cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-emerald-700 text-white border-emerald-800'
+                                      : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:border-emerald-500'
+                                  }`}
+                                >
+                                  {cat}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -4692,6 +4860,80 @@ export const EditView: React.FC<EditViewProps> = ({
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* WZW.18.C.1236.7EA: Pre-Save Anti-Spam Bot Alert Modal */}
+      {spamAlertDraft && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="spam-alert-modal-title"
+        >
+          <div className="w-full max-w-lg bg-white dark:bg-[#1a1f2c] border border-red-300 dark:border-red-800 rounded-lg shadow-2xl overflow-hidden text-xs">
+            <div className="px-4 py-3 bg-red-50 dark:bg-red-950/60 border-b border-red-200 dark:border-red-900 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold text-red-900 dark:text-red-200 text-sm">
+                <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+                <h2 id="spam-alert-modal-title" className="font-serif">
+                  Alerta dos Robôs Anti-Spam
+                </h2>
+              </div>
+              <UpdateIdBadge id={SPAM_BOTS_UPDATE_ID} tone="red" />
+            </div>
+            <div className="p-4 space-y-3 text-gray-800 dark:text-gray-200">
+              <p className="leading-relaxed">
+                Antes de publicar <strong>{spamAlertDraft.pageTitle}</strong>, nossos robôs de verificação identificaram possíveis irregularidades de spam:
+              </p>
+              <ul className="space-y-2 max-h-56 overflow-y-auto">
+                {spamAlertDraft.findings.map((finding, idx) => (
+                  <li
+                    key={`${finding.bot}-${idx}`}
+                    className="p-2.5 rounded border border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30 space-y-0.5"
+                  >
+                    <div className="font-mono text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                      {finding.bot}
+                    </div>
+                    <div className="text-[11px] text-gray-700 dark:text-gray-300">
+                      {finding.reason}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[11px] text-gray-600 dark:text-gray-400 leading-relaxed">
+                Se você clicar em <strong>Ignorar alerta e publicar mesmo assim</strong>, o artigo será publicado com a predefinição{' '}
+                <code>{'{{Possível_spam}}'}</code> no topo e notificações serão enviadas automaticamente para a administração/burocracia e para a sua página de notificações.
+              </p>
+            </div>
+            <div className="px-4 py-3 bg-gray-50 dark:bg-gray-900/60 border-t border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => setSpamAlertDraft(null)}
+                className="px-3.5 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer"
+              >
+                Voltar e corrigir
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() =>
+                  executePublishSave({
+                    expandedContent: spamAlertDraft.expandedContent,
+                    pageTitle: spamAlertDraft.pageTitle,
+                    ignoredSpam: {
+                      botsTriggered: spamAlertDraft.botsTriggered,
+                      combinedReason: spamAlertDraft.combinedReason,
+                      findings: spamAlertDraft.findings,
+                    },
+                  })
+                }
+                className="px-3.5 py-1.5 rounded bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
+              >
+                {isSaving ? 'Publicando...' : 'Ignorar alerta e publicar mesmo assim'}
+              </button>
+            </div>
           </div>
         </div>
       )}

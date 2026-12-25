@@ -74,6 +74,8 @@ function WikiMain() {
     closeCreateArticleModal,
     authError,
     clearAuthError,
+    currentUser,
+    loginWithGoogle,
   } = useWiki();
 
   const [currentPage, setCurrentPage] = useState<WikiPage | null>(null);
@@ -217,7 +219,8 @@ function WikiMain() {
     ) {
       return (
         <SpecialUserNotifications
-          currentUser={null}
+          currentUser={currentUser}
+          onRequireLogin={loginWithGoogle}
           onNavigate={(slug, opts) =>
             navigateToPage(slug, opts?.view === 'read' ? 'view' : opts?.view)
           }

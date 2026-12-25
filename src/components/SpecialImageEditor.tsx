@@ -51,6 +51,9 @@ import {
   exportCanvasPreviewForFirestore,
   floodFillCanvasContext,
   IMAGE_RESIZE_UPDATE_ID,
+  JSON_IMAGE_CATEGORIES_UPDATE_ID,
+  JSON_IMAGE_CATEGORY_PRESETS,
+  JSON_IMAGE_UPLOAD_UPDATE_ID,
   MAX_PAINT_JSON_BYTES,
   MAX_PAINT_PREVIEW_DATAURL_BYTES,
   MS_PAINT_PALETTE,
@@ -68,6 +71,7 @@ import {
   WazzimaPaintProjectV1,
   WIKI_IMAGE_WIDTH_PRESETS,
 } from '../utils/paintProject';
+import { UpdateIdBadge } from './UpdateIdBadge';
 
 export const OPEN_PAINT_FILE_STORAGE_KEY = 'wzw_open_paint_file_id';
 
@@ -168,6 +172,9 @@ export const SpecialImageEditor: React.FC = () => {
   const [saveFileName, setSaveFileName] = useState('Desenho_sem_titulo.json');
   const [saveDescription, setSaveDescription] = useState('');
   const [saveLicense, setSaveLicense] = useState('CC BY-SA 4.0');
+  const [saveCategories, setSaveCategories] = useState<string[]>([
+    'Imagens JSON do Editor',
+  ]);
   const [isSaving, setIsSaving] = useState(false);
   const [savedDoc, setSavedDoc] = useState<WikiFileDoc | null>(null);
   const [snippetWidth, setSnippetWidth] = useState<number>(400);
@@ -1066,6 +1073,7 @@ export const SpecialImageEditor: React.FC = () => {
         height: canvas.height,
         isPaintProject: true,
         paintProjectJson: compactJson,
+        categories: saveCategories,
         allowOverwrite: allowOverwriteExisting,
         isBureaucrat,
       });
@@ -2014,6 +2022,41 @@ export const SpecialImageEditor: React.FC = () => {
                   <option value="Uso Justo / Fair Use">Uso Justo / Fair Use</option>
                 </select>
               </label>
+
+              <div className="p-2.5 rounded border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="font-semibold text-emerald-950 dark:text-emerald-200 text-[11px]">
+                    Categorias da Imagem JSON
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <UpdateIdBadge id={JSON_IMAGE_UPLOAD_UPDATE_ID} tone="blue" />
+                    <UpdateIdBadge id={JSON_IMAGE_CATEGORIES_UPDATE_ID} tone="teal" />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {JSON_IMAGE_CATEGORY_PRESETS.map(cat => {
+                    const active = saveCategories.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() =>
+                          setSaveCategories(prev =>
+                            prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]
+                          )
+                        }
+                        className={`px-2 py-0.5 rounded border text-[10px] font-medium cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-emerald-700 text-white border-emerald-800'
+                            : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:border-emerald-500'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               {editingExistingFile && (
                 <label className="flex items-start gap-2 p-2.5 rounded bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 cursor-pointer">

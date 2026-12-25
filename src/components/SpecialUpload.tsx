@@ -29,6 +29,9 @@ import { prepareImageForWikiUpload } from '../utils/imageCompression';
 import {
   convertRasterFileToJsonImage,
   IMAGE_RESIZE_UPDATE_ID,
+  JSON_IMAGE_CATEGORIES_UPDATE_ID,
+  JSON_IMAGE_CATEGORY_PRESETS,
+  JSON_IMAGE_UPLOAD_UPDATE_ID,
   MAX_PAINT_JSON_BYTES,
   PAINT_EDITOR_UPDATE_ID,
   preparePaintJsonForWikiUpload,
@@ -37,6 +40,7 @@ import {
   WazzimaPaintProjectV1,
   WIKI_IMAGE_WIDTH_PRESETS,
 } from '../utils/paintProject';
+import { UpdateIdBadge } from './UpdateIdBadge';
 
 export const SpecialUpload: React.FC = () => {
   const { currentUser, isAdmin, isBlazePlanActive, toggleBlazePlan, navigateToPage, loginWithGoogle } = useWiki();
@@ -51,6 +55,9 @@ export const SpecialUpload: React.FC = () => {
   const [destFileName, setDestFileName] = useState('');
   const [description, setDescription] = useState('');
   const [license, setLicense] = useState('CC BY-SA 4.0');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([
+    'Fotos Convertidas em JSON',
+  ]);
   const [fileDimensions, setFileDimensions] = useState<{ width: number; height: number } | null>(null);
 
   const [isUploading, setIsUploading] = useState(false);
@@ -341,6 +348,7 @@ export const SpecialUpload: React.FC = () => {
         height: fileDimensions?.height,
         isPaintProject: preparedMeta?.isPaintProject,
         paintProjectJson: preparedMeta?.paintProjectJson,
+        categories: isJsonUpload ? selectedCategories : undefined,
       });
 
       setUploadedResult(docResult);
@@ -411,6 +419,8 @@ export const SpecialUpload: React.FC = () => {
             <span>
               Extensão oficial <code>UploadWizard</code> (<span className="font-mono font-semibold text-gray-700 dark:text-gray-300">5.0.0.XL.1</span>) para imagens raster e projetos <code>.json</code> do Editor de Imagens.
             </span>
+            <UpdateIdBadge id={JSON_IMAGE_UPLOAD_UPDATE_ID} tone="blue" />
+            <UpdateIdBadge id={JSON_IMAGE_CATEGORIES_UPDATE_ID} tone="teal" />
             <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
               {IMAGE_RESIZE_UPDATE_ID}
             </span>
@@ -901,6 +911,40 @@ export const SpecialUpload: React.FC = () => {
                   <option value="Uso Justo / Fair Use">Uso Justo / Marca Registrada (Fins enciclopédicos)</option>
                 </select>
               </div>
+
+              {(uploadMode === 'json' || preparedMeta?.isPaintProject) && (
+                <div className="p-3 rounded border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-emerald-950 dark:text-emerald-200 text-xs">
+                      Categorias da Imagem em JSON
+                    </span>
+                    <UpdateIdBadge id={JSON_IMAGE_CATEGORIES_UPDATE_ID} tone="teal" />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {JSON_IMAGE_CATEGORY_PRESETS.map(cat => {
+                      const active = selectedCategories.includes(cat);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() =>
+                            setSelectedCategories(prev =>
+                              prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]
+                            )
+                          }
+                          className={`px-2 py-0.5 rounded border text-[10px] font-medium cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-emerald-700 text-white border-emerald-800'
+                              : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:border-emerald-500'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Submit Button */}
               <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 dark:border-gray-800">

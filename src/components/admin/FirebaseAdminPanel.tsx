@@ -50,6 +50,11 @@ const ACTION_LABELS: Record<AdminAuditAction, { label: string; cls: string }> = 
   two_factor_reset: { label: 'Redefinição de 2FA', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
   system_resync: { label: 'Ressincronização', cls: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300' },
   settings_update: { label: 'Configurações', cls: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300' },
+  spam_ignored: { label: 'Alerta Anti-Spam Ignorado', cls: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200' },
+  admin_notification: { label: 'Notificação Administrativa', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
+  admin_dossier: { label: 'Dossiê Interno Admin', cls: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200' },
+  admin_policy: { label: 'Política Interna Admin', cls: 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200' },
+  admin_snapshot: { label: 'Snapshot do Sistema', cls: 'bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-200' },
 };
 
 function formatByteSize(bytes: number): string {
