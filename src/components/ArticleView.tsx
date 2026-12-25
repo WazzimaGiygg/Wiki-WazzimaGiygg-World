@@ -57,6 +57,7 @@ import { CategoryExplorer } from './CategoryExplorer';
 import { TemplateDirectory } from './TemplateDirectory';
 import { WikiCitationModal } from './WikiCitationModal';
 import { WIKI_SITE_VERSION } from '../core/version';
+import { isAdminOnlyCategory } from '../core/defaultCategories';
 import { deleteWikiPageWithAudit } from '../services/firebaseAdminService';
 
 interface ArticleViewProps {
@@ -89,7 +90,10 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
     notificationPermission,
     notificationPrefs,
     requestNotificationPermission,
+    isAdmin,
+    isBureaucrat,
   } = useWiki();
+  const isStaff = isAdmin || isBureaucrat;
 
   const extTalkPages = isExtensionActive('talk-pages');
   const extRevisionHistory = isExtensionActive('revision-history');
@@ -335,6 +339,33 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
   const categoryNamespaceName = isCategoryNamespace
     ? slug.replace(/^(Categoria|Category):/i, '').replace(/_/g, ' ').trim()
     : '';
+
+  if (isCategoryNamespace && isAdminOnlyCategory(categoryNamespaceName) && !isStaff) {
+    return (
+      <div className="my-6 p-6 rounded-lg border border-purple-300 dark:border-purple-800 bg-purple-50/70 dark:bg-purple-950/30 space-y-3">
+        <div className="flex items-start gap-3">
+          <Lock className="w-5 h-5 text-purple-700 dark:text-purple-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h1 className="text-xl font-serif font-semibold text-gray-900 dark:text-gray-100">
+              Categoria Administrativa Restrita
+            </h1>
+            <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+              A categoria <strong>{categoryNamespaceName}</strong> é de uso exclusivo de{' '}
+              <strong>Administradores</strong> e <strong>Burocratas</strong> para fins de verificação de contas,
+              pedidos de desbloqueio, Conselho de Arbitragem (ArbCom), LGPD/Oversight e governança interna.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigateToPage('Especial:Categorias')}
+          className="px-3 py-1.5 rounded bg-[#3366cc] hover:bg-[#254b99] text-white text-xs font-medium cursor-pointer"
+        >
+          Voltar para Categorias
+        </button>
+      </div>
+    );
+  }
 
   // Page does not exist yet state (MediaWiki prompt to create page)
   if (!page) {
@@ -1121,18 +1152,20 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
                   : `Categorias (${parseResult.categories.length}):`}
               </span>
             </span>
-            {parseResult.categories.map((cat, idx) => (
-              <React.Fragment key={cat}>
-                {idx > 0 && <span className="text-gray-400" aria-hidden="true">|</span>}
-                <button
-                  type="button"
-                  onClick={() => navigateToPage(`Categoria:${cat.replace(/\s+/g, '_')}`)}
-                  className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
-                >
-                  {cat}
-                </button>
-              </React.Fragment>
-            ))}
+            {parseResult.categories
+              .filter(cat => isStaff || !isAdminOnlyCategory(cat))
+              .map((cat, idx) => (
+                <React.Fragment key={cat}>
+                  {idx > 0 && <span className="text-gray-400" aria-hidden="true">|</span>}
+                  <button
+                    type="button"
+                    onClick={() => navigateToPage(`Categoria:${cat.replace(/\s+/g, '_')}`)}
+                    className="text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                  >
+                    {cat}
+                  </button>
+                </React.Fragment>
+              ))}
           </div>
           <button
             type="button"

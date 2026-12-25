@@ -5,13 +5,18 @@ import {
   ChevronRight,
   ExternalLink,
   FolderOpen,
+  Lock,
   RefreshCw,
   Search,
   Tag,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { INITIAL_PAGES } from '../core/defaultPages';
-import { DEFAULT_CATEGORY_DEFINITIONS, CategorySeedMeta } from '../core/defaultCategories';
+import {
+  DEFAULT_CATEGORY_DEFINITIONS,
+  CategorySeedMeta,
+  isAdminOnlyCategory,
+} from '../core/defaultCategories';
 import { subscribeToAllPages } from '../services/wikiService';
 import { subscribeToTemplates } from '../services/templateService';
 import { WikiPage } from '../types/wiki';
@@ -45,6 +50,7 @@ interface CategoryGroup {
   name: string;
   kind: 'article' | 'page';
   description?: string;
+  adminOnly?: boolean;
   members: CategoryMemberItem[];
 }
 
@@ -83,12 +89,13 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
   hideCategoryPageLink = false,
   categoryPageMode = false,
 }) => {
-  const { navigateToPage, existingPageSlugs, disabledExtensionIds } = useWiki();
+  const { navigateToPage, existingPageSlugs, disabledExtensionIds, isAdmin, isBureaucrat } = useWiki();
+  const isStaff = isAdmin || isBureaucrat;
   const [firestorePages, setFirestorePages] = useState<WikiPage[]>([]);
   const [loading, setLoading] = useState(true);
   const [templatesVersion, setTemplatesVersion] = useState(0);
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [kindFilter, setKindFilter] = useState<'all' | 'article' | 'page'>('all');
+  const [kindFilter, setKindFilter] = useState<'all' | 'article' | 'page' | 'admin'>('all');
   const [articleFilter, setArticleFilter] = useState('');
   const [namespaceFilter, setNamespaceFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'alpha' | 'count'>('alpha');
@@ -207,25 +214,32 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
         name: seedMeta?.name || value.name,
         kind: inferredKind,
         description: seedMeta?.description,
+        adminOnly: Boolean(seedMeta?.adminOnly || isAdminOnlyCategory(value.name)),
         members,
       };
-    });
-  }, [allPages, defaultCategoryMetaMap, existingPageSlugs, disabledExtensionIds, templatesVersion]);
+    }).filter(cat => isStaff || !cat.adminOnly);
+  }, [allPages, defaultCategoryMetaMap, existingPageSlugs, disabledExtensionIds, templatesVersion, isStaff]);
 
   const kindCounts = useMemo(() => {
     let article = 0;
     let page = 0;
+    let admin = 0;
     for (const cat of categoryGroups) {
       if (cat.kind === 'article') article++;
       else page++;
+      if (cat.adminOnly) admin++;
     }
-    return { all: categoryGroups.length, article, page };
+    return { all: categoryGroups.length, article, page, admin };
   }, [categoryGroups]);
 
   const sortedAndFilteredCategories = useMemo(() => {
     const q = categoryFilter.trim().toLowerCase();
     const filtered = categoryGroups.filter(cat => {
-      if (kindFilter !== 'all' && cat.kind !== kindFilter) return false;
+      if (kindFilter === 'admin') {
+        if (!cat.adminOnly) return false;
+      } else if (kindFilter !== 'all' && cat.kind !== kindFilter) {
+        return false;
+      }
       if (q) {
         return (
           cat.name.toLowerCase().includes(q) ||
@@ -246,20 +260,25 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
 
   const selectedGroup = useMemo<CategoryGroup | null>(() => {
     if (!selectedCategoryKey) return null;
+    if (!isStaff && isAdminOnlyCategory(initialCategory || selectedCategoryKey)) {
+      return null;
+    }
     const found = categoryGroups.find(c => c.key === selectedCategoryKey);
     if (found) return found;
     if (initialCategory) {
       const seedMeta = defaultCategoryMetaMap.get(selectedCategoryKey);
+      if (seedMeta?.adminOnly && !isStaff) return null;
       return {
         key: selectedCategoryKey,
         name: seedMeta?.name || cleanCategoryName(initialCategory),
         kind: seedMeta?.kind || 'article',
         description: seedMeta?.description,
+        adminOnly: seedMeta?.adminOnly,
         members: [],
       };
     }
     return null;
-  }, [categoryGroups, selectedCategoryKey, initialCategory, defaultCategoryMetaMap]);
+  }, [categoryGroups, selectedCategoryKey, initialCategory, defaultCategoryMetaMap, isStaff]);
 
   const availableNamespaces = useMemo(() => {
     if (!selectedGroup) return [];
@@ -735,6 +754,9 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
                     { id: 'all', label: 'Todas', count: kindCounts.all },
                     { id: 'article', label: 'Categorias de Artigos', count: kindCounts.article },
                     { id: 'page', label: 'Categorias de Páginas', count: kindCounts.page },
+                    ...(isStaff
+                      ? ([{ id: 'admin', label: 'Admin & Burocrata', count: kindCounts.admin }] as const)
+                      : []),
                   ] as const
                 ).map(tab => (
                   <button
@@ -789,19 +811,27 @@ export const CategoryExplorer: React.FC<CategoryExplorerProps> = ({
                     className="p-3 rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1a1f2c] hover:border-[#3366cc] dark:hover:border-blue-500 hover:bg-[#f8f9fa] dark:hover:bg-gray-900/70 transition-colors text-left flex items-center justify-between gap-2 group cursor-pointer"
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <FolderOpen
-                        className={`w-4 h-4 shrink-0 ${
-                          cat.kind === 'article'
-                            ? 'text-[#0645ad] dark:text-[#6ba4ff]'
-                            : 'text-teal-600 dark:text-teal-400'
-                        }`}
-                      />
+                      {cat.adminOnly ? (
+                        <Lock className="w-4 h-4 shrink-0 text-purple-600 dark:text-purple-400" />
+                      ) : (
+                        <FolderOpen
+                          className={`w-4 h-4 shrink-0 ${
+                            cat.kind === 'article'
+                              ? 'text-[#0645ad] dark:text-[#6ba4ff]'
+                              : 'text-teal-600 dark:text-teal-400'
+                          }`}
+                        />
+                      )}
                       <span className="min-w-0">
                         <span className="block text-xs sm:text-sm font-medium text-gray-900 dark:text-gray-100 group-hover:text-[#0645ad] dark:group-hover:text-[#6ba4ff] truncate">
                           {cat.name}
                         </span>
                         <span className="block text-[10px] text-gray-500 dark:text-gray-400 truncate">
-                          {cat.kind === 'article' ? 'Artigos' : 'Páginas'}
+                          {cat.adminOnly
+                            ? 'Exclusiva Admin/Burocrata'
+                            : cat.kind === 'article'
+                            ? 'Artigos'
+                            : 'Páginas'}
                           {parentHint ? ` · em ${parentHint}` : ''}
                         </span>
                       </span>

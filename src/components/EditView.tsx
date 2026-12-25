@@ -902,7 +902,9 @@ export const EditView: React.FC<EditViewProps> = ({
   const availableCategoriesForDrawer = useMemo(() => {
     const byKey = new Map<string, { name: string; kind: 'article' | 'page'; summary: string }>();
 
+    const canSeeAdminCats = isAdmin || isBureaucrat;
     for (const def of DEFAULT_CATEGORY_DEFINITIONS) {
+      if (def.adminOnly && !canSeeAdminCats) continue;
       byKey.set(def.name.toLowerCase(), {
         name: def.name,
         kind: def.kind,
@@ -937,7 +939,7 @@ export const EditView: React.FC<EditViewProps> = ({
         return true;
       })
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
-  }, [existingPageSlugs, categoryDrawerSearch, categoryDrawerKind]);
+  }, [existingPageSlugs, categoryDrawerSearch, categoryDrawerKind, isAdmin, isBureaucrat]);
 
   const selectedTemplate = useMemo<TemplateCatalogEntry | null>(() => {
     return (

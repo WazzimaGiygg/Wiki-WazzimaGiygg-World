@@ -19,14 +19,20 @@ import {
   Tag,
   HardDrive,
   Home,
+  Lock,
 } from 'lucide-react';
 import { PageNamespace, WikiPage } from '../types/wiki';
+import { useWiki } from '../context/WikiContext';
 import { subscribeToUploadedFiles } from '../services/extensionService';
 import { WikiFileDoc } from '../extensions/types';
 import { getAllPagesList } from '../services/wikiService';
 import { WIKI_FILE_BROWSER_UPDATE_ID, JSON_IMAGE_CATEGORIES_UPDATE_ID } from '../utils/spamAlert';
 import { JSON_IMAGE_CATEGORY_PRESETS } from '../utils/paintProject';
-import { DEFAULT_CATEGORY_DEFINITIONS } from '../core/defaultCategories';
+import {
+  ADMIN_RESTRICTED_CATEGORY_ROOT,
+  DEFAULT_CATEGORY_DEFINITIONS,
+  isAdminOnlyCategory,
+} from '../core/defaultCategories';
 import { UpdateIdBadge } from './UpdateIdBadge';
 
 interface WikiFileBrowserProps {
@@ -83,6 +89,8 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
   const [files, setFiles] = useState<WikiFileDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentFolder, setCurrentFolder] = useState<string>(initialFolderKey);
+  const { isAdmin, isBureaucrat } = useWiki();
+  const isStaff = isAdmin || isBureaucrat;
   const [historyStack, setHistoryStack] = useState<string[]>([initialFolderKey]);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(
     new Set(['root', 'categorias', 'espacos', 'imagens_json'])
@@ -143,8 +151,9 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
     const children = new Map<string, string[]>();
     const names = new Set<string>();
     for (const def of DEFAULT_CATEGORY_DEFINITIONS) {
+      if (def.adminOnly && !isStaff) continue;
       names.add(def.name);
-      const pList = (def.parentCategories || []).filter(Boolean);
+      const pList = (def.parentCategories || []).filter(p => isStaff || !isAdminOnlyCategory(p));
       parents.set(def.name, pList);
       for (const p of pList) {
         const list = children.get(p) || [];
@@ -153,16 +162,16 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
       }
     }
     return { categoryParentsMap: parents, categoryChildrenMap: children, knownCategoryNames: names };
-  }, []);
+  }, [isStaff]);
 
   const sortedCategories = useMemo(() => {
     const all = new Set<string>([
       ...JSON_IMAGE_CATEGORY_PRESETS,
       ...Array.from(knownCategoryNames),
-      ...Array.from(categoryCounts.keys()),
+      ...Array.from(categoryCounts.keys()).filter(c => isStaff || !isAdminOnlyCategory(c)),
     ]);
     return Array.from(all).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [categoryCounts, knownCategoryNames]);
+  }, [categoryCounts, knownCategoryNames, isStaff]);
 
   const jsonImagePresetSet = useMemo<Set<string>>(
     () => new Set<string>(JSON_IMAGE_CATEGORY_PRESETS),
@@ -268,14 +277,18 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
     let list: BrowserItem[] = [];
 
     if (q) {
-      // Global search across all pages and files
+      // Global search across all pages and files (respecting staff-only categories)
       const matchingPages = pages
-        .filter(
-          p =>
+        .filter(p => {
+          if (!isStaff && p.namespace === 'Category' && isAdminOnlyCategory(p.title || p.slug)) {
+            return false;
+          }
+          return (
             p.title.toLowerCase().includes(q) ||
             p.slug.toLowerCase().includes(q) ||
             (p.categories || []).some(c => c.toLowerCase().includes(q))
-        )
+          );
+        })
         .map(p => {
           const fDoc = fileMapById.get(p.slug);
           const bytes = fDoc ? fDoc.size : (p.content || '').length;
@@ -326,6 +339,20 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
           summary: 'Categorias e imagens anexadas no formato wazzima-paint-json/v1',
           isJsonImage: true,
         },
+        ...(isStaff
+          ? [
+              {
+                id: `folder:cat:${ADMIN_RESTRICTED_CATEGORY_ROOT}`,
+                kind: 'folder' as const,
+                title: `${ADMIN_RESTRICTED_CATEGORY_ROOT} (Admin/Burocrata)`,
+                slug: `cat:${ADMIN_RESTRICTED_CATEGORY_ROOT}`,
+                sizeBytes: 0,
+                sizeLabel: `${(categoryChildrenMap.get(ADMIN_RESTRICTED_CATEGORY_ROOT) || []).length} subpastas`,
+                summary:
+                  'Categorias exclusivas de Administradores e Burocratas (CheckUser, Desbloqueio, ArbCom, LGPD, UCoC e Gestão)',
+              },
+            ]
+          : []),
       ];
     } else if (currentFolder === 'categorias') {
       list = sortedCategories
@@ -414,6 +441,9 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
         });
     } else if (currentFolder.startsWith('cat:')) {
       const catName = currentFolder.slice(4);
+      if (!isStaff && isAdminOnlyCategory(catName)) {
+        return [];
+      }
       const matchedPages = pages
         .filter(p => (p.categories || []).some(c => c.trim().toLowerCase() === catName.toLowerCase()))
         .map(p => {
@@ -502,6 +532,7 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
     categoryParentsMap,
     categoryChildrenMap,
     jsonImagePresetSet,
+    isStaff,
     sortBy,
     sortDir,
   ]);
@@ -730,7 +761,11 @@ export const WikiFileBrowser: React.FC<WikiFileBrowserProps> = ({
                             }`}
                           >
                             <span className="flex items-center gap-1 min-w-0 truncate">
-                              <Tag className="w-3 h-3 text-gray-400 shrink-0" />
+                              {isAdminOnlyCategory(cat) ? (
+                                <Lock className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
+                              ) : (
+                                <Tag className="w-3 h-3 text-gray-400 shrink-0" />
+                              )}
                               <span className="truncate">{cat}</span>
                             </span>
                             <span className="text-[10px] text-gray-400 shrink-0">

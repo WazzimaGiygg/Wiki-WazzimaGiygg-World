@@ -7,7 +7,10 @@ export interface CategorySeedMeta {
   summary: string;
   description: string;
   parentCategories?: string[];
+  adminOnly?: boolean;
 }
+
+export const ADMIN_RESTRICTED_CATEGORY_ROOT = 'Administração Restrita';
 
 export const DEFAULT_CATEGORY_DEFINITIONS: CategorySeedMeta[] = [
   // =========================================================================
@@ -688,44 +691,317 @@ export const DEFAULT_CATEGORY_DEFINITIONS: CategorySeedMeta[] = [
     parentCategories: ['Governança'],
   },
   {
+    name: 'Administração Restrita',
+    kind: 'page',
+    revId: 'rev_cat_admin_restrita',
+    summary: 'Diretório raiz de categorias exclusivas de Administradores e Burocratas',
+    description: 'Agrupa todas as categorias operacionais e confidenciais restritas à Administração (sysops) e Burocratas: CheckUser, pedidos de desbloqueio, ArbCom, LGPD/Oversight, UCoC, gestão de estatutos e operações internas.',
+    parentCategories: ['Administração'],
+    adminOnly: true,
+  },
+  // --- CheckUser / Verificação de Contas (Exclusivo Admin & Burocrata) ---
+  {
+    name: 'Verificação de Contas (Admin)',
+    kind: 'page',
+    revId: 'rev_cat_checkuser_admin',
+    summary: 'Categoria exclusiva para casos de verificação técnica de contas (CheckUser)',
+    description: 'Acesso restrito a administradores e burocratas para centralizar verificações de contas, correlação de sinais e prevenção a fantoches.',
+    parentCategories: ['Administração Restrita', 'CheckUser'],
+    adminOnly: true,
+  },
+  {
+    name: 'Correlação Automática de Contas',
+    kind: 'page',
+    revId: 'rev_cat_correlacao_contas',
+    summary: 'Dossiês e registros de correlação automática entre contas suspeitas',
+    description: 'Uso exclusivo da administração e burocratas para acompanhamento de detecções automáticas do motor de correlação.',
+    parentCategories: ['Verificação de Contas (Admin)'],
+    adminOnly: true,
+  },
+  {
+    name: 'Investigação de Fantoches (Sockpuppet)',
+    kind: 'page',
+    revId: 'rev_cat_fantoches_admin',
+    summary: 'Investigações sobre uso abusivo de múltiplas contas (sockpuppetry)',
+    description: 'Categoria confidencial destinada a análises comparativas e medidas contra contas fantoche.',
+    parentCategories: ['Verificação de Contas (Admin)'],
+    adminOnly: true,
+  },
+  {
+    name: 'Auditoria de IPs e Sessões',
+    kind: 'page',
+    revId: 'rev_cat_auditoria_ips',
+    summary: 'Registros restritos de auditoria de IPs, agentes de usuário e sessões',
+    description: 'Acesso restrito para cumprimento de políticas de segurança, Marco Civil e combate a abusos.',
+    parentCategories: ['Verificação de Contas (Admin)'],
+    adminOnly: true,
+  },
+  // --- Pedidos de Desbloqueio & Sanções (Exclusivo Admin & Burocrata) ---
+  {
     name: 'Pedidos de Desbloqueio',
     kind: 'page',
     revId: 'rev_cat_pedidos_desbloqueio',
-    summary: 'Subcategoria para pedidos de revisão de sanções e desbloqueio de contas',
+    summary: 'Subcategoria exclusiva para pedidos de revisão de sanções e desbloqueio de contas',
     description: 'Centraliza orientações e registros relativos a recursos de bloqueio e reavaliação administrativa.',
-    parentCategories: ['Administração', 'Governança'],
+    parentCategories: ['Administração Restrita', 'Governança'],
+    adminOnly: true,
   },
+  {
+    name: 'Revisão de Sanções e Recursos',
+    kind: 'page',
+    revId: 'rev_cat_revisao_sancoes',
+    summary: 'Recursos de bloqueios, filtros e sanções disciplinares em análise pela staff',
+    description: 'Uso exclusivo de administradores e burocratas durante a deliberação de revisões de sanção.',
+    parentCategories: ['Pedidos de Desbloqueio'],
+    adminOnly: true,
+  },
+  {
+    name: 'Desbloqueios Aprovados (Admin)',
+    kind: 'page',
+    revId: 'rev_cat_desbloqueios_aprovados',
+    summary: 'Arquivo interno de pedidos de desbloqueio deferidos',
+    description: 'Histórico restrito de sanções revogadas ou convertidas com parecer administrativo.',
+    parentCategories: ['Pedidos de Desbloqueio'],
+    adminOnly: true,
+  },
+  {
+    name: 'Desbloqueios Negados (Admin)',
+    kind: 'page',
+    revId: 'rev_cat_desbloqueios_negados',
+    summary: 'Arquivo interno de apelações de desbloqueio indeferidas',
+    description: 'Registro restrito de decisões mantendo bloqueios ativos após avaliação da administração.',
+    parentCategories: ['Pedidos de Desbloqueio'],
+    adminOnly: true,
+  },
+  {
+    name: 'Bloqueios Indefinidos e Globais',
+    kind: 'page',
+    revId: 'rev_cat_bloqueios_indefinidos',
+    summary: 'Casos críticos de bloqueio por tempo indeterminado ou alcance global',
+    description: 'Acompanhamento exclusivo de contas suspensas indefinidamente por violações graves.',
+    parentCategories: ['Pedidos de Desbloqueio', 'Administração Restrita'],
+    adminOnly: true,
+  },
+  // --- ArbCom Restrito (Exclusivo Admin & Burocrata) ---
+  {
+    name: 'ArbCom (Área Restrita)',
+    kind: 'page',
+    revId: 'rev_cat_arbcom_restrito',
+    summary: 'Categoria exclusiva para procedimentos internos do Conselho de Arbitragem (ArbCom)',
+    description: 'Centraliza casos, votos, evidências privadas e medidas cautelares acessíveis apenas à administração e burocratas.',
+    parentCategories: ['Administração Restrita', 'ArbCom'],
+    adminOnly: true,
+  },
+  {
+    name: 'Processos em Instrução (ArbCom)',
+    kind: 'page',
+    revId: 'rev_cat_arbcom_instrucao',
+    summary: 'Processos arbitrais admitidos em fase de coleta de provas e manifestações',
+    description: 'Acesso restrito para acompanhamento da fase instrutória do ArbCom.',
+    parentCategories: ['ArbCom (Área Restrita)'],
+    adminOnly: true,
+  },
+  {
+    name: 'Deliberações e Votos (ArbCom)',
+    kind: 'page',
+    revId: 'rev_cat_arbcom_votos',
+    summary: 'Sessões internas de deliberação, pareceres e votação de árbitros',
+    description: 'Uso exclusivo da staff autorizada durante a formação de acórdãos arbitrais.',
+    parentCategories: ['ArbCom (Área Restrita)'],
+    adminOnly: true,
+  },
+  {
+    name: 'Decisões e Medidas Cautelares (ArbCom)',
+    kind: 'page',
+    revId: 'rev_cat_arbcom_decisoes',
+    summary: 'Medidas preventivas, restrições temáticas e determinações finais do ArbCom',
+    description: 'Registro restrito de cumprimento de decisões e sanções impostas pelo Conselho de Arbitragem.',
+    parentCategories: ['ArbCom (Área Restrita)'],
+    adminOnly: true,
+  },
+  {
+    name: 'Evidências Privadas (ArbCom)',
+    kind: 'page',
+    revId: 'rev_cat_arbcom_evidencias',
+    summary: 'Anexos e evidências confidenciais submetidos em processos arbitrais',
+    description: 'Protege informações sensíveis, relatos de terceiros e dados pessoais vinculados ao ArbCom.',
+    parentCategories: ['ArbCom (Área Restrita)'],
+    adminOnly: true,
+  },
+  // --- LGPD & Oversight (Exclusivo Admin & Burocrata) ---
   {
     name: 'Solicitações LGPD e Oversight',
     kind: 'page',
     revId: 'rev_cat_lgpd_oversight',
-    summary: 'Subcategoria para exclusão de dados pessoais, direitos do titular e solicitações de oversight',
+    summary: 'Subcategoria exclusiva para exclusão de dados pessoais, direitos do titular e oversight',
     description: 'Agrupa procedimentos de privacidade, exclusão definitiva e atendimento ao Encarregado (DPO).',
-    parentCategories: ['Administração', 'LGPD'],
+    parentCategories: ['Administração Restrita', 'LGPD'],
+    adminOnly: true,
   },
+  {
+    name: 'Supressão de Dados (Oversight)',
+    kind: 'page',
+    revId: 'rev_cat_supressao_oversight',
+    summary: 'Remoções urgentes de revisões com dados pessoais sensíveis ou doxxing',
+    description: 'Uso exclusivo de burocratas e administradores para ocultação definitiva de conteúdo crítico.',
+    parentCategories: ['Solicitações LGPD e Oversight'],
+    adminOnly: true,
+  },
+  {
+    name: 'Exclusão Definitiva de Contas (LGPD)',
+    kind: 'page',
+    revId: 'rev_cat_exclusao_lgpd',
+    summary: 'Protocolos de anonimização e eliminação de conta conforme LGPD Art. 18',
+    description: 'Controle restrito de cumprimento de prazos legais de exclusão e portabilidade.',
+    parentCategories: ['Solicitações LGPD e Oversight'],
+    adminOnly: true,
+  },
+  {
+    name: 'Relatórios ao DPO (Admin)',
+    kind: 'page',
+    revId: 'rev_cat_relatorios_dpo',
+    summary: 'Comunicações internas e pareceres destinados ao Encarregado de Dados (DPO)',
+    description: 'Documentação confidencial de conformidade e resposta a incidentes de privacidade.',
+    parentCategories: ['Solicitações LGPD e Oversight'],
+    adminOnly: true,
+  },
+  // --- UCoC & Denúncias (Exclusivo Admin & Burocrata) ---
+  {
+    name: 'Denúncias UCoC (Admin)',
+    kind: 'page',
+    revId: 'rev_cat_ucoc_admin',
+    summary: 'Triagem restrita de denúncias baseadas no Código Universal de Conduta',
+    description: 'Acesso exclusivo para investigação confidencial de infrações de conduta na comunidade.',
+    parentCategories: ['Administração Restrita', 'UCoC'],
+    adminOnly: true,
+  },
+  {
+    name: 'Mediação de Assédio e Abusos',
+    kind: 'page',
+    revId: 'rev_cat_mediacao_assedio',
+    summary: 'Casos sensíveis de assédio, discriminação, perseguição ou abuso de poder',
+    description: 'Categoria confidencial destinada à proteção de vítimas e resposta rápida da staff.',
+    parentCategories: ['Denúncias UCoC (Admin)'],
+    adminOnly: true,
+  },
+  {
+    name: 'Advertências Formais (Admin)',
+    kind: 'page',
+    revId: 'rev_cat_advertencias_admin',
+    summary: 'Registro administrativo de advertências oficiais e termos de conduta',
+    description: 'Histórico interno de notificações formais anteriores a eventuais bloqueios.',
+    parentCategories: ['Denúncias UCoC (Admin)'],
+    adminOnly: true,
+  },
+  // --- Gestão de Burocratas & Permissões (Exclusivo Admin & Burocrata) ---
+  {
+    name: 'Gestão de Burocratas',
+    kind: 'page',
+    revId: 'rev_cat_gestao_burocratas',
+    summary: 'Categoria exclusiva para supervisão de privilégios, contas especiais e 2FA',
+    description: 'Acesso restrito às decisões de governança executiva de burocratas do sistema.',
+    parentCategories: ['Administração Restrita'],
+    adminOnly: true,
+  },
+  {
+    name: 'Concessão e Revogação de Estatutos',
+    kind: 'page',
+    revId: 'rev_cat_estatutos_admin',
+    summary: 'Registros e revisões de atribuição de grupos (Sysop, Burocrata, Reversor, etc.)',
+    description: 'Acompanhamento interno de solicitações e justificativas de alteração de privilégios.',
+    parentCategories: ['Gestão de Burocratas'],
+    adminOnly: true,
+  },
+  {
+    name: 'Aprovação e Auditoria de Robôs',
+    kind: 'page',
+    revId: 'rev_cat_auditoria_robos',
+    summary: 'Homologação, monitoramento e revogação de contas automatizadas (bots)',
+    description: 'Uso exclusivo de burocratas e administradores para controle de bots aprovados.',
+    parentCategories: ['Gestão de Burocratas', 'Robôs do WikiWazzimaGiygg'],
+    adminOnly: true,
+  },
+  {
+    name: 'Redefinição de 2FA (Burocratas)',
+    kind: 'page',
+    revId: 'rev_cat_redefinicao_2fa',
+    summary: 'Protocolos restritos de verificação de identidade e reset do Google Autenticador',
+    description: 'Categoria exclusiva para procedimentos críticos de recuperação segura de 2FA.',
+    parentCategories: ['Gestão de Burocratas', 'Segurança'],
+    adminOnly: true,
+  },
+  // --- Plantão, Notificações & Operações Internas ---
   {
     name: 'Plantão e Emergência',
     kind: 'page',
     revId: 'rev_cat_plantao_emergencia',
-    summary: 'Subcategoria para contatos críticos, resposta a incidentes e atendimento 24/7',
+    summary: 'Subcategoria exclusiva para contatos críticos, resposta a incidentes e atendimento 24/7',
     description: 'Documenta canais prioritários e protocolos de emergência da equipe administrativa.',
-    parentCategories: ['Administração', 'Segurança'],
+    parentCategories: ['Administração Restrita', 'Segurança'],
+    adminOnly: true,
+  },
+  {
+    name: 'Incidentes Críticos 24/7',
+    kind: 'page',
+    revId: 'rev_cat_incidentes_criticos',
+    summary: 'Ocorrências urgentes de segurança, vazamentos ou interrupções de serviço',
+    description: 'Registro restrito de acionamentos de emergência e ações de contenção.',
+    parentCategories: ['Plantão e Emergência'],
+    adminOnly: true,
   },
   {
     name: 'Notificações Administrativas',
     kind: 'page',
     revId: 'rev_cat_notif_admin',
-    summary: 'Subcategoria para alertas internos, triagem de spam e notificações à staff',
+    summary: 'Subcategoria exclusiva para alertas internos, triagem de spam e notificações à staff',
     description: 'Reúne referências à caixa de entrada exclusiva da administração e burocratas.',
-    parentCategories: ['Administração'],
+    parentCategories: ['Administração Restrita'],
+    adminOnly: true,
+  },
+  {
+    name: 'Triagem Anti-Spam (Admin)',
+    kind: 'page',
+    revId: 'rev_cat_triagem_antispam',
+    summary: 'Revisão administrativa de alertas ignorados pelos editores (WZW.18.C.1236.7EA)',
+    description: 'Fila interna para analisar artigos marcados com {{Possível_spam}} após aviso ignorado.',
+    parentCategories: ['Notificações Administrativas', 'Possível spam'],
+    adminOnly: true,
   },
   {
     name: 'Dossiês Internos',
     kind: 'page',
     revId: 'rev_cat_dossies_internos',
-    summary: 'Subcategoria para documentação restrita de casos, auditorias e políticas internas',
+    summary: 'Subcategoria exclusiva para documentação restrita de casos, auditorias e políticas internas',
     description: 'Organiza referências estruturais às coleções exclusivas da administração.',
-    parentCategories: ['Administração'],
+    parentCategories: ['Administração Restrita'],
+    adminOnly: true,
+  },
+  {
+    name: 'Políticas Internas da Staff',
+    kind: 'page',
+    revId: 'rev_cat_politicas_internas_staff',
+    summary: 'Diretrizes operacionais de uso interno exclusivo de administradores e burocratas',
+    description: 'Procedimentos confidenciais de moderação, sigilo e escalonamento.',
+    parentCategories: ['Administração Restrita'],
+    adminOnly: true,
+  },
+  {
+    name: 'Snapshots e Backups (Burocratas)',
+    kind: 'page',
+    revId: 'rev_cat_snapshots_burocratas',
+    summary: 'Registros de pontos de restauração, exportações e auditorias de banco de dados',
+    description: 'Uso exclusivo de burocratas para controle de integridade e continuidade do sistema.',
+    parentCategories: ['Administração Restrita'],
+    adminOnly: true,
+  },
+  {
+    name: 'Auditorias e Logs Restritos',
+    kind: 'page',
+    revId: 'rev_cat_auditorias_logs_restritos',
+    summary: 'Relatórios internos de auditoria administrativa e revisão de acessos',
+    description: 'Acesso exclusivo para verificação de trilhas de auditoria da equipe.',
+    parentCategories: ['Administração Restrita'],
+    adminOnly: true,
   },
   {
     name: 'Guias de Edição',
@@ -1139,20 +1415,47 @@ function slugifyCategoryTitle(name: string): string {
   return `Categoria:${name.trim().replace(/\s+/g, '_')}`;
 }
 
+function normalizeAdminCategoryLookup(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^(?:Categoria|Category):/i, '')
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+const ADMIN_ONLY_CATEGORY_KEYS = new Set<string>(
+  DEFAULT_CATEGORY_DEFINITIONS.filter(def => def.adminOnly).map(def =>
+    normalizeAdminCategoryLookup(def.name)
+  )
+);
+
+export function isAdminOnlyCategory(nameOrSlug: string): boolean {
+  const key = normalizeAdminCategoryLookup(nameOrSlug);
+  return Boolean(key && ADMIN_ONLY_CATEGORY_KEYS.has(key));
+}
+
 function makeCategoryPage(def: CategorySeedMeta): WikiPage {
   const slug = slugifyCategoryTitle(def.name);
   const parentTags = (def.parentCategories || [])
     .map(p => `[[Categoria:${p}]]`)
     .join('\n');
 
-  const kindLabel =
-    def.kind === 'article' ? 'Categoria de Artigos' : 'Categoria de Páginas e Estrutura do Wiki';
+  const kindLabel = def.adminOnly
+    ? 'Categoria Administrativa Restrita (Admin e Burocratas)'
+    : def.kind === 'article'
+    ? 'Categoria de Artigos'
+    : 'Categoria de Páginas e Estrutura do Wiki';
 
-  const content = `{{Nota|tipo=nota|título=${kindLabel}|texto=${def.description}}}
+  const noteType = def.adminOnly ? 'aviso' : 'nota';
+
+  const content = `{{Nota|tipo=${noteType}|título=${kindLabel}|texto=${def.description}}}
 
 == Sobre esta categoria ==
 ${def.description}
-
+${def.adminOnly ? '\n* \'\'\'Acesso:\'\'\' Exclusivo para \'\'\'Administradores\'\'\' e \'\'\'Burocratas\'\'\'.\n' : ''}
 * '''Como incluir uma página aqui:''' Adicione <code>[[Categoria:${def.name}]]</code> ao final do wikitexto do artigo ou utilize o seletor '''Categoria''' na barra do editor.
 * '''Navegação:''' Consulte [[Especial:Categorias|todas as categorias]] ou acesse a central [[Especial:Páginas_especiais]].
 ${parentTags ? `\n${parentTags}` : ''}`;
