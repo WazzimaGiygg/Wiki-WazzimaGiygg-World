@@ -24,6 +24,7 @@ import { SpecialApp } from './components/SpecialApp';
 import { SpecialPagesHub } from './components/SpecialPagesHub';
 import { SpecialArbCom } from './components/SpecialArbCom';
 import { SpecialReports } from './components/SpecialReports';
+import { SpecialGovernance } from './components/SpecialGovernance';
 import { SpecialImportArticles } from './components/SpecialImportArticles';
 import { SpecialImportGeneralData } from './components/SpecialImportGeneralData';
 import { CategoryExplorer } from './components/CategoryExplorer';
@@ -339,6 +340,52 @@ function WikiMain() {
       return isExtensionActive('arbcom-ucoc-governance')
         ? <SpecialReports />
         : renderDisabledExtensionNotice('Central de Denúncias & Código Universal de Conduta (UCoC)', 'arbcom-ucoc-governance');
+    }
+    if (
+      currentSlug === 'Especial:Governança' ||
+      currentSlug === 'Especial:Governanca' ||
+      currentSlug === 'Especial:Transparência' ||
+      currentSlug === 'Especial:Transparencia' ||
+      currentSlug === 'Especial:Decisões' ||
+      currentSlug === 'Especial:Decisoes' ||
+      currentSlug === 'Special:Governance'
+    ) {
+      return isExtensionActive('arbcom-ucoc-governance')
+        ? <SpecialGovernance initialTab="decisions" />
+        : renderDisabledExtensionNotice('Central de Governança e Transparência', 'arbcom-ucoc-governance');
+    }
+    if (currentSlug === 'Especial:Sanções' || currentSlug === 'Especial:Sancoes' || currentSlug === 'Special:Sanctions') {
+      return isExtensionActive('arbcom-ucoc-governance')
+        ? <SpecialGovernance initialTab="sanctions" />
+        : renderDisabledExtensionNotice('Registro de Sanções', 'arbcom-ucoc-governance');
+    }
+    if (currentSlug === 'Especial:Recursos' || currentSlug === 'Special:Appeals') {
+      return isExtensionActive('arbcom-ucoc-governance')
+        ? <SpecialGovernance initialTab="appeals" />
+        : renderDisabledExtensionNotice('Sistema de Recursos', 'arbcom-ucoc-governance');
+    }
+    if (
+      currentSlug === 'Especial:Pedidos_de_proteção' ||
+      currentSlug === 'Especial:Pedidos_de_protecao' ||
+      currentSlug === 'Special:ProtectionRequests'
+    ) {
+      return isExtensionActive('arbcom-ucoc-governance')
+        ? <SpecialGovernance initialTab="protection" />
+        : renderDisabledExtensionNotice('Pedidos de Proteção de Páginas', 'arbcom-ucoc-governance');
+    }
+    if (currentSlug === 'Especial:Conflito_de_interesse' || currentSlug === 'Special:COI') {
+      return isExtensionActive('arbcom-ucoc-governance')
+        ? <SpecialGovernance initialTab="coi" />
+        : renderDisabledExtensionNotice('Declarações de Conflito de Interesse', 'arbcom-ucoc-governance');
+    }
+    if (
+      currentSlug === 'Especial:Participação_Administrativa' ||
+      currentSlug === 'Especial:Participacao_Administrativa' ||
+      currentSlug === 'Special:AdminParticipation'
+    ) {
+      return isExtensionActive('arbcom-ucoc-governance')
+        ? <SpecialGovernance initialTab="participation" />
+        : renderDisabledExtensionNotice('Registro de Participação dos Administradores', 'arbcom-ucoc-governance');
     }
     if (
       currentSlug === 'Especial:Páginas_protegidas' ||

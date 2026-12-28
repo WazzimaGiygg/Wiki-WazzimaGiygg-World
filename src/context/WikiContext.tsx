@@ -122,6 +122,8 @@ interface WikiContextType {
   openCreateArticleModal: () => void;
   closeCreateArticleModal: () => void;
   twoFactorGate: TwoFactorGateStatus;
+  twoFactorError: string | null;
+  retryTwoFactorCheck: () => void;
   twoFactorRecord: UserTwoFactorRecord | null;
   twoFactorPendingUser: {
     uid: string;
@@ -174,17 +176,23 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
 
   const [settings, setSettings] = useState<WikiSettings>(() => {
-    const saved = localStorage.getItem('mw_settings');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed.sitename === 'MediaWiki TS') {
-        parsed.sitename = 'WikiWazzimaGiygg';
+    try {
+      const saved = localStorage.getItem('mw_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          if (parsed.sitename === 'MediaWiki TS') {
+            parsed.sitename = 'WikiWazzimaGiygg';
+          }
+          if (!parsed.lgpdDpoContact || parsed.lgpdDpoContact === 'privacidade@wazzimagiygg.com') {
+            parsed.lgpdDpoContact = LEGAL_COMPLIANCE_INFO.defaultDpoContact;
+          }
+          parsed.allowAnonymousEditing = false;
+          return { ...DEFAULT_SETTINGS, ...parsed };
+        }
       }
-      if (!parsed.lgpdDpoContact || parsed.lgpdDpoContact === 'privacidade@wazzimagiygg.com') {
-        parsed.lgpdDpoContact = LEGAL_COMPLIANCE_INFO.defaultDpoContact;
-      }
-      parsed.allowAnonymousEditing = false;
-      return { ...DEFAULT_SETTINGS, ...parsed };
+    } catch {
+      localStorage.removeItem('mw_settings');
     }
     return DEFAULT_SETTINGS;
   });
@@ -196,6 +204,8 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userRights, setUserRights] = useState<UserRightsRecord | null>(null);
   const [twoFactorGate, setTwoFactorGate] = useState<TwoFactorGateStatus>('idle');
+  const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
+  const [twoFactorCheckNonce, setTwoFactorCheckNonce] = useState<number>(0);
   const [twoFactorRecord, setTwoFactorRecord] = useState<UserTwoFactorRecord | null>(null);
   const [isTwoFactorSecurityOpen, setIsTwoFactorSecurityOpen] = useState<boolean>(false);
   const [userPagesInfo, setUserPagesInfo] = useState<{
@@ -300,7 +310,14 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         });
 
         setTwoFactorGate('checking');
+        setTwoFactorError(null);
         try {
+          if (!user.emailVerified) {
+            throw new Error(
+              'Seu e-mail da conta Google ainda não foi verificado. Verifique sua caixa de entrada antes de acessar.'
+            );
+          }
+
           const existing2FA = await getUserTwoFactorRecord(user.uid);
           if (currentSeq !== checkSeq) return;
 
@@ -329,7 +346,12 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
           console.warn('Falha ao verificar status 2FA no login:', err);
           if (currentSeq !== checkSeq) return;
           setTwoFactorRecord(null);
-          setTwoFactorGate('needs_enrollment_legacy');
+          setTwoFactorError(
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível validar o status de segurança da sua conta no momento.'
+          );
+          setTwoFactorGate('error');
         }
       } else {
         if (unsubRights) unsubRights();
@@ -337,6 +359,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         setUserPagesInfo(null);
         setWelcomeBanner(null);
         setTwoFactorRecord(null);
+        setTwoFactorError(null);
         setTwoFactorGate('idle');
         setIsTwoFactorSecurityOpen(false);
       }
@@ -347,6 +370,10 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       if (unsubRights) unsubRights();
     };
+  }, [twoFactorCheckNonce]);
+
+  const retryTwoFactorCheck = useCallback(() => {
+    setTwoFactorCheckNonce(n => n + 1);
   }, []);
 
   const isTwoFactorVerified = Boolean(
@@ -634,19 +661,22 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
 
   const isSuperAdminEmail = Boolean(
     isTwoFactorVerified &&
+      firebaseUser?.emailVerified &&
       firebaseUser?.email &&
       firebaseUser.email.toLowerCase() === DEFAULT_SUPER_ADMIN_EMAIL.toLowerCase()
   );
 
   const rawGroups = isTwoFactorVerified ? userRights?.groups || [] : [];
+  const isBlocked = isTwoFactorVerified && !isSuperAdminEmail && rawGroups.includes('bloqueado');
   const assignedGroups =
     isSuperAdminEmail && !rawGroups.includes('burocrata')
       ? (['burocrata', ...rawGroups] as typeof rawGroups)
       : rawGroups;
 
-  const isBureaucrat = isTwoFactorVerified && (isSuperAdminEmail || assignedGroups.includes('burocrata'));
-  const isAdmin = isTwoFactorVerified && (isBureaucrat || assignedGroups.includes('administrador'));
-  const isBlocked = isTwoFactorVerified && assignedGroups.includes('bloqueado');
+  const isBureaucrat =
+    isTwoFactorVerified && !isBlocked && (isSuperAdminEmail || assignedGroups.includes('burocrata'));
+  const isAdmin =
+    isTwoFactorVerified && !isBlocked && (isBureaucrat || assignedGroups.includes('administrador'));
 
   // Auto-sync codebase extensions to Firestore whenever a verified Bureaucrat session becomes active
   useEffect(() => {
@@ -1135,6 +1165,8 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
         openCreateArticleModal: () => setIsCreateArticleModalOpen(true),
         closeCreateArticleModal: () => setIsCreateArticleModalOpen(false),
         twoFactorGate,
+        twoFactorError,
+        retryTwoFactorCheck,
         twoFactorRecord,
         twoFactorPendingUser,
         firebaseAuthUser: firebaseUser,

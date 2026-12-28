@@ -6,7 +6,6 @@ import {
   getDocs,
   limit,
   query,
-  setDoc,
   where,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
@@ -18,28 +17,11 @@ import {
 import { slugify } from '../core/parser';
 import { recordAdminAuditLog } from './firebaseAdminService';
 import { notifyUserTalkPage } from './userNotificationService';
-import {
-  buildClientOtpAuthUri,
-  checkClientTotpRateLimit,
-  clearClientSessionVerified,
-  clearClientTotpFailures,
-  generateClientQrDataUrl,
-  generateClientRecoveryCodes,
-  generateClientTotpSecret,
-  getClientSessionVerified,
-  markClientSessionVerified,
-  recordClientTotpFailure,
-  verifyClientRecoveryCode,
-  verifyClientTotpCode,
-} from '../utils/totpClientFallback';
 
 const USER_TWO_FACTOR_COLLECTION = 'user_two_factor';
 const WIKI_PAGES_COLLECTION = 'wiki_pages';
 const USER_ROLES_COLLECTION = 'user_roles';
 const USER_WATCHLISTS_COLLECTION = 'user_watchlists';
-
-// Cached in memory when the deployment serves static files without /api/auth/totp/* (HTTP 404/405/HTML)
-let serverTotpApiUnavailable = false;
 
 async function safeParseJson<T>(res: Response): Promise<{ okJson: boolean; data: T | null }> {
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
@@ -54,39 +36,61 @@ async function safeParseJson<T>(res: Response): Promise<{ okJson: boolean; data:
   }
 }
 
-function isApiRouteMissing(res: Response, okJson: boolean): boolean {
-  return res.status === 404 || res.status === 405 || (!okJson && res.status >= 200 && res.status < 300);
-}
-
 export interface TotpSetupResponse {
   secret: string;
   otpauthUri: string;
   qrDataUrl: string;
   recoveryCodes: string[];
-  recoveryCodeHashes: string[];
+  pendingEnrollmentToken: string;
+  expiresAt: string;
+  purpose: 'enroll' | 'rotate';
+  serverPersistenceAvailable: boolean;
 }
 
 export interface TotpVerifyResponse {
   valid: boolean;
   verifiedAt: string;
-  usedRecoveryIndex: number;
+  usedRecoveryCode: boolean;
+  remainingRecoveryCodes: number;
+  serverPersistenceAvailable: boolean;
+}
+
+export interface TotpSessionStatus {
+  verified: boolean;
+  verifiedAt?: string;
+  isBlocked?: boolean;
+  serverPersistenceAvailable?: boolean;
 }
 
 async function getCurrentIdToken(userOverride?: User | null, forceRefresh = false): Promise<string> {
   const targetUser = userOverride || auth.currentUser;
   if (!targetUser || targetUser.isAnonymous) {
-    throw new Error('É necessário estar autenticado com uma conta Google.');
+    throw new Error('É necessário estar autenticado com uma conta Google verificada.');
   }
   return targetUser.getIdToken(forceRefresh);
 }
 
+/**
+ * Reads the current user's 2FA enrollment metadata from Firestore.
+ * Direct client writes to user_two_factor are strictly forbidden by firestore.rules.
+ */
 export async function getUserTwoFactorRecord(uid: string): Promise<UserTwoFactorRecord | null> {
   if (!uid) return null;
   try {
     const ref = doc(db, USER_TWO_FACTOR_COLLECTION, uid);
     const snap = await getDoc(ref);
     if (!snap.exists()) return null;
-    return snap.data() as UserTwoFactorRecord;
+    const raw = snap.data() as UserTwoFactorRecord;
+    return {
+      ...raw,
+      recoveryCodeHashes: Array.isArray(raw.recoveryCodeHashes) ? raw.recoveryCodeHashes : [],
+      recoveryCodeCount:
+        typeof raw.recoveryCodeCount === 'number'
+          ? raw.recoveryCodeCount
+          : Array.isArray(raw.recoveryCodeHashes)
+          ? raw.recoveryCodeHashes.length
+          : 0,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `${USER_TWO_FACTOR_COLLECTION}/${uid}`);
     return null;
@@ -163,41 +167,15 @@ export async function detectIsLegacyAccount(params: {
   return false;
 }
 
-async function buildClientSetupResponse(
-  accountLabel?: string,
-  userOverride?: User | null
-): Promise<TotpSetupResponse> {
-  const targetUser = userOverride || auth.currentUser;
-  const cleanLabel =
-    (accountLabel || targetUser?.email || targetUser?.displayName || targetUser?.uid || 'usuario')
-      .trim()
-      .slice(0, 120) || 'usuario';
-  const secret = generateClientTotpSecret(20);
-  const otpauthUri = buildClientOtpAuthUri({
-    issuer: 'WikiWazzimaGiygg',
-    accountLabel: cleanLabel,
-    secret,
-  });
-  const qrDataUrl = await generateClientQrDataUrl(otpauthUri);
-  const { plainCodes, hashedCodes } = await generateClientRecoveryCodes(8);
-
-  return {
-    secret,
-    otpauthUri,
-    qrDataUrl,
-    recoveryCodes: plainCodes,
-    recoveryCodeHashes: hashedCodes,
-  };
-}
-
+/**
+ * Requests a server-generated TOTP secret, QR Code, recovery codes, and a single-use
+ * signed pendingEnrollmentToken. Fails closed if the trusted server API is unavailable.
+ */
 export async function requestTotpSetup(
   accountLabel?: string,
-  userOverride?: User | null
+  userOverride?: User | null,
+  purpose: 'enroll' | 'rotate' = 'enroll'
 ): Promise<TotpSetupResponse> {
-  if (serverTotpApiUnavailable) {
-    return buildClientSetupResponse(accountLabel, userOverride);
-  }
-
   let token = await getCurrentIdToken(userOverride);
   const doFetch = (idToken: string) =>
     fetch('/api/auth/totp/setup', {
@@ -210,6 +188,7 @@ export async function requestTotpSetup(
       body: JSON.stringify({
         issuer: 'WikiWazzimaGiygg',
         accountLabel: accountLabel || undefined,
+        purpose,
       }),
     });
 
@@ -221,93 +200,93 @@ export async function requestTotpSetup(
       res = await doFetch(token);
     }
   } catch {
-    serverTotpApiUnavailable = true;
-    return buildClientSetupResponse(accountLabel, userOverride);
+    throw new Error(
+      'O servidor de autenticação 2FA está indisponível no momento. Tente novamente em instantes.'
+    );
   }
 
   const parsed = await safeParseJson<TotpSetupResponse & { error?: string }>(res);
-  if (isApiRouteMissing(res, parsed.okJson)) {
-    serverTotpApiUnavailable = true;
-    return buildClientSetupResponse(accountLabel, userOverride);
-  }
-
-  if (!res.ok || !parsed.data) {
-    throw new Error(parsed.data?.error || 'Falha ao gerar chave e QR Code do Google Autenticador.');
+  if (!parsed.okJson || !res.ok || !parsed.data || !parsed.data.pendingEnrollmentToken) {
+    throw new Error(
+      parsed.data?.error ||
+        'Não foi possível iniciar a configuração segura do Google Autenticador no servidor.'
+    );
   }
   return parsed.data;
 }
 
-async function verifyCodeLocally(params: {
-  secret?: string;
-  code?: string;
-  recoveryCode?: string;
-  recoveryCodeHashes?: string[];
-  userOverride?: User | null;
-}): Promise<TotpVerifyResponse> {
-  const targetUser = params.userOverride || auth.currentUser;
-  const uid = targetUser?.uid || '';
-  if (!uid || targetUser?.isAnonymous) {
-    throw new Error('É necessário estar autenticado com uma conta Google.');
-  }
+/**
+ * Completes initial 2FA enrollment exclusively on the trusted server using the single-use
+ * pendingEnrollmentToken and a valid 6-digit TOTP code. Never writes directly from the client.
+ */
+export async function completeTotpEnrollment(params: {
+  user: User;
+  pendingEnrollmentToken: string;
+  code: string;
+  accountOrigin: TwoFactorAccountOrigin;
+}): Promise<UserTwoFactorRecord> {
+  let token = await getCurrentIdToken(params.user);
+  const doFetch = (idToken: string) =>
+    fetch('/api/auth/totp/enroll', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        pendingEnrollmentToken: params.pendingEnrollmentToken,
+        code: params.code,
+        accountOrigin: params.accountOrigin,
+        username: params.user.displayName || params.user.email?.split('@')[0] || 'Usuário',
+      }),
+    });
 
-  const rate = checkClientTotpRateLimit(uid);
-  if (!rate.allowed) {
-    throw new Error(
-      `Muitas tentativas incorretas. Aguarde ${rate.retryAfterSeconds}s antes de tentar novamente.`
-    );
-  }
-
-  let valid = false;
-  let usedRecoveryIndex = -1;
-
-  if (typeof params.recoveryCode === 'string' && params.recoveryCode.trim().length > 0) {
-    usedRecoveryIndex = await verifyClientRecoveryCode(
-      params.recoveryCode,
-      Array.isArray(params.recoveryCodeHashes) ? params.recoveryCodeHashes : []
-    );
-    valid = usedRecoveryIndex >= 0;
-  } else if (typeof params.secret === 'string' && typeof params.code === 'string') {
-    valid = await verifyClientTotpCode(params.secret, params.code, 2);
-  } else {
-    throw new Error('Informe o código de 6 dígitos ou código de recuperação.');
-  }
-
-  if (!valid) {
-    const failState = recordClientTotpFailure(uid);
-    if (failState.locked) {
-      throw new Error(
-        `Código incorreto. Limite de tentativas atingido; aguarde ${failState.retryAfterSeconds}s.`
-      );
+  let res: Response;
+  try {
+    res = await doFetch(token);
+    if (res.status === 401) {
+      token = await getCurrentIdToken(params.user, true);
+      res = await doFetch(token);
     }
+  } catch {
     throw new Error(
-      typeof params.recoveryCode === 'string' && params.recoveryCode.trim().length > 0
-        ? 'Código de recuperação inválido ou já utilizado.'
-        : 'Código do Google Autenticador inválido ou expirado. Verifique o horário do dispositivo e tente novamente.'
+      'Não foi possível conectar ao servidor para ativar o Google Autenticador.'
     );
   }
 
-  clearClientTotpFailures(uid);
-  const verifiedAt = new Date().toISOString();
-  markClientSessionVerified(uid, verifiedAt);
-  return {
-    valid: true,
-    verifiedAt,
-    usedRecoveryIndex,
-  };
+  const parsed = await safeParseJson<{
+    valid?: boolean;
+    record?: UserTwoFactorRecord;
+    error?: string;
+    code?: string;
+  }>(res);
+
+  if (!parsed.okJson || !res.ok || !parsed.data?.valid || !parsed.data.record) {
+    throw new Error(
+      parsed.data?.error || 'Falha ao validar e ativar o Google Autenticador no servidor.'
+    );
+  }
+
+  return parsed.data.record;
 }
 
-async function verifyCodeWithServer(params: {
-  secret?: string;
+/**
+ * Verifies a 6-digit TOTP code or a single-use recovery code exclusively on the server.
+ * The client sends ONLY the user's code (never the secret or stored recovery hashes).
+ */
+export async function verifyTotpForLogin(params: {
+  user: User;
+  record: UserTwoFactorRecord;
   code?: string;
   recoveryCode?: string;
-  recoveryCodeHashes?: string[];
-  userOverride?: User | null;
-}): Promise<TotpVerifyResponse> {
-  if (serverTotpApiUnavailable) {
-    return verifyCodeLocally(params);
+}): Promise<UserTwoFactorRecord> {
+  const isRecovery = Boolean(params.recoveryCode && params.recoveryCode.trim().length > 0);
+  if (!isRecovery && (!params.code || !params.code.trim())) {
+    throw new Error('Informe o código de 6 dígitos do Google Autenticador.');
   }
 
-  let token = await getCurrentIdToken(params.userOverride);
+  let token = await getCurrentIdToken(params.user);
   const doFetch = (idToken: string) =>
     fetch('/api/auth/totp/verify', {
       method: 'POST',
@@ -316,11 +295,67 @@ async function verifyCodeWithServer(params: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
+      body: JSON.stringify(
+        isRecovery
+          ? { recoveryCode: params.recoveryCode!.trim() }
+          : { code: params.code!.trim() }
+      ),
+    });
+
+  let res: Response;
+  try {
+    res = await doFetch(token);
+    if (res.status === 401) {
+      token = await getCurrentIdToken(params.user, true);
+      res = await doFetch(token);
+    }
+  } catch {
+    throw new Error(
+      'Servidor de verificação 2FA inacessível. A validação local está desabilitada por segurança.'
+    );
+  }
+
+  const parsed = await safeParseJson<TotpVerifyResponse & { error?: string }>(res);
+  if (!parsed.okJson || !res.ok || !parsed.data?.valid) {
+    throw new Error(parsed.data?.error || 'Código de verificação inválido.');
+  }
+
+  const now = parsed.data.verifiedAt || new Date().toISOString();
+  return {
+    ...params.record,
+    lastVerifiedAt: now,
+    updatedAt: now,
+    recoveryCodeCount: parsed.data.remainingRecoveryCodes,
+    serverVerified: true,
+  };
+}
+
+/**
+ * Rotates the user's Google Authenticator binding on the server.
+ * Requires proving possession of BOTH the current active TOTP code and the new TOTP code.
+ */
+export async function rotateTotpSecret(params: {
+  user: User;
+  existingRecord: UserTwoFactorRecord;
+  pendingEnrollmentToken: string;
+  currentCode: string;
+  newCode: string;
+}): Promise<UserTwoFactorRecord> {
+  let token = await getCurrentIdToken(params.user);
+  const doFetch = (idToken: string) =>
+    fetch('/api/auth/totp/enroll', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
       body: JSON.stringify({
-        secret: params.secret,
-        code: params.code,
-        recoveryCode: params.recoveryCode,
-        recoveryCodeHashes: params.recoveryCodeHashes,
+        pendingEnrollmentToken: params.pendingEnrollmentToken,
+        currentCode: params.currentCode,
+        code: params.newCode,
+        accountOrigin: params.existingRecord.accountOrigin,
+        username: params.user.displayName || params.existingRecord.username || 'Usuário',
       }),
     });
 
@@ -328,287 +363,127 @@ async function verifyCodeWithServer(params: {
   try {
     res = await doFetch(token);
     if (res.status === 401) {
-      token = await getCurrentIdToken(params.userOverride, true);
+      token = await getCurrentIdToken(params.user, true);
       res = await doFetch(token);
     }
   } catch {
-    serverTotpApiUnavailable = true;
-    return verifyCodeLocally(params);
+    throw new Error('Não foi possível conectar ao servidor para rotacionar a chave 2FA.');
   }
 
-  const parsed = await safeParseJson<TotpVerifyResponse & { error?: string }>(res);
-  if (isApiRouteMissing(res, parsed.okJson)) {
-    serverTotpApiUnavailable = true;
-    return verifyCodeLocally(params);
+  const parsed = await safeParseJson<{
+    valid?: boolean;
+    record?: UserTwoFactorRecord;
+    error?: string;
+  }>(res);
+
+  if (!parsed.okJson || !res.ok || !parsed.data?.valid || !parsed.data.record) {
+    throw new Error(parsed.data?.error || 'Falha ao atualizar a chave do Google Autenticador.');
   }
 
-  if (!res.ok || !parsed.data?.valid) {
-    throw new Error(parsed.data?.error || 'Código de verificação inválido.');
-  }
-  const targetUid = (params.userOverride || auth.currentUser)?.uid;
-  if (targetUid) {
-    markClientSessionVerified(targetUid, parsed.data.verifiedAt || new Date().toISOString());
-  }
-  return parsed.data;
+  return parsed.data.record;
 }
 
-function buildSanitizedTwoFactorDoc(params: {
-  uid: string;
-  username: string;
-  email?: string | null;
-  accountOrigin: TwoFactorAccountOrigin;
-  secret: string;
-  recoveryCodeHashes: string[];
-  enrolledAt: string;
-  lastVerifiedAt: string;
-  updatedAt: string;
-}): UserTwoFactorRecord {
-  const cleanSecret = params.secret.toUpperCase().replace(/[^A-Z2-7=]/g, '').slice(0, 128);
-  const cleanHashes = params.recoveryCodeHashes
-    .filter(h => typeof h === 'string' && /^[0-9a-f]{64}$/i.test(h))
-    .slice(0, 16);
-
-  const docData: UserTwoFactorRecord = {
-    uid: params.uid.slice(0, 128),
-    username: (params.username.trim() || 'Usuário').slice(0, 100),
-    enabled: true,
-    accountOrigin: params.accountOrigin,
-    secret: cleanSecret,
-    recoveryCodeHashes: cleanHashes,
-    enrolledAt: params.enrolledAt,
-    lastVerifiedAt: params.lastVerifiedAt,
-    updatedAt: params.updatedAt,
-  };
-
-  if (params.email && params.email.trim()) {
-    docData.email = params.email.trim().slice(0, 200);
-  }
-
-  return docData;
-}
-
-export async function completeTotpEnrollment(params: {
-  user: User;
-  secret: string;
-  code: string;
-  recoveryCodeHashes: string[];
-  accountOrigin: TwoFactorAccountOrigin;
-}): Promise<UserTwoFactorRecord> {
-  const verification = await verifyCodeWithServer({
-    secret: params.secret,
-    code: params.code,
-    userOverride: params.user,
-  });
-
-  const now = verification.verifiedAt || new Date().toISOString();
-  const payload = buildSanitizedTwoFactorDoc({
-    uid: params.user.uid,
-    username: params.user.displayName || params.user.email?.split('@')[0] || 'Usuário',
-    email: params.user.email,
-    accountOrigin: params.accountOrigin,
-    secret: params.secret,
-    recoveryCodeHashes: params.recoveryCodeHashes,
-    enrolledAt: now,
-    lastVerifiedAt: now,
-    updatedAt: now,
-  });
-
-  try {
-    await setDoc(doc(db, USER_TWO_FACTOR_COLLECTION, params.user.uid), payload);
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.WRITE,
-      `${USER_TWO_FACTOR_COLLECTION}/${params.user.uid}`
-    );
-  }
-
-  return payload;
-}
-
-export async function verifyTotpForLogin(params: {
-  user: User;
-  record: UserTwoFactorRecord;
-  code?: string;
-  recoveryCode?: string;
-}): Promise<UserTwoFactorRecord> {
-  const isRecovery = Boolean(params.recoveryCode && params.recoveryCode.trim().length > 0);
-  const verification = await verifyCodeWithServer({
-    secret: isRecovery ? undefined : params.record.secret,
-    code: isRecovery ? undefined : params.code,
-    recoveryCode: isRecovery ? params.recoveryCode : undefined,
-    recoveryCodeHashes: isRecovery ? params.record.recoveryCodeHashes : undefined,
-    userOverride: params.user,
-  });
-
-  const now = verification.verifiedAt || new Date().toISOString();
-  const existingHashes = Array.isArray(params.record.recoveryCodeHashes)
-    ? params.record.recoveryCodeHashes
-    : [];
-  const nextHashes =
-    verification.usedRecoveryIndex >= 0
-      ? existingHashes.filter((_, idx) => idx !== verification.usedRecoveryIndex)
-      : existingHashes;
-
-  const updatedRecord = buildSanitizedTwoFactorDoc({
-    uid: params.record.uid,
-    username: params.user.displayName || params.record.username || 'Usuário',
-    email: params.user.email || params.record.email,
-    accountOrigin: params.record.accountOrigin,
-    secret: params.record.secret,
-    recoveryCodeHashes: nextHashes,
-    enrolledAt: params.record.enrolledAt,
-    lastVerifiedAt: now,
-    updatedAt: now,
-  });
-
-  try {
-    await setDoc(doc(db, USER_TWO_FACTOR_COLLECTION, params.user.uid), updatedRecord);
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `${USER_TWO_FACTOR_COLLECTION}/${params.user.uid}`
-    );
-  }
-
-  return updatedRecord;
-}
-
-export async function rotateTotpSecret(params: {
-  user: User;
-  existingRecord: UserTwoFactorRecord;
-  newSecret: string;
-  newCode: string;
-  newRecoveryCodeHashes: string[];
-}): Promise<UserTwoFactorRecord> {
-  const verification = await verifyCodeWithServer({
-    secret: params.newSecret,
-    code: params.newCode,
-    userOverride: params.user,
-  });
-
-  const now = verification.verifiedAt || new Date().toISOString();
-  const updatedRecord = buildSanitizedTwoFactorDoc({
-    uid: params.user.uid,
-    username: params.user.displayName || params.existingRecord.username || 'Usuário',
-    email: params.user.email || params.existingRecord.email,
-    accountOrigin: params.existingRecord.accountOrigin,
-    secret: params.newSecret,
-    recoveryCodeHashes: params.newRecoveryCodeHashes,
-    enrolledAt: params.existingRecord.enrolledAt || now,
-    lastVerifiedAt: now,
-    updatedAt: now,
-  });
-
-  try {
-    await setDoc(doc(db, USER_TWO_FACTOR_COLLECTION, params.user.uid), updatedRecord);
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `${USER_TWO_FACTOR_COLLECTION}/${params.user.uid}`
-    );
-  }
-
-  return updatedRecord;
-}
-
+/**
+ * Generates and persists 8 fresh salted scrypt recovery codes on the server
+ * after verifying the user's active Google Authenticator code.
+ */
 export async function regenerateRecoveryCodes(params: {
   user: User;
   existingRecord: UserTwoFactorRecord;
   currentTotpCode: string;
 }): Promise<{ record: UserTwoFactorRecord; plainCodes: string[] }> {
-  // First verify the user possesses their active Google Authenticator
-  const verification = await verifyCodeWithServer({
-    secret: params.existingRecord.secret,
-    code: params.currentTotpCode,
-    userOverride: params.user,
-  });
+  let token = await getCurrentIdToken(params.user);
+  const doFetch = (idToken: string) =>
+    fetch('/api/auth/totp/regenerate-recovery', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        currentTotpCode: params.currentTotpCode,
+      }),
+    });
 
-  // Request a fresh set of recovery codes/hashes from the server
-  const freshSetup = await requestTotpSetup(
-    params.user.email || params.user.displayName || params.user.uid,
-    params.user
-  );
-
-  const now = verification.verifiedAt || new Date().toISOString();
-  const updatedRecord = buildSanitizedTwoFactorDoc({
-    uid: params.user.uid,
-    username: params.user.displayName || params.existingRecord.username || 'Usuário',
-    email: params.user.email || params.existingRecord.email,
-    accountOrigin: params.existingRecord.accountOrigin,
-    secret: params.existingRecord.secret,
-    recoveryCodeHashes: freshSetup.recoveryCodeHashes,
-    enrolledAt: params.existingRecord.enrolledAt || now,
-    lastVerifiedAt: now,
-    updatedAt: now,
-  });
-
+  let res: Response;
   try {
-    await setDoc(doc(db, USER_TWO_FACTOR_COLLECTION, params.user.uid), updatedRecord);
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `${USER_TWO_FACTOR_COLLECTION}/${params.user.uid}`
-    );
+    res = await doFetch(token);
+    if (res.status === 401) {
+      token = await getCurrentIdToken(params.user, true);
+      res = await doFetch(token);
+    }
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor para regenerar códigos de recuperação.');
   }
 
+  const parsed = await safeParseJson<{
+    plainCodes?: string[];
+    remainingRecoveryCodes?: number;
+    updatedAt?: string;
+    error?: string;
+  }>(res);
+
+  if (!parsed.okJson || !res.ok || !Array.isArray(parsed.data?.plainCodes)) {
+    throw new Error(parsed.data?.error || 'Falha ao regenerar códigos de recuperação.');
+  }
+
+  const updatedAt = parsed.data.updatedAt || new Date().toISOString();
   return {
-    record: updatedRecord,
-    plainCodes: freshSetup.recoveryCodes,
+    record: {
+      ...params.existingRecord,
+      recoveryCodeHashes: [],
+      recoveryCodeCount: parsed.data.remainingRecoveryCodes ?? parsed.data.plainCodes.length,
+      lastVerifiedAt: updatedAt,
+      updatedAt,
+      serverVerified: true,
+    },
+    plainCodes: parsed.data.plainCodes,
   };
 }
 
+/**
+ * Checks whether the current browser holds a valid server-signed HttpOnly 2FA session cookie
+ * bound to the Firebase UID and auth_time. Fails closed on network/server errors.
+ */
 export async function checkTwoFactorServerSession(
   userOverride?: User | null
-): Promise<{ verified: boolean; verifiedAt?: string }> {
+): Promise<TotpSessionStatus> {
   const targetUser = userOverride || auth.currentUser;
   if (!targetUser || targetUser.isAnonymous) {
     return { verified: false };
   }
 
-  if (serverTotpApiUnavailable) {
-    return getClientSessionVerified(targetUser.uid);
-  }
+  const token = await getCurrentIdToken(targetUser);
+  const res = await fetch('/api/auth/totp/session', {
+    method: 'GET',
+    credentials: 'include',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
 
-  try {
-    const token = await getCurrentIdToken(targetUser);
-    const res = await fetch('/api/auth/totp/session', {
-      method: 'GET',
-      credentials: 'include',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const parsed = await safeParseJson<{ verified?: boolean; verifiedAt?: string }>(res);
-    if (isApiRouteMissing(res, parsed.okJson)) {
-      serverTotpApiUnavailable = true;
-      return getClientSessionVerified(targetUser.uid);
-    }
-    if (!res.ok || !parsed.data) return { verified: false };
-    return { verified: Boolean(parsed.data.verified), verifiedAt: parsed.data.verifiedAt };
-  } catch {
-    serverTotpApiUnavailable = true;
-    return getClientSessionVerified(targetUser.uid);
+  const parsed = await safeParseJson<TotpSessionStatus & { error?: string }>(res);
+  if (!parsed.okJson || !res.ok || !parsed.data) {
+    return { verified: false };
   }
+  return {
+    verified: Boolean(parsed.data.verified),
+    verifiedAt: parsed.data.verifiedAt,
+    isBlocked: Boolean(parsed.data.isBlocked),
+    serverPersistenceAvailable: Boolean(parsed.data.serverPersistenceAvailable),
+  };
 }
 
 export async function clearTwoFactorServerSession(): Promise<void> {
-  clearClientSessionVerified();
-  if (serverTotpApiUnavailable) return;
   try {
-    const res = await fetch('/api/auth/totp/logout', {
+    await fetch('/api/auth/totp/logout', {
       method: 'POST',
       credentials: 'include',
       headers: {
         'X-Requested-With': 'WikiWazzimaGiygg',
       },
     });
-    if (res.status === 404 || res.status === 405) {
-      serverTotpApiUnavailable = true;
-    }
   } catch {
     // ignore cookie cleanup failure on offline logout
   }

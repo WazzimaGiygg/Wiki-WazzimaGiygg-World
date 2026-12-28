@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Flag, Scale } from 'lucide-react';
+import { ExternalLink, Flag, Scale, ShieldCheck } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { UCoCPanel } from './admin/UCoCPanel';
 
@@ -24,6 +24,14 @@ export const SpecialReports: React.FC = () => {
             >
               <ExternalLink className="w-3 h-3" />
               <span>Código de Conduta</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToPage('Especial:Governança')}
+              className="px-2.5 py-1 text-[11px] bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded text-emerald-700 dark:text-emerald-300 font-medium inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ShieldCheck className="w-3 h-3" />
+              <span>Governança &amp; Transparência</span>
             </button>
             <button
               type="button"

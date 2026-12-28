@@ -203,6 +203,14 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
     icon: Flag,
   },
   {
+    slug: 'Especial:Governança',
+    title: 'Central de Governança e Transparência',
+    description: 'Histórico público de decisões, sanções revisadas, recursos, pedidos de proteção, COI e participação admin.',
+    group: 'governance',
+    extensionId: 'arbcom-ucoc-governance',
+    icon: ShieldCheck,
+  },
+  {
     slug: 'Especial:Desbloqueio',
     title: 'Pedidos de desbloqueio',
     description: 'Fila de revisões e recursos para contas bloqueadas.',

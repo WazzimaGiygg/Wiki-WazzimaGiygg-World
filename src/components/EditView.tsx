@@ -46,8 +46,16 @@ import {
   PlaySquare,
   Palette,
   Maximize2,
+  Minimize2,
   RotateCcw,
   Download,
+  Undo2,
+  Redo2,
+  AlertTriangle,
+  CornerDownRight,
+  LayoutTemplate,
+  HardDrive,
+  FileText,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { wikitextToFormattedHtml, formattedHtmlToWikitext } from '../core/wikitextFormattedBridge';
@@ -108,6 +116,34 @@ import {
 import { cleanCategoryName } from '../utils/categoryUtils';
 import { OPEN_PAINT_FILE_STORAGE_KEY } from './SpecialImageEditor';
 import { UpdateIdBadge } from './UpdateIdBadge';
+import { DiffViewer } from './editor/DiffViewer';
+import { EditorReferenceDrawer } from './editor/EditorReferenceDrawer';
+import { EditorNoticesDrawer } from './editor/EditorNoticesDrawer';
+import { EditorRedirectPanel } from './editor/EditorRedirectPanel';
+import { EditorStarterTemplatesModal } from './editor/EditorStarterTemplatesModal';
+import { EditorOutlineBar } from './editor/EditorOutlineBar';
+import { EditorFindReplaceBar } from './editor/EditorFindReplaceBar';
+import { EditorAiAssistantPanel } from './editor/EditorAiAssistantPanel';
+import { AI_TASK_LABELS, type AiAssistantTask } from '../types/aiAssistant';
+import { appendAiAssistedTag } from '../utils/aiAssistantUtils';
+import {
+  computeEditorStats,
+  deleteEditorDraft,
+  EditorDraft,
+  FIRESTORE_MAX_PAGE_BYTES,
+  formatBytesCompact,
+  isDraftMeaningfullyDifferent,
+  loadEditorDraft,
+  saveEditorDraft,
+} from '../utils/editorDrafts';
+import {
+  addCategoryToWikitext,
+  buildEnhancedImageSyntax,
+  extractCategoriesFromWikitext,
+  extractRedirectTarget,
+  OutlineHeadingItem,
+  removeCategoryFromWikitext,
+} from '../utils/wikitextHelpers';
 
 interface EditViewProps {
   page: WikiPage | null;
@@ -155,6 +191,9 @@ export const EditView: React.FC<EditViewProps> = ({
   const [recentFiles, setRecentFiles] = useState<WikiFileDoc[]>([]);
   const [selectedFileName, setSelectedFileName] = useState('');
   const [imageCaption, setImageCaption] = useState('');
+  const [imageAlt, setImageAlt] = useState('');
+  const [imageDescription, setImageDescription] = useState('');
+  const [imageStyle, setImageStyle] = useState<'thumb' | 'frame' | 'border' | 'none'>('thumb');
   const [imageAlign, setImageAlign] = useState<'right' | 'left' | 'center' | 'none'>('right');
   const [imageWidth, setImageWidth] = useState('300px');
 
@@ -221,9 +260,18 @@ export const EditView: React.FC<EditViewProps> = ({
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
   const [templateFeedback, setTemplateFeedback] = useState<{ type: 'error' | 'success'; msg: string } | null>(null);
 
-  // Visual toolbar interactive drawers for new editors (Link builder, Table builder, Quick templates, Categories, YouTube, Cheat sheet)
+  // Visual toolbar interactive drawers for editors
   const [activeToolbarDrawer, setActiveToolbarDrawer] = useState<
-    'none' | 'link' | 'table' | 'templates' | 'categories' | 'youtube' | 'cheatsheet'
+    | 'none'
+    | 'link'
+    | 'table'
+    | 'templates'
+    | 'categories'
+    | 'youtube'
+    | 'cheatsheet'
+    | 'refs'
+    | 'notices'
+    | 'redirect'
   >('none');
   const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
   const [youtubeTitleInput, setYoutubeTitleInput] = useState('');
@@ -234,6 +282,7 @@ export const EditView: React.FC<EditViewProps> = ({
   const [categoryDrawerKind, setCategoryDrawerKind] = useState<'all' | 'article' | 'page'>('all');
   const [quickLinkType, setQuickLinkType] = useState<'internal' | 'external'>('internal');
   const [quickLinkTarget, setQuickLinkTarget] = useState('');
+  const [quickLinkSection, setQuickLinkSection] = useState('');
   const [quickLinkLabel, setQuickLinkLabel] = useState('');
   const [quickTableRows, setQuickTableRows] = useState(3);
   const [quickTableCols, setQuickTableCols] = useState(3);
@@ -511,14 +560,24 @@ export const EditView: React.FC<EditViewProps> = ({
     }, 10);
   };
 
-  const buildImageSyntax = (name: string, caption: string, align: string, width: string) => {
-    const clean = name.replace(/^(ficheiro:|file:|imagem:|image:)/i, '').replace(/\s+/g, '_');
-    const parts = [`Ficheiro:${clean}`, 'thumb'];
-    if (align && align !== 'right') parts.push(align);
-    if (width && width !== '300px') parts.push(width);
-    if (caption.trim()) parts.push(caption.trim());
-    return `[[${parts.join('|')}]]\n`;
-  };
+  const buildImageSyntax = (
+    name: string,
+    caption: string,
+    align: 'right' | 'left' | 'center' | 'none',
+    width: string,
+    alt = imageAlt,
+    description = imageDescription,
+    style: 'thumb' | 'frame' | 'border' | 'none' = imageStyle
+  ) =>
+    buildEnhancedImageSyntax({
+      fileName: name,
+      caption,
+      alt,
+      description,
+      align,
+      width,
+      style,
+    });
 
   const handleQuickUploadAndInsert = async () => {
     const isJsonProject = Boolean(uploadPreparedMeta?.isPaintProject);
@@ -741,12 +800,310 @@ export const EditView: React.FC<EditViewProps> = ({
   // Enforce visual-editor extension state
   const effectiveEditorLayout = extVisualEditor ? editorLayout : 'code';
 
+  // Modernized editor UI state: Starter templates, Find/Replace, Focus mode, Drafts, Undo/Redo, Inline [[ autocomplete
+  const draftUserUid = currentUser.uid || 'anon';
+  const [showStarterTemplatesModal, setShowStarterTemplatesModal] = useState(false);
+  const [showFindReplace, setShowFindReplace] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceQuery, setReplaceQuery] = useState('');
+  const [findCaseSensitive, setFindCaseSensitive] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<EditorDraft | null>(null);
+  const [showDraftDiff, setShowDraftDiff] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [draftToast, setDraftToast] = useState<string | null>(null);
+  const [draftQuotaWarning, setDraftQuotaWarning] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const [wikiLinkSuggest, setWikiLinkSuggest] = useState<{
+    query: string;
+    startIdx: number;
+    endIdx: number;
+    items: string[];
+    activeIdx: number;
+  } | null>(null);
+  const lastHistoryPushRef = useRef<number>(0);
+  const lastTrackedContentRef = useRef<string>(content);
+  const draftLoadedForRef = useRef<string | null>(null);
+
+  const editorStats = useMemo(() => computeEditorStats(content), [content]);
+  const currentCategories = useMemo(() => extractCategoriesFromWikitext(content), [content]);
+  const activeRedirect = useMemo(() => extractRedirectTarget(content), [content]);
+  const hasUnsavedChanges = content !== (page?.content ?? '');
+
+  // Track undo history snapshots gracefully without spamming every keystroke
+  React.useEffect(() => {
+    const prev = lastTrackedContentRef.current;
+    if (content === prev) return;
+    const now = Date.now();
+    if (now - lastHistoryPushRef.current > 450 || Math.abs(content.length - prev.length) > 12) {
+      setUndoStack(stack => [...stack.slice(-49), prev]);
+      setRedoStack([]);
+      lastHistoryPushRef.current = now;
+    }
+    lastTrackedContentRef.current = content;
+  }, [content]);
+
+  const handleUndo = () => {
+    if (undoStack.length === 0 || !editPermission.allowed) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack(stack => stack.slice(0, -1));
+    setRedoStack(stack => [...stack.slice(-49), content]);
+    lastTrackedContentRef.current = previous;
+    syncSourceRef.current = 'code';
+    setContent(previous);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0 || !editPermission.allowed) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack(stack => stack.slice(0, -1));
+    setUndoStack(stack => [...stack.slice(-49), content]);
+    lastTrackedContentRef.current = next;
+    syncSourceRef.current = 'code';
+    setContent(next);
+  };
+
+  // Load any saved localStorage draft once per slug/user
+  React.useEffect(() => {
+    const key = `${draftUserUid}::${slug}`;
+    if (draftLoadedForRef.current === key) return;
+    draftLoadedForRef.current = key;
+    const loaded = loadEditorDraft(draftUserUid, slug);
+    if (loaded && isDraftMeaningfullyDifferent(loaded.content, page?.content ?? '')) {
+      setPendingDraft(loaded);
+    } else {
+      setPendingDraft(null);
+    }
+  }, [draftUserUid, slug, page?.content]);
+
+  // Debounced autosave to localStorage (zero Firestore writes)
+  React.useEffect(() => {
+    if (!editPermission.allowed) return;
+    if (pendingDraft) return; // wait until user accepts or discards recovered draft
+    if (content === (page?.content ?? '') && !summary.trim()) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const res = saveEditorDraft({
+        slug,
+        content,
+        summary,
+        isMinor,
+        baseRevisionId: page?.latestRevisionId,
+        userUid: draftUserUid,
+      });
+      if (res.ok && res.savedAt) {
+        setDraftSavedAt(res.savedAt);
+        setDraftQuotaWarning(null);
+      } else if (res.error) {
+        setDraftQuotaWarning(res.error);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [content, summary, isMinor, slug, page?.content, page?.latestRevisionId, draftUserUid, editPermission.allowed, pendingDraft]);
+
+  const handleManualSaveDraft = () => {
+    if (!editPermission.allowed) return;
+    const res = saveEditorDraft({
+      slug,
+      content,
+      summary,
+      isMinor,
+      baseRevisionId: page?.latestRevisionId,
+      userUid: draftUserUid,
+    });
+    if (res.ok && res.savedAt) {
+      setDraftSavedAt(res.savedAt);
+      setDraftQuotaWarning(null);
+      setDraftToast('Rascunho salvo localmente (0 gravações no Firestore).');
+      setTimeout(() => setDraftToast(null), 2600);
+    } else if (res.error) {
+      setDraftQuotaWarning(res.error);
+    }
+  };
+
+  const handleRestoreDraft = () => {
+    if (!pendingDraft) return;
+    syncSourceRef.current = 'code';
+    setContent(pendingDraft.content);
+    setSummary(pendingDraft.summary || '');
+    setIsMinor(Boolean(pendingDraft.isMinor));
+    setDraftSavedAt(pendingDraft.savedAt);
+    setPendingDraft(null);
+    setShowDraftDiff(false);
+    setDraftToast('Rascunho local restaurado.');
+    setTimeout(() => setDraftToast(null), 2600);
+  };
+
+  const handleDiscardDraft = () => {
+    deleteEditorDraft(draftUserUid, slug);
+    setPendingDraft(null);
+    setShowDraftDiff(false);
+    setDraftSavedAt(null);
+  };
+
+  const handleJumpToOutlineLine = (item: OutlineHeadingItem) => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      setEditorLayout('code');
+      setTimeout(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        const lines = el.value.split('\n');
+        let charIdx = 0;
+        for (let i = 0; i < Math.min(item.lineNumber - 1, lines.length); i++) {
+          charIdx += lines[i].length + 1;
+        }
+        el.focus();
+        el.setSelectionRange(charIdx, charIdx + (lines[item.lineNumber - 1]?.length || 0));
+      }, 60);
+      return;
+    }
+    const lines = textarea.value.split('\n');
+    let charIdx = 0;
+    for (let i = 0; i < Math.min(item.lineNumber - 1, lines.length); i++) {
+      charIdx += lines[i].length + 1;
+    }
+    const lineLen = lines[item.lineNumber - 1]?.length || 0;
+    textarea.focus();
+    textarea.setSelectionRange(charIdx, charIdx + lineLen);
+    const ratio = item.lineNumber / Math.max(1, lines.length);
+    textarea.scrollTop = Math.max(0, ratio * textarea.scrollHeight - textarea.clientHeight * 0.25);
+  };
+
+  const updateInlineWikiLinkAutocomplete = (value: string, cursorPos: number) => {
+    const before = value.slice(0, cursorPos);
+    const openIdx = before.lastIndexOf('[[');
+    if (openIdx === -1) {
+      setWikiLinkSuggest(null);
+      return;
+    }
+    const afterOpen = before.slice(openIdx + 2);
+    if (/[\]\n|]/.test(afterOpen) || afterOpen.startsWith(':')) {
+      setWikiLinkSuggest(null);
+      return;
+    }
+    if (afterOpen.length > 48) {
+      setWikiLinkSuggest(null);
+      return;
+    }
+    const q = afterOpen.trim().toLowerCase();
+    const matches = Array.from(existingPageSlugs)
+      .filter(s => !q || s.toLowerCase().includes(q) || s.replace(/_/g, ' ').toLowerCase().includes(q))
+      .slice(0, 7);
+    if (matches.length === 0) {
+      setWikiLinkSuggest(null);
+      return;
+    }
+    setWikiLinkSuggest({
+      query: afterOpen,
+      startIdx: openIdx + 2,
+      endIdx: cursorPos,
+      items: matches,
+      activeIdx: 0,
+    });
+  };
+
+  const applyInlineWikiLinkSuggestion = (targetSlug: string) => {
+    if (!wikiLinkSuggest) return;
+    const label = targetSlug.replace(/_/g, ' ');
+    const closingAlreadyPresent = content.slice(wikiLinkSuggest.endIdx, wikiLinkSuggest.endIdx + 2) === ']]';
+    const insertion = closingAlreadyPresent ? label : `${label}]]`;
+    const nextContent =
+      content.slice(0, wikiLinkSuggest.startIdx) + insertion + content.slice(wikiLinkSuggest.endIdx);
+    const nextCursor = wikiLinkSuggest.startIdx + insertion.length;
+    syncSourceRef.current = 'code';
+    setContent(nextContent);
+    setWikiLinkSuggest(null);
+    setTimeout(() => {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(nextCursor, nextCursor);
+      }
+    }, 10);
+  };
+
+  const handleFindNavigate = (direction: 'next' | 'prev') => {
+    const textarea = textareaRef.current;
+    if (!textarea || !findQuery) return;
+    const haystack = findCaseSensitive ? content : content.toLowerCase();
+    const needle = findCaseSensitive ? findQuery : findQuery.toLowerCase();
+    let idx = -1;
+    if (direction === 'next') {
+      idx = haystack.indexOf(needle, textarea.selectionEnd);
+      if (idx === -1) idx = haystack.indexOf(needle, 0);
+    } else {
+      const searchFrom = Math.max(0, textarea.selectionStart - 1);
+      idx = haystack.lastIndexOf(needle, searchFrom);
+      if (idx === -1) idx = haystack.lastIndexOf(needle);
+    }
+    if (idx !== -1) {
+      textarea.focus();
+      textarea.setSelectionRange(idx, idx + findQuery.length);
+      const linesBefore = content.slice(0, idx).split('\n').length;
+      const totalLines = Math.max(1, content.split('\n').length);
+      textarea.scrollTop = Math.max(0, (linesBefore / totalLines) * textarea.scrollHeight - textarea.clientHeight * 0.3);
+    }
+  };
+
+  const handleReplaceOne = () => {
+    const textarea = textareaRef.current;
+    if (!textarea || !findQuery || !editPermission.allowed) return;
+    const sel = content.slice(textarea.selectionStart, textarea.selectionEnd);
+    const matchesSel = findCaseSensitive
+      ? sel === findQuery
+      : sel.toLowerCase() === findQuery.toLowerCase();
+    if (matchesSel) {
+      const next =
+        content.slice(0, textarea.selectionStart) +
+        replaceQuery +
+        content.slice(textarea.selectionEnd);
+      const nextEnd = textarea.selectionStart + replaceQuery.length;
+      syncSourceRef.current = 'code';
+      setContent(next);
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(textarea.selectionStart, nextEnd);
+      }, 10);
+    } else {
+      handleFindNavigate('next');
+    }
+  };
+
+  const handleReplaceAll = () => {
+    if (!findQuery || !editPermission.allowed) return;
+    const flags = findCaseSensitive ? 'g' : 'gi';
+    const escaped = findQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, flags);
+    syncSourceRef.current = 'code';
+    setContent(prev => prev.replace(regex, replaceQuery));
+  };
+
   // Google Search Grounding research state
   const [showResearchPanel, setShowResearchPanel] = useState(false);
   const [researchQuery, setResearchQuery] = useState(() => page?.title || slug.replace(/_/g, ' '));
   const [researchLoading, setResearchLoading] = useState(false);
   const [researchError, setResearchError] = useState<string | null>(null);
   const [researchResult, setResearchResult] = useState<SearchGroundingResult | null>(null);
+
+  // Gemini AI Editorial Assistant state (human review required, never auto-publishes)
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
+  const [aiAssistedTasks, setAiAssistedTasks] = useState<AiAssistantTask[]>([]);
+  const availableCategoryNames = useMemo(
+    () => DEFAULT_CATEGORY_DEFINITIONS.map(c => c.name),
+    []
+  );
+  const recordAiAssistance = (task: AiAssistantTask) => {
+    setAiAssistedTasks(prev => {
+      const next = prev.includes(task) ? prev : [...prev, task];
+      setSummary(cur =>
+        appendAiAssistedTag(cur || (page ? 'Edição de conteúdo' : 'Criação inicial da página'), next)
+      );
+      return next;
+    });
+  };
 
   const handleRunResearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1118,17 +1475,64 @@ export const EditView: React.FC<EditViewProps> = ({
 
   const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (!editPermission.allowed) return;
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+
+    // Inline [[ autocomplete keyboard controls
+    if (wikiLinkSuggest) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setWikiLinkSuggest(prev =>
+          prev ? { ...prev, activeIdx: (prev.activeIdx + 1) % prev.items.length } : null
+        );
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setWikiLinkSuggest(prev =>
+          prev
+            ? { ...prev, activeIdx: (prev.activeIdx - 1 + prev.items.length) % prev.items.length }
+            : null
+        );
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        applyInlineWikiLinkSuggestion(wikiLinkSuggest.items[wikiLinkSuggest.activeIdx]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setWikiLinkSuggest(null);
+        return;
+      }
+    }
+
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const key = e.key.toLowerCase();
-      if (key === 'b') {
+      if (!e.shiftKey && key === 'b') {
         e.preventDefault();
         insertSyntax("'''", "'''", 'texto em negrito');
-      } else if (key === 'i') {
+      } else if (!e.shiftKey && key === 'i') {
         e.preventDefault();
         insertSyntax("''", "''", 'texto em itálico');
-      } else if (key === 'k') {
+      } else if (!e.shiftKey && key === 'k') {
         e.preventDefault();
         setActiveToolbarDrawer(prev => (prev === 'link' ? 'none' : 'link'));
+      } else if (!e.shiftKey && key === 'f') {
+        e.preventDefault();
+        setShowFindReplace(true);
+      } else if (!e.shiftKey && key === 'h') {
+        e.preventDefault();
+        setShowFindReplace(true);
+      } else if (!e.shiftKey && key === 's') {
+        e.preventDefault();
+        handleManualSaveDraft();
+      } else if (key === 'z' && !e.shiftKey && undoStack.length > 0) {
+        e.preventDefault();
+        handleUndo();
+      } else if ((key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)) {
+        if (redoStack.length > 0) {
+          e.preventDefault();
+          handleRedo();
+        }
       }
     }
   };
@@ -1143,16 +1547,18 @@ export const EditView: React.FC<EditViewProps> = ({
 
   const builtQuickLinkSyntax = useMemo(() => {
     const target = quickLinkTarget.trim();
+    const section = quickLinkSection.trim().replace(/^#/, '');
     const label = quickLinkLabel.trim();
     if (quickLinkType === 'internal') {
       const safeTarget = target || 'Página_principal';
+      const fullTarget = section ? `${safeTarget}#${section}` : safeTarget;
       return label && label !== safeTarget.replace(/_/g, ' ')
-        ? `[[${safeTarget}|${label}]]`
-        : `[[${safeTarget}]]`;
+        ? `[[${fullTarget}|${label}]]`
+        : `[[${fullTarget}]]`;
     }
     const safeUrl = target || 'https://wikiwazzimagiygg.wazzimagiygg.com';
     return label ? `[${safeUrl} ${label}]` : `[${safeUrl} Título do Link]`;
-  }, [quickLinkType, quickLinkTarget, quickLinkLabel]);
+  }, [quickLinkType, quickLinkTarget, quickLinkSection, quickLinkLabel]);
 
   const builtQuickTableSyntax = useMemo(() => {
     const cols = Math.max(1, Math.min(8, quickTableCols));
@@ -1206,13 +1612,18 @@ export const EditView: React.FC<EditViewProps> = ({
         setContent(finalContent);
       }
 
+      const baseSummary = summary || (page ? 'Edição de conteúdo' : 'Criação inicial da página');
+      const taggedSummary =
+        aiAssistedTasks.length > 0 ? appendAiAssistedTag(baseSummary, aiAssistedTasks) : baseSummary;
+      const finalSummary = opts.ignoredSpam
+        ? `${taggedSummary} [Alerta anti-spam ignorado: ${SPAM_BOTS_UPDATE_ID}]`.slice(0, 500)
+        : taggedSummary;
+
       const saved = await savePage({
         slug,
         title: opts.pageTitle,
         content: finalContent,
-        summary: opts.ignoredSpam
-          ? `${summary || (page ? 'Edição de conteúdo' : 'Criação inicial da página')} [Alerta anti-spam ignorado: ${SPAM_BOTS_UPDATE_ID}]`
-          : summary || (page ? 'Edição de conteúdo' : 'Criação inicial da página'),
+        summary: finalSummary,
         author: currentUser.username,
         authorId: currentUser.uid,
         minorEdit: isMinor,
@@ -1295,6 +1706,9 @@ export const EditView: React.FC<EditViewProps> = ({
         }
       }
 
+      deleteEditorDraft(draftUserUid, slug);
+      setPendingDraft(null);
+      setDraftSavedAt(null);
       setSpamAlertDraft(null);
       onSaved(finalPage);
     } catch (err: any) {
@@ -1317,6 +1731,16 @@ export const EditView: React.FC<EditViewProps> = ({
     }
     if (!content.trim()) {
       setErrorMessage('O conteúdo da página não pode estar vazio.');
+      return;
+    }
+    if (editorStats.isOverLimit) {
+      setErrorMessage(
+        `A página excede o limite de armazenamento seguro do plano Spark (${formatBytesCompact(editorStats.bytes)} / ${formatBytesCompact(FIRESTORE_MAX_PAGE_BYTES)}). Reduza o texto ou divida em subpáginas antes de publicar.`
+      );
+      return;
+    }
+    if (page && content === page.content) {
+      setErrorMessage('Nenhuma alteração detectada em relação à versão já publicada (economizando gravações no Firestore).');
       return;
     }
 
@@ -1364,7 +1788,13 @@ export const EditView: React.FC<EditViewProps> = ({
   ];
 
   return (
-    <div className="py-2">
+    <div
+      className={
+        focusMode
+          ? 'fixed inset-0 z-40 overflow-y-auto bg-white dark:bg-[#10141d] px-3 sm:px-6 py-4'
+          : 'py-2'
+      }
+    >
       {/* Title */}
       <div className="border-b border-[#a2a9b1] dark:border-gray-700 pb-2 mb-3">
         <h1 className="text-2xl font-serif text-gray-900 dark:text-gray-100 flex items-center gap-2">
@@ -1444,8 +1874,112 @@ export const EditView: React.FC<EditViewProps> = ({
       )}
 
       {errorMessage && (
-        <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 rounded text-xs text-red-700 dark:text-red-300">
+        <div className="mb-3 p-3 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 rounded text-xs text-red-700 dark:text-red-300">
           {errorMessage}
+        </div>
+      )}
+
+      {draftToast && (
+        <div className="mb-3 px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 rounded text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5">
+            <HardDrive className="w-3.5 h-3.5 shrink-0" />
+            <span>{draftToast}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setDraftToast(null)}
+            className="text-emerald-700 dark:text-emerald-300 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {draftQuotaWarning && (
+        <div className="mb-3 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded text-xs text-amber-800 dark:text-amber-200">
+          {draftQuotaWarning}
+        </div>
+      )}
+
+      {/* Local Draft Recovery Banner */}
+      {pendingDraft && editPermission.allowed && (
+        <div className="mb-3 p-3 bg-blue-50/80 dark:bg-blue-950/35 border border-blue-300 dark:border-blue-800 rounded text-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-start gap-2 text-blue-950 dark:text-blue-100">
+              <HardDrive className="w-4 h-4 text-[#0645ad] dark:text-[#6ba4ff] mt-0.5 shrink-0" />
+              <div>
+                <div className="font-semibold">
+                  Rascunho local encontrado ({new Date(pendingDraft.savedAt).toLocaleString('pt-BR')})
+                </div>
+                <p className="text-[11px] text-blue-800 dark:text-blue-300">
+                  Salvo apenas neste navegador ({formatBytesCompact(pendingDraft.byteSize)}), sem consumir gravações do Firestore.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleRestoreDraft}
+                className="px-2.5 py-1 bg-[#3366cc] hover:bg-[#254b99] text-white rounded font-medium cursor-pointer"
+              >
+                Restaurar rascunho
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDraftDiff(prev => !prev)}
+                className="px-2.5 py-1 bg-white dark:bg-gray-900 border border-blue-300 dark:border-blue-700 text-[#0645ad] dark:text-[#6ba4ff] rounded font-medium cursor-pointer"
+              >
+                {showDraftDiff ? 'Ocultar diff' : 'Ver diff'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="px-2.5 py-1 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
+          {showDraftDiff && (
+            <div className="pt-2 border-t border-blue-200 dark:border-blue-800/70">
+              <DiffViewer
+                oldText={page?.content || ''}
+                newText={pendingDraft.content}
+                oldLabel="Versão publicada"
+                newLabel="Rascunho local"
+                rows={computeRevisionDiff(page?.content || '', pendingDraft.content)}
+                existingPageSlugs={existingPageSlugs}
+                pageTitle={page?.title || slug.replace(/_/g, ' ')}
+                pageSlug={slug}
+                disabledExtensionIds={disabledExtensionIds}
+                defaultMode="unified"
+                compact
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Active Redirect Indicator */}
+      {activeRedirect && (
+        <div className="mb-3 px-3 py-2 bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-300 dark:border-indigo-800 rounded text-xs flex flex-wrap items-center justify-between gap-2 text-indigo-950 dark:text-indigo-200">
+          <span className="flex items-center gap-1.5">
+            <CornerDownRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>
+              Esta página está configurada como <strong>redirecionamento</strong> para{' '}
+              <code className="px-1.5 py-0.5 rounded bg-white dark:bg-gray-900 border border-indigo-200 dark:border-indigo-800 font-mono text-[11px]">
+                {activeRedirect.slug.replace(/_/g, ' ')}
+                {activeRedirect.section ? `#${activeRedirect.section}` : ''}
+              </code>
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveToolbarDrawer('redirect')}
+            className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
+          >
+            Editar / Remover →
+          </button>
         </div>
       )}
 
@@ -1501,14 +2035,92 @@ export const EditView: React.FC<EditViewProps> = ({
           )}
         </div>
 
-        <span className="text-[10px] text-gray-500 dark:text-gray-400">
-          {effectiveEditorLayout === 'split'
-            ? 'Edite no código ou no texto formatado com sincronização instantânea'
-            : effectiveEditorLayout === 'formatted'
-            ? 'Edição visual formatada sincronizada com o wikitexto'
-            : 'Edição pura em código-fonte wikitexto'}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {editPermission.allowed && (
+            <>
+              <button
+                type="button"
+                disabled={undoStack.length === 0}
+                onClick={handleUndo}
+                className="p-1 rounded bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 cursor-pointer"
+                title="Desfazer (Ctrl+Z)"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={redoStack.length === 0}
+                onClick={handleRedo}
+                className="p-1 rounded bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 cursor-pointer"
+                title="Refazer (Ctrl+Y)"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFindReplace(prev => !prev)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium cursor-pointer ${
+                  showFindReplace
+                    ? 'bg-blue-100 dark:bg-blue-950/70 text-[#0645ad] dark:text-[#6ba4ff] border-blue-400'
+                    : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
+                }`}
+                title="Localizar e substituir (Ctrl+F / Ctrl+H)"
+              >
+                <Search className="w-3 h-3" />
+                <span className="hidden sm:inline">Localizar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowStarterTemplatesModal(true)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-[11px] font-medium cursor-pointer"
+                title="Inserir modelo estruturado de artigo"
+              >
+                <LayoutTemplate className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                <span className="hidden sm:inline">Modelos</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleManualSaveDraft}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-[11px] font-medium cursor-pointer"
+                title="Salvar rascunho neste navegador agora (Ctrl+S)"
+              >
+                <HardDrive className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <span className="hidden md:inline">Rascunho</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setFocusMode(prev => !prev)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-[11px] font-medium cursor-pointer"
+            title={focusMode ? 'Sair do modo foco' : 'Abrir modo foco em tela cheia'}
+          >
+            {focusMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+            <span className="hidden md:inline">{focusMode ? 'Sair foco' : 'Foco'}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Live Automatic Table of Contents Outline */}
+      <EditorOutlineBar wikitext={content} onJumpToLine={handleJumpToOutlineLine} />
+
+      {/* Find & Replace Bar */}
+      {showFindReplace && (
+        <EditorFindReplaceBar
+          content={content}
+          findQuery={findQuery}
+          replaceQuery={replaceQuery}
+          caseSensitive={findCaseSensitive}
+          onChangeFind={setFindQuery}
+          onChangeReplace={setReplaceQuery}
+          onToggleCase={() => setFindCaseSensitive(v => !v)}
+          onFindNext={handleFindNavigate}
+          onReplaceOne={handleReplaceOne}
+          onReplaceAll={handleReplaceAll}
+          onClose={() => setShowFindReplace(false)}
+          canEdit={editPermission.allowed}
+        />
+      )}
 
       {/* Visual Wikitext Editor Toolbar (guarded by wiki-editor extension) */}
       {extWikiEditor && (
@@ -1704,24 +2316,51 @@ export const EditView: React.FC<EditViewProps> = ({
               <button
                 type="button"
                 disabled={!editPermission.allowed}
-                onClick={() => insertSyntax('<ref>', '</ref>', 'Referência bibliográfica ou link')}
-                className="px-2 py-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-serif font-bold text-xs disabled:opacity-40 cursor-pointer"
-                title="Inserir nota de rodapé (<ref>...</ref>)"
+                onClick={() => setActiveToolbarDrawer(prev => (prev === 'refs' ? 'none' : 'refs'))}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium cursor-pointer disabled:opacity-40 transition-colors ${
+                  activeToolbarDrawer === 'refs'
+                    ? 'bg-blue-100 dark:bg-blue-950/70 text-[#0645ad] dark:text-[#6ba4ff] border-blue-400 dark:border-blue-700'
+                    : 'bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600'
+                }`}
+                title="Inserir referências, citações estruturadas e notas de rodapé"
               >
-                [ref]
-              </button>
-
-              <button
-                type="button"
-                disabled={!editPermission.allowed}
-                onClick={() => insertSyntax('\n== Referências ==\n<references />\n')}
-                className="px-2 py-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-mono text-[11px] disabled:opacity-40 cursor-pointer"
-                title="Inserir lista de referências (<references />)"
-              >
-                &lt;refs/&gt;
+                <BookOpen className="w-3.5 h-3.5 text-[#0645ad] dark:text-[#6ba4ff]" />
+                <span>Citações / Notas</span>
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
             </>
           )}
+
+          <button
+            type="button"
+            disabled={!editPermission.allowed}
+            onClick={() => setActiveToolbarDrawer(prev => (prev === 'notices' ? 'none' : 'notices'))}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium cursor-pointer disabled:opacity-40 transition-colors ${
+              activeToolbarDrawer === 'notices'
+                ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+                : 'bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600'
+            }`}
+            title="Inserir aviso editorial (esboço, carece de fontes, revisão, desambiguação...)"
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span className="hidden sm:inline">Avisos</span>
+            <ChevronDown className="w-3 h-3 opacity-70" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!editPermission.allowed}
+            onClick={() => setActiveToolbarDrawer(prev => (prev === 'redirect' ? 'none' : 'redirect'))}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium cursor-pointer disabled:opacity-40 transition-colors ${
+              activeToolbarDrawer === 'redirect' || activeRedirect
+                ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-900 dark:text-indigo-200 border-indigo-400 dark:border-indigo-700'
+                : 'bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 border-gray-300 dark:border-gray-600'
+            }`}
+            title="Configurar ou remover redirecionamento (#REDIRECIONAMENTO [[Página]])"
+          >
+            <CornerDownRight className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span className="hidden md:inline">Redirecionar</span>
+          </button>
 
           {extSyntaxHighlight && (
             <button
@@ -1868,6 +2507,27 @@ export const EditView: React.FC<EditViewProps> = ({
               <span className="hidden md:inline">Fontes Google</span>
             </button>
           )}
+
+          {editPermission.allowed && !currentUser.isAnonymous && (
+            <button
+              type="button"
+              onClick={() => setShowAiAssistant(prev => !prev)}
+              className={`px-2 py-1 rounded flex items-center gap-1.5 cursor-pointer transition-colors text-xs font-medium border ${
+                showAiAssistant
+                  ? 'bg-indigo-600 text-white border-indigo-700'
+                  : 'bg-white dark:bg-gray-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+              }`}
+              title="Abrir Assistente Editorial de IA (revisão humana obrigatória)"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Assistente IA</span>
+              {aiAssistedTasks.length > 0 && (
+                <span className="px-1 rounded-sm bg-amber-100 text-amber-900 text-[10px] font-bold">
+                  {aiAssistedTasks.length}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Interactive Drawer: YouTube Player Template (WZW.14.C.111610.7EA) */}
@@ -1999,7 +2659,7 @@ export const EditView: React.FC<EditViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
                 <label className="block text-[11px] font-medium text-gray-700 dark:text-gray-300 mb-0.5">
                   {quickLinkType === 'internal' ? 'Nome ou Slug da Página no Wiki' : 'URL Externa Completa'}
@@ -2016,7 +2676,21 @@ export const EditView: React.FC<EditViewProps> = ({
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded text-xs"
                 />
               </div>
-              <div>
+              {quickLinkType === 'internal' && (
+                <div>
+                  <label className="block text-[11px] font-medium text-gray-700 dark:text-gray-300 mb-0.5">
+                    Seção / âncora (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={quickLinkSection}
+                    onChange={e => setQuickLinkSection(e.target.value)}
+                    placeholder="Ex: História"
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded text-xs"
+                  />
+                </div>
+              )}
+              <div className={quickLinkType === 'external' ? 'sm:col-span-2' : ''}>
                 <label className="block text-[11px] font-medium text-gray-700 dark:text-gray-300 mb-0.5">
                   Texto Exibido ao Leitor (opcional)
                 </label>
@@ -2055,6 +2729,7 @@ export const EditView: React.FC<EditViewProps> = ({
                 onClick={() => {
                   insertRawText(builtQuickLinkSyntax);
                   setQuickLinkTarget('');
+                  setQuickLinkSection('');
                   setQuickLinkLabel('');
                   setActiveToolbarDrawer('none');
                 }}
@@ -2456,11 +3131,35 @@ export const EditView: React.FC<EditViewProps> = ({
               </div>
             </div>
 
+            {/* Currently attached categories in article */}
+            {currentCategories.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 p-2 rounded bg-white/80 dark:bg-gray-900/80 border border-emerald-200 dark:border-emerald-800/70">
+                <span className="text-[10px] font-semibold text-emerald-900 dark:text-emerald-200 mr-1">
+                  Ativas no artigo ({currentCategories.length}):
+                </span>
+                {currentCategories.map(catName => (
+                  <button
+                    key={catName}
+                    type="button"
+                    onClick={() => {
+                      syncSourceRef.current = 'code';
+                      setContent(prev => removeCategoryFromWikitext(prev, catName));
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-700 hover:bg-red-700 text-white text-[10px] font-medium cursor-pointer transition-colors"
+                    title="Clique para remover esta categoria do artigo"
+                  >
+                    <span>{catName}</span>
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pt-0.5">
               {availableCategoriesForDrawer.map(cat => {
-                const escaped = cat.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s_]+');
-                const catRegex = new RegExp(`\\[\\[\\s*(?:Categoria|Category)\\s*:\\s*${escaped}\\s*(?:\\|[^\\]]*)?\\]\\]`, 'i');
-                const alreadyInContent = catRegex.test(content);
+                const alreadyInContent = currentCategories.some(
+                  c => c.toLowerCase().replace(/_/g, ' ') === cat.name.toLowerCase().replace(/_/g, ' ')
+                );
                 return (
                   <button
                     key={cat.name}
@@ -2469,13 +3168,9 @@ export const EditView: React.FC<EditViewProps> = ({
                     onClick={() => {
                       syncSourceRef.current = 'code';
                       if (!alreadyInContent) {
-                        setContent(prev => {
-                          const prefix = prev.endsWith('\n') || prev.length === 0 ? '' : '\n';
-                          return `${prev}${prefix}[[Categoria:${cat.name}]]`;
-                        });
+                        setContent(prev => addCategoryToWikitext(prev, cat.name));
                       } else {
-                        const removeRegex = new RegExp(`\\n?\\[\\[\\s*(?:Categoria|Category)\\s*:\\s*${escaped}\\s*(?:\\|[^\\]]*)?\\]\\]`, 'gi');
-                        setContent(prev => prev.replace(removeRegex, '').replace(/\n{3,}/g, '\n\n').trimEnd());
+                        setContent(prev => removeCategoryFromWikitext(prev, cat.name));
                       }
                     }}
                     className={`px-2 py-1 rounded border text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors ${
@@ -2533,7 +3228,73 @@ export const EditView: React.FC<EditViewProps> = ({
             </div>
           </div>
         )}
+        {/* Interactive Drawer: Citations & Footnotes */}
+        {activeToolbarDrawer === 'refs' && editPermission.allowed && (
+          <EditorReferenceDrawer
+            wikitext={content}
+            onInsert={snippet => {
+              insertRawText(snippet);
+            }}
+            onClose={() => setActiveToolbarDrawer('none')}
+          />
+        )}
+
+        {/* Interactive Drawer: Editorial Notices */}
+        {activeToolbarDrawer === 'notices' && editPermission.allowed && (
+          <EditorNoticesDrawer
+            existingPageSlugs={existingPageSlugs}
+            onInsert={snippet => {
+              syncSourceRef.current = 'code';
+              setContent(prev => {
+                const cleanPrev = prev.trimStart();
+                return `${snippet}${cleanPrev}`;
+              });
+              setActiveToolbarDrawer('none');
+            }}
+            onClose={() => setActiveToolbarDrawer('none')}
+          />
+        )}
+
+        {/* Interactive Drawer: Redirect Manager */}
+        {activeToolbarDrawer === 'redirect' && editPermission.allowed && (
+          <EditorRedirectPanel
+            currentSlug={slug}
+            wikitext={content}
+            existingPageSlugs={existingPageSlugs}
+            onApply={(nextWikitext, suggestedSummary) => {
+              syncSourceRef.current = 'code';
+              setContent(nextWikitext);
+              if (suggestedSummary && !summary.trim()) {
+                setSummary(suggestedSummary);
+              }
+              setActiveToolbarDrawer('none');
+            }}
+            onClose={() => setActiveToolbarDrawer('none')}
+          />
+        )}
       </div>
+      )}
+
+      {/* Gemini Editorial AI Assistant Panel */}
+      {showAiAssistant && editPermission.allowed && !currentUser.isAnonymous && (
+        <EditorAiAssistantPanel
+          articleTitle={page?.title || slug.replace(/_/g, ' ')}
+          currentSlug={slug}
+          wikitext={content}
+          existingPageSlugs={existingPageSlugs}
+          existingCategories={availableCategoryNames}
+          onApplyContent={(nextWikitext, task) => {
+            syncSourceRef.current = 'code';
+            setContent(nextWikitext);
+            recordAiAssistance(task);
+          }}
+          onInsertSnippet={(snippet, task) => {
+            syncSourceRef.current = 'code';
+            insertRawText(snippet);
+            recordAiAssistance(task);
+          }}
+          onClose={() => setShowAiAssistant(false)}
+        />
       )}
 
       {/* Google Search Grounding Research Drawer */}
@@ -2648,26 +3409,60 @@ export const EditView: React.FC<EditViewProps> = ({
               </div>
             )}
 
-            <textarea
-              ref={textareaRef}
-              value={content}
-              onFocus={() => {
-                lastFocusedPaneRef.current = 'code';
-              }}
-              onChange={e => {
-                syncSourceRef.current = 'code';
-                setContent(e.target.value);
-              }}
-              onKeyDown={handleTextareaKeyDown}
-              rows={effectiveEditorLayout === 'split' ? 22 : 18}
-              readOnly={!editPermission.allowed}
-              className={`w-full flex-1 min-h-[420px] p-3 font-mono text-xs sm:text-sm resize-y leading-relaxed shadow-inner ${
-                !editPermission.allowed
-                  ? 'bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-300 cursor-not-allowed select-text'
-                  : 'bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-1 focus:ring-inset focus:ring-[#3366cc]'
-              }`}
-              placeholder="Digite o conteúdo do artigo em wikitexto..."
-            />
+            <div className="relative flex-1 flex flex-col">
+              <textarea
+                ref={textareaRef}
+                value={content}
+                onFocus={() => {
+                  lastFocusedPaneRef.current = 'code';
+                }}
+                onChange={e => {
+                  syncSourceRef.current = 'code';
+                  setContent(e.target.value);
+                  updateInlineWikiLinkAutocomplete(e.target.value, e.target.selectionStart ?? e.target.value.length);
+                }}
+                onBlur={() => {
+                  setTimeout(() => setWikiLinkSuggest(null), 150);
+                }}
+                onKeyDown={handleTextareaKeyDown}
+                rows={effectiveEditorLayout === 'split' ? 22 : 18}
+                readOnly={!editPermission.allowed}
+                className={`w-full flex-1 min-h-[420px] p-3 font-mono text-xs sm:text-sm resize-y leading-relaxed shadow-inner ${
+                  !editPermission.allowed
+                    ? 'bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-300 cursor-not-allowed select-text'
+                    : 'bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-1 focus:ring-inset focus:ring-[#3366cc]'
+                }`}
+                placeholder="Digite o conteúdo do artigo em wikitexto... (digite [[ para autocompletar links internos)"
+              />
+              {wikiLinkSuggest && editPermission.allowed && (
+                <div className="absolute left-3 bottom-3 z-20 w-72 max-w-[calc(100%-1.5rem)] rounded border border-[#a2a9b1] dark:border-gray-600 bg-white dark:bg-gray-900 shadow-lg overflow-hidden text-xs">
+                  <div className="px-2.5 py-1 bg-[#f8f9fa] dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 text-[10px] font-semibold text-gray-600 dark:text-gray-300 flex items-center justify-between">
+                    <span>Autocompletar link [[...]]</span>
+                    <span className="font-mono text-gray-400">↑↓ Enter</span>
+                  </div>
+                  <ul className="max-h-44 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800">
+                    {wikiLinkSuggest.items.map((slugItem, idx) => (
+                      <li key={slugItem}>
+                        <button
+                          type="button"
+                          onMouseDown={e => {
+                            e.preventDefault();
+                            applyInlineWikiLinkSuggestion(slugItem);
+                          }}
+                          className={`w-full px-2.5 py-1.5 text-left truncate cursor-pointer ${
+                            idx === wikiLinkSuggest.activeIdx
+                              ? 'bg-[#3366cc] text-white'
+                              : 'text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-50 dark:hover:bg-blue-950/50'
+                          }`}
+                        >
+                          {slugItem.replace(/_/g, ' ')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -2726,6 +3521,24 @@ export const EditView: React.FC<EditViewProps> = ({
               />
             ) : (
               <div className="flex-1 p-4 overflow-y-auto max-h-[580px] space-y-4">
+                {formattedPreviewResult && formattedPreviewResult.toc.length >= 2 && (
+                  <div className="p-2.5 bg-[#f8f9fa] dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs inline-block min-w-[220px]">
+                    <div className="font-semibold text-gray-800 dark:text-gray-200 mb-1">Índice</div>
+                    <ol className="space-y-0.5 text-[11px] text-[#0645ad] dark:text-[#6ba4ff]">
+                      {formattedPreviewResult.toc.map(item => (
+                        <li
+                          key={item.id}
+                          className={
+                            item.level >= 5 ? 'pl-9' : item.level === 4 ? 'pl-6' : item.level === 3 ? 'pl-3' : ''
+                          }
+                        >
+                          <span className="text-gray-500 mr-1">{item.number}</span>
+                          <span>{item.text}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
                 <div
                   className="mw-body-content leading-relaxed text-gray-800 dark:text-gray-200"
                   dangerouslySetInnerHTML={{ __html: formattedPreviewResult?.html || '' }}
@@ -2754,6 +3567,76 @@ export const EditView: React.FC<EditViewProps> = ({
         )}
       </div>
 
+      {/* Live Editor Status & Firebase Spark Quota Bar */}
+      <div className="mt-1.5 px-3 py-1.5 rounded border border-gray-200 dark:border-gray-800 bg-[#f8f9fa] dark:bg-gray-900/70 text-[11px] text-gray-600 dark:text-gray-400 flex flex-wrap items-center justify-between gap-2 tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            <strong className="text-gray-800 dark:text-gray-200">{editorStats.words}</strong> palavras
+          </span>
+          <span>
+            <strong className="text-gray-800 dark:text-gray-200">{editorStats.lines}</strong> linhas
+          </span>
+          <span>
+            <strong className="text-gray-800 dark:text-gray-200">{editorStats.sections}</strong> seções
+          </span>
+          <span>
+            <strong className="text-gray-800 dark:text-gray-200">{editorStats.referencesCount}</strong> refs
+          </span>
+          <span>
+            <strong className="text-gray-800 dark:text-gray-200">{editorStats.footnotesCount}</strong> notas
+          </span>
+          <span>
+            <strong className="text-gray-800 dark:text-gray-200">{editorStats.categoriesCount}</strong> cats
+          </span>
+          <span>
+            <strong className="text-gray-800 dark:text-gray-200">{editorStats.imagesCount}</strong> imagens
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {draftSavedAt ? (
+            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+              <FileText className="w-3 h-3" />
+              Rascunho salvo localmente às{' '}
+              {new Date(draftSavedAt).toLocaleTimeString('pt-BR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+          ) : hasUnsavedChanges ? (
+            <span className="text-amber-700 dark:text-amber-400">Alterações não publicadas</span>
+          ) : (
+            <span className="text-gray-500">Sem alterações</span>
+          )}
+
+          <div className="flex items-center gap-1.5" title="Limite seguro por página no plano Firebase Spark (500 KB)">
+            <span
+              className={`font-mono ${
+                editorStats.isOverLimit
+                  ? 'text-red-600 dark:text-red-400 font-bold'
+                  : editorStats.isNearLimit
+                  ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                  : ''
+              }`}
+            >
+              {formatBytesCompact(editorStats.bytes)} / {formatBytesCompact(FIRESTORE_MAX_PAGE_BYTES)}
+            </span>
+            <progress
+              max={100}
+              value={Math.min(100, Math.round(editorStats.percentOfLimit))}
+              className={`w-16 h-1.5 rounded-full overflow-hidden appearance-none [&::-webkit-progress-bar]:bg-gray-200 dark:[&::-webkit-progress-bar]:bg-gray-700 [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-value]:rounded-full [&::-moz-progress-bar]:rounded-full ${
+                editorStats.isOverLimit
+                  ? '[&::-webkit-progress-value]:bg-red-600 [&::-moz-progress-bar]:bg-red-600'
+                  : editorStats.isNearLimit
+                  ? '[&::-webkit-progress-value]:bg-amber-500 [&::-moz-progress-bar]:bg-amber-500'
+                  : '[&::-webkit-progress-value]:bg-emerald-600 [&::-moz-progress-bar]:bg-emerald-600'
+              }`}
+              aria-label="Uso do limite seguro de página do Firebase Spark"
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Edit Summary & Options Box */}
       <div className="mt-3 p-3 bg-[#f8f9fa] dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs space-y-3">
         <div>
@@ -2773,6 +3656,27 @@ export const EditView: React.FC<EditViewProps> = ({
             maxLength={250}
             className="w-full p-2 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded text-xs disabled:opacity-50"
           />
+
+          {/* Transparent AI assistance notice */}
+          {aiAssistedTasks.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-[11px] text-indigo-900 dark:text-indigo-200">
+              <span>
+                <strong>Edição assistida por IA:</strong>{' '}
+                {aiAssistedTasks.map(t => AI_TASK_LABELS[t]).join(', ')}. O registro será mantido no
+                histórico da revisão — revise fatos e fontes antes de publicar.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAiAssistedTasks([]);
+                  setSummary(prev => prev.replace(/\s*\[Assistido por IA:[^\]]*\]/gi, '').trim());
+                }}
+                className="text-[10px] underline hover:opacity-80 cursor-pointer shrink-0"
+              >
+                Remover marcação
+              </button>
+            </div>
+          )}
 
           {/* Quick preset buttons */}
           {editPermission.allowed && (
@@ -2908,11 +3812,30 @@ export const EditView: React.FC<EditViewProps> = ({
             <button
               type="button"
               onClick={() => setActivePreview('none')}
-              className="text-gray-400 hover:text-gray-600"
+              className="text-gray-400 hover:text-gray-600 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {livePreview.toc.length >= 2 && (
+            <div className="mb-4 p-3 bg-[#f8f9fa] dark:bg-gray-950 border border-[#a2a9b1] dark:border-gray-700 rounded text-xs inline-block min-w-[240px]">
+              <div className="font-semibold text-gray-800 dark:text-gray-200 mb-1.5">Índice automático</div>
+              <ol className="space-y-0.5 text-[11px] text-[#0645ad] dark:text-[#6ba4ff]">
+                {livePreview.toc.map(item => (
+                  <li
+                    key={item.id}
+                    className={
+                      item.level >= 4 ? 'pl-6' : item.level === 3 ? 'pl-3' : ''
+                    }
+                  >
+                    <span className="text-gray-500 mr-1 tabular-nums">{item.number}</span>
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
 
           <div
             className="mw-body-content min-h-[150px] leading-relaxed text-gray-800 dark:text-gray-200"
@@ -2941,85 +3864,32 @@ export const EditView: React.FC<EditViewProps> = ({
 
       {/* Live Diff Preview Section */}
       {activePreview === 'diff' && (
-        <div className="mt-6 p-4 rounded border-2 border-dashed border-emerald-500/40 bg-white dark:bg-gray-900 shadow-sm">
-          <div className="flex items-center justify-between pb-2 mb-3 border-b border-gray-200 dark:border-gray-800 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+        <div className="mt-6 p-4 rounded border-2 border-dashed border-emerald-500/40 bg-white dark:bg-gray-900 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-gray-200 dark:border-gray-800 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
             <span className="flex items-center gap-1.5">
               <FileDiff className="w-4 h-4" />
-              <span>Comparação de Alterações com a Versão Atual (Diff)</span>
+              <span>Comparação Visual e Código com a Versão Publicada</span>
             </span>
             <button
               type="button"
               onClick={() => setActivePreview('none')}
-              className="text-gray-400 hover:text-gray-600"
+              className="text-gray-400 hover:text-gray-600 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {diffRows.length === 0 ? (
-            <div className="p-4 text-center text-xs text-gray-500">
-              Nenhuma alteração detectada em relação à versão original.
-            </div>
-          ) : (
-            <div className="overflow-x-auto border border-gray-200 dark:border-gray-800 rounded font-mono text-xs">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr className="bg-gray-100 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700">
-                    <th className="p-1.5 w-1/2 text-left font-sans font-semibold text-red-700 dark:text-red-400">
-                      Versão Atual
-                    </th>
-                    <th className="p-1.5 w-1/2 text-left font-sans font-semibold text-emerald-700 dark:text-emerald-400">
-                      Sua Versão (Não salva)
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {diffRows.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
-                      <td
-                        className={`p-1.5 align-top border-r border-gray-200 dark:border-gray-800 ${
-                          row.type === 'deleted' || row.type === 'modified'
-                            ? 'bg-red-50 dark:bg-red-950/30'
-                            : ''
-                        }`}
-                      >
-                        {row.leftContent !== undefined && (
-                          <div className="flex items-start gap-2">
-                            <span className="text-[10px] text-gray-400 select-none w-6 text-right">
-                              {row.leftLineNumber}
-                            </span>
-                            <span
-                              className="text-red-900 dark:text-red-200 break-words"
-                              dangerouslySetInnerHTML={{ __html: row.leftDiffHtml || '' }}
-                            />
-                          </div>
-                        )}
-                      </td>
-                      <td
-                        className={`p-1.5 align-top ${
-                          row.type === 'added' || row.type === 'modified'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30'
-                            : ''
-                        }`}
-                      >
-                        {row.rightContent !== undefined && (
-                          <div className="flex items-start gap-2">
-                            <span className="text-[10px] text-gray-400 select-none w-6 text-right">
-                              {row.rightLineNumber}
-                            </span>
-                            <span
-                              className="text-emerald-900 dark:text-emerald-200 break-words"
-                              dangerouslySetInnerHTML={{ __html: row.rightDiffHtml || '' }}
-                            />
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <DiffViewer
+            oldText={page?.content || ''}
+            newText={content}
+            oldLabel="Versão Publicada"
+            newLabel="Sua Versão (Não salva)"
+            rows={diffRows}
+            existingPageSlugs={existingPageSlugs}
+            pageTitle={page?.title || slug.replace(/_/g, ' ')}
+            pageSlug={slug}
+            disabledExtensionIds={disabledExtensionIds}
+          />
         </div>
       )}
 
@@ -3732,6 +4602,49 @@ export const EditView: React.FC<EditViewProps> = ({
                   </div>
                   <div className="text-[10px] text-gray-500 dark:text-gray-400">
                     Use <code>300px</code> para largura proporcional ou <code>420x280px</code> para definir largura e altura máximas.
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-blue-200/70 dark:border-blue-800/60">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        Estilo / Moldura
+                      </label>
+                      <select
+                        value={imageStyle}
+                        onChange={e =>
+                          setImageStyle(e.target.value as 'thumb' | 'frame' | 'border' | 'none')
+                        }
+                        className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-xs"
+                      >
+                        <option value="thumb">Miniatura (thumb)</option>
+                        <option value="frame">Quadro (frame)</option>
+                        <option value="border">Borda fina (border)</option>
+                        <option value="none">Sem moldura</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        Texto alternativo (alt)
+                      </label>
+                      <input
+                        type="text"
+                        value={imageAlt}
+                        onChange={e => setImageAlt(e.target.value)}
+                        placeholder="Acessibilidade / leitores de tela"
+                        className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        Descrição complementar (desc)
+                      </label>
+                      <input
+                        type="text"
+                        value={imageDescription}
+                        onChange={e => setImageDescription(e.target.value)}
+                        placeholder="Contexto ou crédito abaixo da legenda"
+                        className="w-full px-2.5 py-1.5 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-xs"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -4939,6 +5852,20 @@ export const EditView: React.FC<EditViewProps> = ({
           </div>
         </div>
       )}
+      {/* Starter Article Templates Modal */}
+      <EditorStarterTemplatesModal
+        isOpen={showStarterTemplatesModal}
+        pageTitle={page?.title || slug.replace(/_/g, ' ')}
+        hasExistingContent={content.trim().length > 0}
+        onApply={(wikitext, suggestedSummary) => {
+          syncSourceRef.current = 'code';
+          setContent(wikitext);
+          if (suggestedSummary && !summary.trim()) {
+            setSummary(suggestedSummary);
+          }
+        }}
+        onClose={() => setShowStarterTemplatesModal(false)}
+      />
     </div>
   );
 };

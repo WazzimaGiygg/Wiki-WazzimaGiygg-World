@@ -99,6 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
       : []),
     ...(isExtensionActive('arbcom-ucoc-governance')
       ? [
+          { label: 'Governança & transparência', slug: 'Especial:Governança', icon: ShieldCheck },
           { label: 'Conselho de arbitragem', slug: 'Especial:Conselho_de_Arbitragem', icon: Scale },
           { label: 'Denúncias', slug: 'Especial:Denúncias', icon: Flag },
         ]
@@ -187,6 +188,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
                 (currentSlug === item.slug ||
                   (item.slug === 'Especial:Conselho_de_Arbitragem' &&
                     ['Especial:ArbCom', 'Especial:Conselho_de_Arbitragem', 'Special:ArbCom'].includes(currentSlug)) ||
+                  (item.slug === 'Especial:Governança' &&
+                    [
+                      'Especial:Governança',
+                      'Especial:Governanca',
+                      'Especial:Transparência',
+                      'Especial:Transparencia',
+                      'Especial:Decisões',
+                      'Especial:Decisoes',
+                      'Especial:Sanções',
+                      'Especial:Sancoes',
+                      'Especial:Recursos',
+                      'Especial:Pedidos_de_proteção',
+                      'Especial:Pedidos_de_protecao',
+                      'Especial:Conflito_de_interesse',
+                      'Especial:Participação_Administrativa',
+                      'Especial:Participacao_Administrativa',
+                    ].includes(currentSlug)) ||
                   (item.slug === 'Especial:Denúncias' &&
                     [
                       'Especial:Denúncias',

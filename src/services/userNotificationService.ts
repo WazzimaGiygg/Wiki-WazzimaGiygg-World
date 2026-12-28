@@ -3,8 +3,8 @@ import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
   addDoc,
+  writeBatch,
   query,
   orderBy,
   limit,
@@ -335,9 +335,11 @@ export async function notifyUserTalkPage(
       minorEdit: false,
     };
 
-    await setDoc(doc(db, WIKI_PAGES_COLLECTION, talkSlug), updatedTalkPage);
-    await setDoc(doc(db, `${WIKI_PAGES_COLLECTION}/${talkSlug}/revisions`, revId), newRevision);
-    await addDoc(collection(db, RECENT_CHANGES_COLLECTION), recentChange);
+    const batch = writeBatch(db);
+    batch.set(doc(db, WIKI_PAGES_COLLECTION, talkSlug), updatedTalkPage);
+    batch.set(doc(db, `${WIKI_PAGES_COLLECTION}/${talkSlug}/revisions`, revId), newRevision);
+    batch.set(doc(collection(db, RECENT_CHANGES_COLLECTION)), recentChange);
+    await batch.commit();
 
     return { sent: true, talkSlug };
   } catch (err) {

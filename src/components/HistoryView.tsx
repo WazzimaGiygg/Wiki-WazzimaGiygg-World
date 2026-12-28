@@ -9,6 +9,8 @@ import {
   Check,
   Link2,
   AlertCircle,
+  Search,
+  Edit3,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { PageRevision, WikiPage } from '../types/wiki';
@@ -19,7 +21,9 @@ import {
   notifyUserTalkPage,
 } from '../services/userNotificationService';
 import { computeRevisionDiff, DiffRow } from '../core/diff';
-import { parseWikitext } from '../core/parser';
+import { expandWikitextTemplates } from '../services/templateService';
+import { DiffViewer } from './editor/DiffViewer';
+import { formatBytesCompact, saveEditorDraft } from '../utils/editorDrafts';
 
 interface HistoryViewProps {
   page: WikiPage | null;
@@ -35,6 +39,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
     navigateToPage,
     navigateToDiff,
     diffTarget,
+    disabledExtensionIds,
   } = useWiki();
 
   const [revisions, setRevisions] = useState<PageRevision[]>([]);
@@ -49,9 +54,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
 
   // Rollback confirmation & feedback (no window.confirm / alert)
   const [confirmRollbackRev, setConfirmRollbackRev] = useState<PageRevision | null>(null);
+  const [rollbackSummary, setRollbackSummary] = useState<string>('');
+  const [rollbackMinor, setRollbackMinor] = useState<boolean>(false);
   const [revertingRevId, setRevertingRevId] = useState<string | null>(null);
   const [rollbackError, setRollbackError] = useState<string | null>(null);
   const [rollbackSuccess, setRollbackSuccess] = useState<string | null>(null);
+
+  // History filters (client-side over already loaded revisions -> 0 extra Firestore reads!)
+  const [historySearch, setHistorySearch] = useState('');
+  const [onlyMajorEdits, setOnlyMajorEdits] = useState(false);
 
   // Copy feedback states
   const [copiedDiffUrl, setCopiedDiffUrl] = useState(false);
@@ -162,8 +173,39 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
       loginWithGoogle();
       return;
     }
+    setRollbackSummary(`Reversão para a revisão ${targetRev.revId.slice(0, 8)} de ${targetRev.author}`);
+    setRollbackMinor(false);
     setConfirmRollbackRev(targetRev);
   };
+
+  // Load revision content into local draft and open editor for manual adjustment
+  const handleLoadRevisionInEditor = (targetRev: PageRevision) => {
+    saveEditorDraft({
+      slug,
+      userUid: currentUser.uid || 'anon',
+      content: targetRev.content,
+      summary: `Restauração manual da revisão ${targetRev.revId.slice(0, 8)} de ${targetRev.author}`,
+      isMinor: false,
+      baseRevisionId: page?.latestRevisionId,
+    });
+    navigateToPage(slug, 'edit');
+  };
+
+  // Filtered revision entries keeping original index so diff pairs stay accurate
+  const filteredRevisions = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return revisions
+      .map((rev, originalIndex) => ({ rev, originalIndex }))
+      .filter(({ rev }) => {
+        if (onlyMajorEdits && rev.minorEdit) return false;
+        if (!q) return true;
+        return (
+          rev.author.toLowerCase().includes(q) ||
+          (rev.summary || '').toLowerCase().includes(q) ||
+          rev.revId.toLowerCase().includes(q)
+        );
+      });
+  }, [revisions, historySearch, onlyMajorEdits]);
 
   // Execute confirmed rollback
   const executeRollback = async () => {
@@ -182,10 +224,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
         slug,
         title: page?.title || slug.replace(/_/g, ' '),
         content: targetRev.content,
-        summary: `Reversão para a revisão ${targetRev.revId.slice(0, 8)} de ${targetRev.author}`,
+        summary:
+          rollbackSummary.trim() ||
+          `Reversão para a revisão ${targetRev.revId.slice(0, 8)} de ${targetRev.author}`,
         author: currentUser.username,
         authorId: currentUser.uid,
-        minorEdit: false,
+        minorEdit: rollbackMinor,
         user: currentUser,
       });
 
@@ -325,25 +369,51 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
       )}
 
       {confirmRollbackRev && (
-        <div className="mb-4 p-3.5 rounded border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-950 dark:text-amber-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 p-3.5 rounded border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-950 dark:text-amber-100 space-y-2.5">
           <div>
-            <strong>Confirmar reversão:</strong> deseja restaurar esta página para a revisão de{' '}
+            <strong>Confirmar restauração:</strong> restaurar esta página para a revisão de{' '}
             <span className="font-semibold">{formatDate(confirmRollbackRev.timestamp)}</span> por{' '}
-            <span className="font-semibold">{confirmRollbackRev.author}</span>?
+            <span className="font-semibold">{confirmRollbackRev.author}</span> (criará uma nova revisão sem apagar o histórico).
           </div>
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+            <input
+              type="text"
+              value={rollbackSummary}
+              onChange={e => setRollbackSummary(e.target.value)}
+              maxLength={250}
+              placeholder="Resumo da restauração..."
+              className="sm:col-span-9 px-2.5 py-1.5 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+            />
+            <label className="sm:col-span-3 inline-flex items-center gap-1.5 cursor-pointer text-[11px]">
+              <input
+                type="checkbox"
+                checked={rollbackMinor}
+                onChange={e => setRollbackMinor(e.target.checked)}
+              />
+              <span>Edição menor</span>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={executeRollback}
               disabled={revertingRevId === confirmRollbackRev.revId}
-              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-medium cursor-pointer disabled:opacity-60"
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded font-medium cursor-pointer disabled:opacity-60"
             >
-              {revertingRevId === confirmRollbackRev.revId ? 'Revertendo...' : 'Confirmar reversão'}
+              {revertingRevId === confirmRollbackRev.revId ? 'Restaurando...' : 'Confirmar restauração'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLoadRevisionInEditor(confirmRollbackRev)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded font-medium cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Abrir no editor antes de salvar</span>
             </button>
             <button
               type="button"
               onClick={() => setConfirmRollbackRev(null)}
-              className="px-2.5 py-1 bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 rounded cursor-pointer"
+              className="px-2.5 py-1.5 bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 rounded cursor-pointer ml-auto"
             >
               Cancelar
             </button>
@@ -380,9 +450,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
           </div>
 
           <div
-            className="mw-body-content max-h-[350px] overflow-y-auto p-3 bg-white dark:bg-gray-900 rounded border border-amber-200 dark:border-amber-800"
+            className="mw-body-content max-h-[380px] overflow-y-auto p-3 bg-white dark:bg-gray-900 rounded border border-amber-200 dark:border-amber-800"
             dangerouslySetInnerHTML={{
-              __html: parseWikitext(viewingRev.content, existingPageSlugs).html,
+              __html: expandWikitextTemplates(viewingRev.content, existingPageSlugs, {
+                pageTitle: page?.title || slug.replace(/_/g, ' '),
+                pageSlug: slug,
+                namespace: page?.namespace,
+                disabledExtensions: disabledExtensionIds,
+              }).html,
             }}
           />
         </div>
@@ -457,83 +532,58 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
             </div>
           </div>
 
-          <div className="overflow-x-auto border border-gray-300 dark:border-gray-700 rounded font-mono text-xs">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700 font-sans">
-                  <th className="p-2 w-1/2 text-left text-red-700 dark:text-red-400 font-semibold border-r border-[#a2a9b1] dark:border-gray-700">
-                    {olderRevision
-                      ? `Versão Anterior (${olderRevision.author})`
-                      : 'Estado Anterior (Página inexistente)'}
-                  </th>
-                  <th className="p-2 w-1/2 text-left text-emerald-700 dark:text-emerald-400 font-semibold">
-                    Versão Selecionada ({newerRevision.author})
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {diffRows.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
-                    <td
-                      className={`p-1.5 align-top border-r border-gray-200 dark:border-gray-800 ${
-                        row.type === 'deleted' || row.type === 'modified'
-                          ? 'bg-[#ffeef0] dark:bg-red-950/40'
-                          : ''
-                      }`}
-                    >
-                      {row.leftContent !== undefined && (
-                        <div className="flex items-start gap-2">
-                          <span className="text-[10px] text-gray-400 select-none w-6 text-right">
-                            {row.leftLineNumber}
-                          </span>
-                          <span
-                            className="text-red-900 dark:text-red-200 break-words"
-                            dangerouslySetInnerHTML={{ __html: row.leftDiffHtml || '' }}
-                          />
-                        </div>
-                      )}
-                    </td>
-                    <td
-                      className={`p-1.5 align-top ${
-                        row.type === 'added' || row.type === 'modified'
-                          ? 'bg-[#e6ffed] dark:bg-emerald-950/40'
-                          : ''
-                      }`}
-                    >
-                      {row.rightContent !== undefined && (
-                        <div className="flex items-start gap-2">
-                          <span className="text-[10px] text-gray-400 select-none w-6 text-right">
-                            {row.rightLineNumber}
-                          </span>
-                          <span
-                            className="text-emerald-900 dark:text-emerald-200 break-words"
-                            dangerouslySetInnerHTML={{ __html: row.rightDiffHtml || '' }}
-                          />
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DiffViewer
+            oldText={olderRevision ? olderRevision.content : ''}
+            newText={newerRevision.content}
+            oldLabel={
+              olderRevision
+                ? `Anterior (${olderRevision.author} · ${formatDate(olderRevision.timestamp)})`
+                : 'Estado anterior (inexistente)'
+            }
+            newLabel={`Selecionada (${newerRevision.author} · ${formatDate(newerRevision.timestamp)})`}
+            rows={diffRows}
+            existingPageSlugs={existingPageSlugs}
+            pageTitle={page?.title || slug.replace(/_/g, ' ')}
+            pageSlug={slug}
+            disabledExtensionIds={disabledExtensionIds}
+          />
         </div>
       )}
 
       {/* Revisions Table */}
       <div className="border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 overflow-hidden text-xs">
-        <div className="p-2.5 bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700 font-semibold text-gray-800 dark:text-gray-200 flex items-center justify-between">
-          <span>Selecione duas versões para comparar ou use os links (atu | ant):</span>
-          <span className="text-[11px] text-gray-500 font-normal">
-            Total de {revisions.length} revisão(ões) registradas
-          </span>
+        <div className="p-2.5 bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700 flex flex-wrap items-center justify-between gap-2">
+          <div className="font-semibold text-gray-800 dark:text-gray-200">
+            Histórico de versões ({filteredRevisions.length} de {revisions.length})
+          </div>
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-56">
+              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={historySearch}
+                onChange={e => setHistorySearch(e.target.value)}
+                placeholder="Filtrar por autor ou resumo..."
+                className="w-full pl-7 pr-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+              />
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-gray-700 dark:text-gray-300 cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={onlyMajorEdits}
+                onChange={e => setOnlyMajorEdits(e.target.checked)}
+              />
+              <span>Ocultar menores</span>
+            </label>
+          </div>
         </div>
 
         <ul className="divide-y divide-gray-200 dark:divide-gray-800">
-          {revisions.map((rev, index) => {
+          {filteredRevisions.map(({ rev, originalIndex: index }) => {
             const isCurrent = index === 0;
             const prevIdx = index + 1 < revisions.length ? index + 1 : -1;
             const prevRev = prevIdx >= 0 ? revisions[prevIdx] : undefined;
+            const byteDelta = prevRev ? rev.byteSize - prevRev.byteSize : rev.byteSize;
             const isSelectedPair =
               newRevIndex === index && oldRevIndex === prevIdx;
 
@@ -595,13 +645,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
                 <button
                   type="button"
                   onClick={() => setViewingRev(rev)}
-                  className="font-medium text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer"
+                  className="font-medium text-[#0645ad] dark:text-[#6ba4ff] hover:underline cursor-pointer tabular-nums"
                 >
                   {formatDate(rev.timestamp)}
                 </button>
 
                 {isCurrent && (
-                  <span className="px-1.5 py-0.2 bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 rounded font-semibold text-[10px]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[#0645ad] dark:text-[#6ba4ff]">
                     atual
                   </span>
                 )}
@@ -624,18 +674,29 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
                   {rev.author}
                 </button>
 
-                {/* Byte size */}
-                <span className="text-gray-500 font-mono text-[11px]">
-                  ({rev.byteSize} bytes)
+                {/* Byte size + delta */}
+                <span className="text-gray-500 font-mono text-[11px] tabular-nums whitespace-nowrap">
+                  {formatBytesCompact(rev.byteSize)}{' '}
+                  <span
+                    className={
+                      byteDelta > 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : byteDelta < 0
+                        ? 'text-red-700 dark:text-red-400'
+                        : 'text-gray-400'
+                    }
+                  >
+                    ({byteDelta > 0 ? `+${byteDelta}` : byteDelta})
+                  </span>
                 </span>
 
                 {/* Summary */}
                 <span className="text-gray-600 dark:text-gray-400 italic flex-1 min-w-[140px] truncate">
-                  ({rev.summary || 'sem resumo'})
+                  {rev.summary || 'sem resumo'}
                 </span>
 
-                {/* Row actions: copy diff link + rollback */}
-                <div className="flex items-center gap-2 ml-auto shrink-0">
+                {/* Row actions */}
+                <div className="flex items-center gap-2.5 ml-auto shrink-0">
                   <button
                     type="button"
                     onClick={() =>
@@ -665,16 +726,21 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
                       type="button"
                       onClick={() => requestRollback(rev)}
                       disabled={revertingRevId === rev.revId}
-                      className="text-[11px] text-red-600 hover:underline flex items-center gap-0.5 cursor-pointer"
+                      className="text-[11px] text-red-700 dark:text-red-400 hover:underline flex items-center gap-0.5 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
-                      <span>desfazer</span>
+                      <span>restaurar</span>
                     </button>
                   )}
                 </div>
               </li>
             );
           })}
+          {filteredRevisions.length === 0 && (
+            <li className="p-4 text-center text-gray-500 dark:text-gray-400">
+              Nenhuma revisão corresponde ao filtro atual.
+            </li>
+          )}
         </ul>
       </div>
     </div>

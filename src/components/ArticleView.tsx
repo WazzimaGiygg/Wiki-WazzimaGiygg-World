@@ -249,7 +249,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
 
   // Expand templates and parse wikitext whenever page content, templates, or recompiled JSON images change
   const parseResult = useMemo(() => {
-    if (!page) return { html: '', toc: [], categories: [], references: [] };
+    if (!page) return { html: '', toc: [], categories: [], references: [], footnotes: [], redirect: null };
     return expandWikitextTemplates(page.content, existingPageSlugs, {
       pageTitle: page.title,
       pageSlug: page.slug,
@@ -1096,6 +1096,30 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Redirect Page Quick Banner */}
+      {parseResult.redirect && (
+        <div className="my-3 p-3 rounded border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950 dark:text-indigo-200">
+          <div className="flex items-center gap-2">
+            <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>
+              Esta página redireciona para{' '}
+              <strong>
+                {parseResult.redirect.slug.replace(/_/g, ' ')}
+                {parseResult.redirect.section ? `#${parseResult.redirect.section}` : ''}
+              </strong>
+              .
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigateToPage(parseResult.redirect!.slug, 'view')}
+            className="px-3 py-1 rounded bg-[#3366cc] hover:bg-[#254b99] text-white font-medium cursor-pointer"
+          >
+            Ir para o destino
+          </button>
         </div>
       )}
 

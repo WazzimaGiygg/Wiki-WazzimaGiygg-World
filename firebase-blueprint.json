@@ -354,7 +354,7 @@
     },
     "UserTwoFactor": {
       "title": "UserTwoFactor",
-      "description": "Mandatory per-user Google Authenticator (TOTP) 2FA enrollment and recovery verification state",
+      "description": "Server-managed per-user Google Authenticator (TOTP) 2FA enrollment with encrypted secret envelope, scrypt recovery hashes, replay guard, and attestation",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
@@ -362,13 +362,17 @@
         "username": { "type": "string", "maxLength": 100 },
         "enabled": { "type": "boolean" },
         "accountOrigin": { "type": "string", "enum": ["new", "legacy_migrated"] },
-        "secret": { "type": "string", "maxLength": 128, "pattern": "^[A-Z2-7]+=*$" },
-        "recoveryCodeHashes": { "type": "array" },
+        "secret": { "type": "string", "maxLength": 128, "description": "Legacy plaintext secret migrated on server to secretEnvelope" },
+        "secretEnvelope": { "type": "string", "maxLength": 512, "description": "AES-256-GCM envelope bound to uid (v1.<iv>.<tag>.<ciphertext>)" },
+        "recoveryCodeHashes": { "type": "array", "description": "Salted scrypt hashes (scrypt$<salt>$<hash>)" },
+        "lastUsedTotpCounter": { "type": "number", "description": "Last accepted RFC 6238 counter to prevent replay attacks" },
+        "serverVerified": { "type": "boolean" },
+        "serverAttestation": { "type": "string", "maxLength": 256 },
         "enrolledAt": { "type": "string", "maxLength": 64 },
         "lastVerifiedAt": { "type": "string", "maxLength": 64 },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["uid", "username", "enabled", "accountOrigin", "secret", "recoveryCodeHashes", "enrolledAt", "lastVerifiedAt", "updatedAt"]
+      "required": ["uid", "username", "enabled", "accountOrigin", "recoveryCodeHashes", "enrolledAt", "lastVerifiedAt", "updatedAt"]
     },
     "UserRole": {
       "title": "UserRole",
@@ -554,6 +558,138 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["label", "summary", "wikiVersion", "totalCollections", "totalDocuments", "countsJson", "createdBy", "createdByUid", "createdAt"]
+    },
+    "GovernanceDecision": {
+      "title": "GovernanceDecision",
+      "description": "Immutable public sanitized administrative decision record",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "kind": { "type": "string", "enum": ["arbcom", "unblock", "ucoc_public", "sanction", "protection", "appeal", "policy", "role_change", "conflict_recusal"] },
+        "title": { "type": "string", "maxLength": 250 },
+        "summary": { "type": "string", "maxLength": 3000 },
+        "basisPolicy": { "type": "string", "maxLength": 250 },
+        "relatedCollection": { "type": "string", "maxLength": 80 },
+        "relatedId": { "type": "string", "maxLength": 200 },
+        "targetUsername": { "type": "string", "maxLength": 100 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["vigente", "em_recurso", "revogada", "cumprida", "arquivada"] },
+        "decidedBy": { "type": "string", "maxLength": 100 },
+        "decidedByUid": { "type": "string", "maxLength": 128 },
+        "decidedByRole": { "type": "string", "maxLength": 80 },
+        "coiChecked": { "type": "boolean" },
+        "recusedStaff": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["code", "kind", "title", "summary", "basisPolicy", "relatedCollection", "relatedId", "status", "decidedBy", "decidedByUid", "decidedByRole", "coiChecked", "recusedStaff", "createdAt"]
+    },
+    "SanctionRecord": {
+      "title": "SanctionRecord",
+      "description": "Human-reviewed formal sanction record with sanitized public rationale and immutable history",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["advertencia", "bloqueio_temporario", "bloqueio_indefinido", "restricao_topico", "restricao_pagina", "revogacao_privilegio", "outro"] },
+        "status": { "type": "string", "enum": ["ativa", "suspensa_recurso", "encerrada", "revogada"] },
+        "targetUsername": { "type": "string", "maxLength": 100 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "publicRationale": { "type": "string", "maxLength": 3000 },
+        "policyCited": { "type": "string", "maxLength": 250 },
+        "durationLabel": { "type": "string", "maxLength": 100 },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "humanReviewedBy": { "type": "string", "maxLength": 100 },
+        "humanReviewedByUid": { "type": "string", "maxLength": 128 },
+        "humanReviewedByRole": { "type": "string", "maxLength": 80 },
+        "relatedCaseId": { "type": "string", "maxLength": 200 },
+        "appealCount": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["code", "type", "status", "targetUsername", "publicRationale", "policyCited", "durationLabel", "humanReviewedBy", "humanReviewedByUid", "humanReviewedByRole", "createdAt", "updatedAt"]
+    },
+    "GovernanceAppeal": {
+      "title": "GovernanceAppeal",
+      "description": "Unified formal appeal record with independent human reviewer enforcement",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "targetKind": { "type": "string", "enum": ["sanction", "block", "decision", "protection", "arbcom"] },
+        "targetRefId": { "type": "string", "maxLength": 200 },
+        "targetTitle": { "type": "string", "maxLength": 250 },
+        "appellantName": { "type": "string", "maxLength": 100 },
+        "appellantUid": { "type": "string", "maxLength": 128 },
+        "originalActorUid": { "type": "string", "maxLength": 128 },
+        "originalActorName": { "type": "string", "maxLength": 100 },
+        "grounds": { "type": "string", "maxLength": 5000 },
+        "evidenceSummary": { "type": "string", "maxLength": 3000 },
+        "requestedOutcome": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["aberto", "triagem_coi", "em_revisao", "deferido", "parcialmente_deferido", "indeferido", "arquivado"] },
+        "assignedReviewer": { "type": "string", "maxLength": 100 },
+        "assignedReviewerUid": { "type": "string", "maxLength": 128 },
+        "outcomeRationale": { "type": "string", "maxLength": 3000 },
+        "policyCited": { "type": "string", "maxLength": 250 },
+        "decidedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["code", "targetKind", "targetRefId", "targetTitle", "appellantName", "appellantUid", "grounds", "requestedOutcome", "status", "createdAt", "updatedAt"]
+    },
+    "ProtectionRequest": {
+      "title": "ProtectionRequest",
+      "description": "Community request to protect, reduce, or unprotect a wiki page",
+      "type": "object",
+      "properties": {
+        "pageSlug": { "type": "string", "maxLength": 200 },
+        "pageTitle": { "type": "string", "maxLength": 250 },
+        "requestType": { "type": "string", "enum": ["semi_protecao", "protecao_total", "desprotecao", "reducao"] },
+        "justification": { "type": "string", "maxLength": 3000 },
+        "evidenceLinks": { "type": "string", "maxLength": 1500 },
+        "requestedDuration": { "type": "string", "maxLength": 100 },
+        "requesterName": { "type": "string", "maxLength": 100 },
+        "requesterUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pendente", "em_analise", "aprovado", "indeferido"] },
+        "decisionRationale": { "type": "string", "maxLength": 2000 },
+        "decidedBy": { "type": "string", "maxLength": 100 },
+        "decidedByUid": { "type": "string", "maxLength": 128 },
+        "decidedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["pageSlug", "pageTitle", "requestType", "justification", "requesterName", "requesterUid", "status", "createdAt", "updatedAt"]
+    },
+    "ConflictOfInterestDeclaration": {
+      "title": "ConflictOfInterestDeclaration",
+      "description": "Immutable conflict-of-interest and recusal declaration record",
+      "type": "object",
+      "properties": {
+        "declarantName": { "type": "string", "maxLength": 100 },
+        "declarantUid": { "type": "string", "maxLength": 128 },
+        "declarantRole": { "type": "string", "maxLength": 80 },
+        "caseKind": { "type": "string", "enum": ["arbcom", "ucoc", "unblock", "appeal", "sanction", "protection", "geral"] },
+        "caseId": { "type": "string", "maxLength": 200 },
+        "relationshipType": { "type": "string", "enum": ["envolvido_direto", "editor_afetado", "relacao_pessoal", "autor_acao_original", "historico_conflito", "outro"] },
+        "declarationText": { "type": "string", "maxLength": 2000 },
+        "actionTaken": { "type": "string", "enum": ["impedido_recusa", "ciencia_publica", "encaminhado_burocrata"] },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["declarantName", "declarantUid", "declarantRole", "caseKind", "relationshipType", "declarationText", "actionTaken", "isPublic", "createdAt"]
+    },
+    "AdminParticipationLog": {
+      "title": "AdminParticipationLog",
+      "description": "Immutable transparent log of administrator and bureaucrat governance participation",
+      "type": "object",
+      "properties": {
+        "actorName": { "type": "string", "maxLength": 100 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "maxLength": 80 },
+        "actionType": { "type": "string", "enum": ["arbcom_decisao", "arbcom_voto", "desbloqueio_revisao", "ucoc_triagem", "protecao_decisao", "sancao_aplicada", "recurso_analise", "coi_recusa", "decisao_publicada"] },
+        "relatedKind": { "type": "string", "maxLength": 80 },
+        "relatedId": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["actorName", "actorUid", "actorRole", "actionType", "relatedKind", "relatedId", "summary", "createdAt"]
     }
   },
   "firestore": {
@@ -672,6 +808,30 @@
     "/admin_system_snapshots/{snapshotId}": {
       "schema": { "$ref": "#/entities/AdminSystemSnapshot" },
       "description": "Bureaucrat-only structural snapshots of the Firestore database"
+    },
+    "/governance_decisions/{decisionId}": {
+      "schema": { "$ref": "#/entities/GovernanceDecision" },
+      "description": "Immutable public sanitized registry of administrative governance decisions"
+    },
+    "/sanction_records/{sanctionId}": {
+      "schema": { "$ref": "#/entities/SanctionRecord" },
+      "description": "Human-reviewed formal sanction records with public rationale and no deletions"
+    },
+    "/governance_appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/GovernanceAppeal" },
+      "description": "Confidential appeals workflow enforcing independent review on final verdicts"
+    },
+    "/protection_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ProtectionRequest" },
+      "description": "Public page protection and unprotection request queue"
+    },
+    "/conflict_of_interest_declarations/{declId}": {
+      "schema": { "$ref": "#/entities/ConflictOfInterestDeclaration" },
+      "description": "Immutable conflict-of-interest and recusal declarations"
+    },
+    "/admin_participation_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminParticipationLog" },
+      "description": "Immutable transparent log of administrator and bureaucrat governance participation"
     }
   }
 }

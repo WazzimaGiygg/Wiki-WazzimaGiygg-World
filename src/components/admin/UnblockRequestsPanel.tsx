@@ -35,7 +35,7 @@ export const UnblockRequestsPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('todos');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('explorer');
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('classic');
 
   // New Request Form
   const [showNewModal, setShowNewModal] = useState(false);
@@ -84,7 +84,7 @@ export const UnblockRequestsPanel: React.FC = () => {
     try {
       await createUnblockRequest({
         userName: targetUsername.trim(),
-        userUid: targetUid.trim() || `user_${targetUsername.toLowerCase().replace(/\s+/g, '_')}`,
+        userUid: currentUser.uid,
         blockReason: blockReason.trim() || 'Bloqueio administrativo por infração de políticas',
         appealReason: appealReason.trim(),
       });
@@ -94,8 +94,8 @@ export const UnblockRequestsPanel: React.FC = () => {
       setAppealReason('');
       setFeedbackMsg('Pedido de discussão de desbloqueio protocolado com sucesso no Firestore.');
       setTimeout(() => setFeedbackMsg(null), 5000);
-    } catch (err: any) {
-      setFormError(err.message || 'Erro ao submeter pedido.');
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Erro ao submeter pedido.');
     } finally {
       setSubmitting(false);
     }
@@ -103,13 +103,15 @@ export const UnblockRequestsPanel: React.FC = () => {
 
   const handleCastVote = async (requestId: string) => {
     if (!voteComment.trim()) {
-      alert('Por favor, informe a justificativa do seu voto.');
+      setFormError('Por favor, informe a justificativa do seu voto.');
       return;
     }
     setSubmittingVote(true);
+    setFormError(null);
     try {
       const vote: UnblockVote = {
         user: currentUser.username || 'Colaborador',
+        userUid: currentUser.uid,
         role: isBureaucrat ? 'Burocrata' : 'Editor',
         vote: voteChoice,
         comment: voteComment.trim(),
@@ -120,19 +122,29 @@ export const UnblockRequestsPanel: React.FC = () => {
       setVoteComment('');
       setFeedbackMsg('Voto registrado com sucesso no Firestore.');
       setTimeout(() => setFeedbackMsg(null), 5000);
-    } catch (err: any) {
-      alert('Erro ao registrar voto: ' + err.message);
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Erro ao registrar voto.');
     } finally {
       setSubmittingVote(false);
     }
   };
 
   const handleResolve = async (req: UnblockRequest) => {
-    if (!verdictNotes.trim()) {
-      alert('Por favor, forneça o parecer ou síntese de encerramento da discussão.');
+    if (!isBureaucrat) {
+      setFormError('Apenas burocratas podem proferir decisão final em pedidos de desbloqueio.');
+      return;
+    }
+    if (verdictNotes.trim().length < 15) {
+      setFormError('Por favor, forneça o parecer fundamentado com pelo menos 15 caracteres.');
+      return;
+    }
+    const isFounder = (currentUser.email || '').toLowerCase() === 'pedrohenriquecardonaperes@gmail.com';
+    if (!isFounder && req.blockedByUid && req.blockedByUid === currentUser.uid) {
+      setFormError('Conflito de interesse: você não pode decidir o recurso de um bloqueio aplicado por você mesmo.');
       return;
     }
     setResolving(true);
+    setFormError(null);
     try {
       await resolveUnblockRequest(
         req.id,
@@ -148,8 +160,8 @@ export const UnblockRequestsPanel: React.FC = () => {
           : `Discussão encerrada. Bloqueio de "${req.userName}" mantido.`
       );
       setTimeout(() => setFeedbackMsg(null), 6000);
-    } catch (err: any) {
-      alert('Erro ao resolver pedido: ' + err.message);
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Erro ao resolver pedido.');
     } finally {
       setResolving(false);
     }
@@ -238,6 +250,13 @@ export const UnblockRequestsPanel: React.FC = () => {
         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded flex items-center gap-2 text-xs">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{feedbackMsg}</span>
+        </div>
+      )}
+
+      {formError && !showNewModal && (
+        <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-200 rounded flex items-center gap-2 text-xs">
+          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+          <span>{formError}</span>
         </div>
       )}
 

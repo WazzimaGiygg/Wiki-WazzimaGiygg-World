@@ -38,7 +38,9 @@ export const ArbComPanel: React.FC<ArbComPanelProps> = ({ embeddedUserView = fal
   const [filterStatus, setFilterStatus] = useState<string>('todos');
   const [onlyMyCases, setOnlyMyCases] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('explorer');
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>(
+    embeddedUserView ? 'classic' : 'explorer'
+  );
 
   // New Case Modal
   const [showNewModal, setShowNewModal] = useState(false);
@@ -108,8 +110,8 @@ export const ArbComPanel: React.FC<ArbComPanelProps> = ({ embeddedUserView = fal
   };
 
   const handleSaveRuling = async (caseItem: ArbComCase) => {
-    if (!decisionNotes.trim()) {
-      setActionError('Por favor, informe a fundamentação da decisão.');
+    if (decisionNotes.trim().length < 15) {
+      setActionError('Por favor, informe a fundamentação da decisão com pelo menos 15 caracteres para garantir transparência.');
       return;
     }
     setActionError(null);
@@ -124,6 +126,9 @@ export const ArbComPanel: React.FC<ArbComPanelProps> = ({ embeddedUserView = fal
         status: statusDecision,
         decision: decisionNotes.trim(),
         remedies: remediesList.length > 0 ? remediesList : undefined,
+        decidedBy: currentUser.username || 'Conselho de Arbitragem',
+        decidedByUid: currentUser.uid,
+        coiChecked: true,
       });
 
       setRulingCaseId(null);

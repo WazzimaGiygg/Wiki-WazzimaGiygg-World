@@ -13,11 +13,15 @@ import {
 } from '../utils/youtube';
 import { renderPossibleSpamTemplateHtml } from '../utils/spamAlert';
 
+import { extractRedirectTarget, ParsedRedirect } from '../utils/wikitextHelpers';
+
 export interface ParseResult {
   html: string;
   toc: TOCItem[];
   categories: string[];
   references: string[];
+  footnotes: string[];
+  redirect: ParsedRedirect | null;
 }
 
 export interface ParseWikitextOptions {
@@ -69,7 +73,7 @@ export function parseWikitext(
   options?: ParseWikitextOptions
 ): ParseResult {
   if (!wikitext) {
-    return { html: '', toc: [], categories: [], references: [] };
+    return { html: '', toc: [], categories: [], references: [], footnotes: [], redirect: null };
   }
 
   const disabledSet = options?.disabledExtensions
@@ -77,10 +81,41 @@ export function parseWikitext(
     : new Set<string>();
   const isExtActive = (id: string) => !disabledSet.has(id);
 
+  const redirect = extractRedirectTarget(wikitext);
   let text = wikitext;
   const categories: string[] = [];
   const references: string[] = [];
+  const footnotes: string[] = [];
+  const refNameToIndex = new Map<string, number>();
+  const noteNameToIndex = new Map<string, number>();
   const toc: TOCItem[] = [];
+
+  if (redirect) {
+    const safeTarget = escapeHtml(redirect.target);
+    const safeSlug = encodeURIComponent(redirect.slug);
+    const noteBody = wikitext.replace(
+      /^\s*#(?:REDIRECIONAMENTO|REDIRECT)\s*\[\[[^\]]+\]\]\s*/i,
+      ''
+    ).trim();
+    const redirectHtml = `<div class="mw-redirect-box my-3 p-4 rounded border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-900 text-sm text-gray-800 dark:text-gray-200 flex items-start gap-3">
+      <span class="text-xl leading-none text-[#3366cc] dark:text-[#6ba4ff] select-none" aria-hidden="true">↳</span>
+      <div class="min-w-0 flex-1">
+        <div class="text-xs uppercase tracking-wider font-sans text-gray-500 dark:text-gray-400">Redirecionamento</div>
+        <div class="mt-0.5 font-serif text-base">
+          Redireciona para <a href="#/wiki/${safeSlug}" class="mw-wiki-link text-[#0645ad] dark:text-[#6ba4ff] font-semibold hover:underline" data-target="${escapeHtml(redirect.slug)}">${safeTarget}</a>
+        </div>
+        ${noteBody ? `<div class="mt-2 text-xs text-gray-600 dark:text-gray-400">${escapeHtml(noteBody)}</div>` : ''}
+      </div>
+    </div>`;
+    return {
+      html: sanitizeWikiHtml(redirectHtml),
+      toc: [],
+      categories: [],
+      references: [],
+      footnotes: [],
+      redirect,
+    };
+  }
 
   const codeBlocks: string[] = [];
   const nowikiBlocks: string[] = [];
@@ -218,13 +253,68 @@ export function parseWikitext(
     );
   }
 
-  // 5. Extract Footnotes / References <ref>...</ref>
+  // 5. Extract Footnotes ({{Efn|...}}, {{Nota_de_rodapé|...}}, <ref group="nota">...</ref>) & References (<ref>...</ref> with named reuse)
   if (isExtActive('cite')) {
-    text = text.replace(/<ref(?:\s+[^>]*)?>([\s\S]*?)<\/ref>/gi, (_, refContent) => {
-      references.push(refContent.trim());
-      const refIndex = references.length;
-      return `__REF_${refIndex}__`;
-    });
+    const parseRefAttrs = (attrs: string) => {
+      const nameMatch = attrs.match(/\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i);
+      const groupMatch = attrs.match(/\bgroup\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i);
+      const name = (nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3] ?? '').trim();
+      const group = (groupMatch?.[1] ?? groupMatch?.[2] ?? groupMatch?.[3] ?? '').trim().toLowerCase();
+      return { name, group };
+    };
+
+    // Match {{Efn|...}} / {{Nota_de_rodapé|...}} before general <ref> extraction
+    text = text.replace(
+      /\{\{\s*(?:Efn|Nota_de_rodapé|Nota_de_rodape)\s*\|([\s\S]*?)\}\}/gi,
+      (_, noteContent) => {
+        footnotes.push(noteContent.trim());
+        const noteIndex = footnotes.length;
+        return `__NOTE_${noteIndex}__`;
+      }
+    );
+
+    // Match both <ref ...>...</ref> and self-closing <ref name="..." />
+    text = text.replace(
+      /<ref((?:\s+[^/>]*?)?)(?:\/>|>([\s\S]*?)<\/ref>)/gi,
+      (full, attrs = '', refContent = '') => {
+        const { name, group } = parseRefAttrs(attrs);
+        const isNote = ['nota', 'notas', 'note', 'efn'].includes(group);
+        const isSelfClosing = full.trim().endsWith('/>');
+        const cleanedBody = String(refContent || '').trim();
+
+        if (isNote) {
+          if (name && noteNameToIndex.has(name.toLowerCase())) {
+            const existingIdx = noteNameToIndex.get(name.toLowerCase())!;
+            if (cleanedBody && !footnotes[existingIdx - 1]) {
+              footnotes[existingIdx - 1] = cleanedBody;
+            }
+            return `__NOTE_${existingIdx}__`;
+          }
+          if (isSelfClosing && !name) {
+            return '';
+          }
+          footnotes.push(cleanedBody || (name ? `Nota "${name}"` : ''));
+          const noteIndex = footnotes.length;
+          if (name) noteNameToIndex.set(name.toLowerCase(), noteIndex);
+          return `__NOTE_${noteIndex}__`;
+        }
+
+        if (name && refNameToIndex.has(name.toLowerCase())) {
+          const existingIdx = refNameToIndex.get(name.toLowerCase())!;
+          if (cleanedBody && !references[existingIdx - 1]) {
+            references[existingIdx - 1] = cleanedBody;
+          }
+          return `__REF_${existingIdx}__`;
+        }
+        if (isSelfClosing && !name) {
+          return '';
+        }
+        references.push(cleanedBody || (name ? `Referência "${name}"` : ''));
+        const refIndex = references.length;
+        if (name) refNameToIndex.set(name.toLowerCase(), refIndex);
+        return `__REF_${refIndex}__`;
+      }
+    );
   }
 
   // 6. Process Infoboxes: {{Infobox ... | key = val }} and {{Infobox_generico ...}}
@@ -401,18 +491,59 @@ export function parseWikitext(
     text = text.replaceAll(`__CODE_BLOCK_${index}__`, blockHtml);
   });
 
-  // 14. References Placeholder Replacement
+  // 14. References & Footnotes Placeholder Replacement
+  const formatNoteLabel = (idxNum: number): string => {
+    const n = Math.max(1, idxNum) - 1;
+    return n < 26 ? String.fromCharCode(97 + n) : `n${n + 1}`;
+  };
+  text = text.replace(/__NOTE_(\d+)__/g, (_, noteNum) => {
+    const lbl = formatNoteLabel(parseInt(noteNum, 10));
+    return `<sup class="mw-footnote" id="foot_ref-${noteNum}"><a href="#foot_note-${noteNum}" class="text-indigo-700 dark:text-indigo-300 hover:underline font-serif italic text-[11px] font-medium">[${lbl}]</a></sup>`;
+  });
   text = text.replace(/__REF_(\d+)__/g, (_, refNum) => {
     return `<sup class="reference" id="cite_ref-${refNum}"><a href="#cite_note-${refNum}" class="text-blue-600 dark:text-blue-400 hover:underline font-mono text-[11px] font-medium">[${refNum}]</a></sup>`;
   });
 
-  // 15. Handle <references /> and {{reflist}}
+  // 15. Handle Footnotes (<references group="nota" /> / {{Lista_de_notas}}) and References (<references /> / {{reflist}} / {{Referências}})
   if (isExtActive('cite')) {
+    const footnotesHtml =
+      footnotes.length > 0
+        ? `
+    <div class="mw-footnotes-wrap my-4 pt-2 border-t border-gray-200 dark:border-gray-800 text-xs">
+      <ol class="list-none pl-2 space-y-1.5 text-gray-700 dark:text-gray-300">
+        ${footnotes
+          .map((note, idx) => {
+            const lbl = formatNoteLabel(idx + 1);
+            return `
+          <li id="foot_note-${idx + 1}" class="leading-relaxed flex items-baseline gap-2">
+            <span class="shrink-0 font-serif italic text-indigo-700 dark:text-indigo-300 tabular-nums"><a href="#foot_ref-${idx + 1}" class="hover:underline">↑ ${lbl}.</a></span>
+            <span class="min-w-0 flex-1">${parseInlineWikitext(note, existingPages)}</span>
+          </li>
+        `;
+          })
+          .join('')}
+      </ol>
+    </div>
+  `
+        : '';
+
+    const hasFootnoteListPlaceholder =
+      /<references[^>]*\bgroup\s*=\s*["']?(?:nota|notas|note|efn)["']?[^>]*\/?>|\{\{\s*(?:lista[_\s]+de[_\s]+notas|notelist)\s*\}\}/i.test(
+        text
+      );
+    if (hasFootnoteListPlaceholder) {
+      text = text.replace(
+        /<references[^>]*\bgroup\s*=\s*["']?(?:nota|notas|note|efn)["']?[^>]*\/?>|\{\{\s*(?:lista[_\s]+de[_\s]+notas|notelist)\s*\}\}/gi,
+        footnotesHtml
+      );
+    } else if (footnotes.length > 0) {
+      text += `<div class="mt-5"><h3 class="font-serif font-medium text-base mb-1 text-gray-800 dark:text-gray-200">Notas de rodapé</h3>${footnotesHtml}</div>`;
+    }
+
     const referencesHtml =
       references.length > 0
         ? `
     <div class="mw-references-wrap my-4 pt-2 border-t border-gray-200 dark:border-gray-800 text-xs">
-      <h3 class="font-serif font-medium text-base mb-2 text-gray-800 dark:text-gray-200">Referências</h3>
       <ol class="list-decimal pl-6 space-y-1 text-gray-600 dark:text-gray-400">
         ${references
           .map(
@@ -429,10 +560,15 @@ export function parseWikitext(
   `
         : '';
 
-    if (text.includes('<references') || /\{\{reflist\}\}/i.test(text)) {
-      text = text.replace(/<references\s*\/?>|\{\{reflist\}\}/gi, referencesHtml);
+    const hasRefListPlaceholder =
+      /<references\s*\/?>|\{\{\s*(?:reflist|refer[eê]ncias)\s*\}\}/i.test(text);
+    if (hasRefListPlaceholder) {
+      text = text.replace(
+        /<references\s*\/?>|\{\{\s*(?:reflist|refer[eê]ncias)\s*\}\}/gi,
+        referencesHtml
+      );
     } else if (references.length > 0 && !text.includes('cite_note-')) {
-      text += referencesHtml;
+      text += `<div class="mt-5"><h3 class="font-serif font-medium text-base mb-1 text-gray-800 dark:text-gray-200">Referências</h3>${referencesHtml}</div>`;
     }
   }
 
@@ -444,6 +580,8 @@ export function parseWikitext(
     toc: isExtActive('auto-toc') ? toc : [],
     categories: isExtActive('dynamic-page-list') ? categories : [],
     references: isExtActive('cite') ? references : [],
+    footnotes: isExtActive('cite') ? footnotes : [],
+    redirect: null,
   };
 }
 
@@ -941,8 +1079,13 @@ function expandTemplatesAndFunctions(input: string, ctx: ExpansionContext): stri
           i = j;
           continue;
         }
-        if (/^reflist$/i.test(trimmedInner)) {
-          out += '{{reflist}}';
+        if (/^(?:reflist|refer[eê]ncias|lista[_\s]+de[_\s]+notas|notelist)$/i.test(trimmedInner)) {
+          out += `{{${trimmedInner}}}`;
+          i = j;
+          continue;
+        }
+        if (/^(?:efn|nota[_\s]+de[_\s]+rodap[eé])\s*\|/i.test(trimmedInner)) {
+          out += `{{${inner}}}`;
           i = j;
           continue;
         }
@@ -1266,11 +1409,19 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
       let widthPx: number | null = null;
       let heightPx: number | null = null;
       let caption = '';
+      let altText = '';
+      let description = '';
+      let hasBorder = false;
+      let isFrameless = false;
 
       paramsList.forEach((param: string) => {
         const lower = param.toLowerCase();
-        if (lower === 'thumb' || lower === 'thumbnail' || lower === 'quadro') {
-          // default thumb behavior
+        if (lower === 'thumb' || lower === 'thumbnail' || lower === 'quadro' || lower === 'frame') {
+          hasBorder = true;
+        } else if (lower === 'border' || lower === 'borda') {
+          hasBorder = true;
+        } else if (lower === 'frameless' || lower === 'sem_borda') {
+          isFrameless = true;
         } else if (lower === 'left' || lower === 'esquerda') {
           align = 'left';
         } else if (lower === 'right' || lower === 'direita') {
@@ -1279,6 +1430,10 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
           align = 'center';
         } else if (lower === 'none' || lower === 'nenhum') {
           align = 'none';
+        } else if (/^alt\s*=/i.test(param)) {
+          altText = param.replace(/^alt\s*=/i, '').trim();
+        } else if (/^(?:desc|descrição|descricao)\s*=/i.test(param)) {
+          description = param.replace(/^(?:desc|descrição|descricao)\s*=/i, '').trim();
         } else if (/^(\d+)x(\d+)px$/.test(lower)) {
           const dimMatch = lower.match(/^(\d+)x(\d+)px$/);
           if (dimMatch) {
@@ -1290,7 +1445,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
           if (Number.isFinite(parsedPx)) {
             widthPx = Math.min(Math.max(parsedPx, 24), 1200);
           }
-        } else {
+        } else if (param) {
           caption = param;
         }
       });
@@ -1327,18 +1482,27 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
         ? 'mx-auto object-contain rounded group-hover:opacity-95 transition-opacity'
         : 'mx-auto h-auto object-contain max-h-80 w-auto rounded group-hover:opacity-95 transition-opacity';
 
+      const resolvedAlt = altText || caption || description || fileName;
       const mediaBody = safeImgSrc
-        ? `<img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(caption || fileName)}" referrerpolicy="no-referrer" class="${imgSizingClass}" ${imgSizingAttr} />`
+        ? `<img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(resolvedAlt)}" referrerpolicy="no-referrer" class="${imgSizingClass}" ${imgSizingAttr} />`
         : `<div class="px-3 py-8 rounded bg-[#f1f3f5] dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-700 text-center">
             <div class="text-xs font-semibold text-gray-700 dark:text-gray-300 break-all">📁 ${escapeHtml(cleanFileName)}</div>
             <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Clique para detalhes ou envio do ficheiro</div>
           </div>`;
 
-      return `<figure class="mw-halign-${align} mw-image-thumb border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-800 p-1.5 rounded my-3 ${alignClasses}" ${widthStyle}>
-        <a href="#/wiki/${encodeURIComponent(fileTargetSlug)}" class="block overflow-hidden rounded bg-white dark:bg-black/30 text-center cursor-pointer group" title="${escapeHtml(caption || fileName)}">
+      const frameClass = isFrameless && !hasBorder
+        ? 'my-3'
+        : 'border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-800 p-1.5 rounded my-3';
+
+      const hasCaptionArea = Boolean(caption || description || isJsonPaintFile);
+      return `<figure class="mw-halign-${align} mw-image-thumb ${frameClass} ${alignClasses}" ${widthStyle}>
+        <a href="#/wiki/${encodeURIComponent(fileTargetSlug)}" class="block overflow-hidden rounded bg-white dark:bg-black/30 text-center cursor-pointer group" title="${escapeHtml(description || caption || fileName)}">
           ${mediaBody}
         </a>
-        ${caption || isJsonPaintFile ? `<figcaption class="text-xs text-gray-600 dark:text-gray-300 mt-1.5 px-1 leading-snug text-left flex flex-wrap items-center justify-between gap-1"><span>${escapeHtml(caption || (isJsonPaintFile ? cleanFileName : ''))}</span>${isJsonPaintFile ? '<span class="font-mono text-[9px] px-1 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">JSON</span>' : ''}</figcaption>` : ''}
+        ${hasCaptionArea ? `<figcaption class="text-xs text-gray-600 dark:text-gray-300 mt-1.5 px-1 leading-snug text-left space-y-0.5">
+          ${caption || isJsonPaintFile ? `<div class="flex flex-wrap items-center justify-between gap-1 font-medium text-gray-800 dark:text-gray-200"><span>${escapeHtml(caption || (isJsonPaintFile ? cleanFileName : ''))}</span>${isJsonPaintFile ? '<span class="font-mono text-[9px] px-1 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">JSON</span>' : ''}</div>` : ''}
+          ${description ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 italic">${escapeHtml(description)}</div>` : ''}
+        </figcaption>` : ''}
       </figure>`;
     }
 

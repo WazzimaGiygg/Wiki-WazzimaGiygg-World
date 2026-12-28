@@ -38,6 +38,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenSettings }) => {
       : []),
     ...(extArbCom
       ? [
+          { label: 'Governança & Transparência', slug: 'Especial:Governança' },
           { label: 'Conselho de Arbitragem', slug: 'Especial:Conselho_de_Arbitragem' },
           { label: 'Denúncias', slug: 'Especial:Denúncias' },
           { label: 'Código de Conduta (UCoC)', slug: 'Wiki:Código_Universal_de_Conduta' },

@@ -22,16 +22,38 @@ import {
   generateRecoveryCodes,
   buildOtpAuthUri,
   generateQrDataUrl,
-  verifyTotpCode,
+  verifyTotpCodeWithReplayGuard,
   verifyRecoveryCode,
+  encryptTotpSecret,
+  decryptTotpSecret,
+  isEncryptedSecretEnvelope,
+  signPendingEnrollmentToken,
+  verifyAndConsumePendingEnrollmentToken,
+  signServerAttestation,
   checkTotpRateLimit,
   recordTotpFailure,
   clearTotpFailures,
   signTwoFactorSessionCookie,
   verifyTwoFactorSessionCookie,
+  revokeTwoFactorSessionCookie,
   buildTwoFactorCookieHeader,
+  logSecurityEvent,
+  getRecentSecurityEvents,
   SESSION_TTL_SECONDS,
+  DEFAULT_TOTP_WINDOW_STEPS,
 } from './server/totpAuth';
+import {
+  fetchFirestoreDocAsUser,
+  getFirestoreDocAsServer,
+  setFirestoreDocAsServer,
+  isServerAdminFirestoreConfigured,
+  readUserRoleGroupsOnServer,
+} from './server/firestoreServerClient';
+import {
+  getUserAiQuota,
+  runWikiAiAssistant,
+  validateAiAssistantRequest,
+} from './server/wikiAiAssistant';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,6 +62,24 @@ const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 const WIKI_SITE_VERSION = 'WZM1.9';
 const WIKI_RELEASE_LABEL = 'Update WZM1.9';
+const FOUNDER_BUREAUCRAT_EMAIL = 'pedrohenriquecardonaperes@gmail.com';
+
+interface StoredTwoFactorDoc {
+  uid?: string;
+  email?: string;
+  username?: string;
+  enabled?: boolean;
+  accountOrigin?: 'new' | 'legacy_migrated';
+  secret?: string;
+  secretEnvelope?: string;
+  recoveryCodeHashes?: string[];
+  enrolledAt?: string;
+  lastVerifiedAt?: string;
+  updatedAt?: string;
+  lastUsedTotpCounter?: number;
+  serverVerified?: boolean;
+  serverAttestation?: string;
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -94,6 +134,9 @@ async function startServer() {
   const apiRateBuckets = new Map<string, { count: number; resetAt: number }>();
   const MAX_RATE_BUCKETS = 5000;
 
+  const getClientIp = (req: Request): string =>
+    (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 80);
+
   const checkApiRateLimit = (
     req: Request,
     res: Response,
@@ -115,7 +158,7 @@ async function startServer() {
       }
     }
 
-    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 80);
+    const clientIp = getClientIp(req);
     const bucketKey = `${scope}:${clientIp}`;
     const existing = apiRateBuckets.get(bucketKey);
 
@@ -137,35 +180,85 @@ async function startServer() {
     return true;
   };
 
+  const isAllowedOrigin = (req: Request): boolean => {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+      const host = String(req.headers.host || '').toLowerCase();
+      return originHost === host || (Boolean(forwardedHost) && originHost === forwardedHost);
+    } catch {
+      return false;
+    }
+  };
+
+  const readAuthoritativeTwoFactorDoc = async (
+    uid: string,
+    authorizationHeader: string | undefined
+  ): Promise<StoredTwoFactorDoc | null> => {
+    if (isServerAdminFirestoreConfigured()) {
+      return getFirestoreDocAsServer<StoredTwoFactorDoc>('user_two_factor', uid);
+    }
+    return fetchFirestoreDocAsUser<StoredTwoFactorDoc>('user_two_factor', uid, authorizationHeader);
+  };
+
   const requireVerifiedTwoFactorUser = async (
     req: Request,
     res: Response
-  ): Promise<{ uid: string; email?: string; name?: string } | null> => {
+  ): Promise<{ uid: string; email?: string; name?: string; groups: string[]; isFounder: boolean } | null> => {
     try {
       const user = await verifyFirebaseIdToken(req.headers.authorization);
-      const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid);
+      const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid, user.authTime);
       if (!sessionCheck.verified) {
         res.status(403).json({
           error:
-            'Sessão de verificação em duas etapas (Google Autenticador) ausente ou expirada. Valide seu código 2FA para importar artigos.',
+            'Sessão de verificação em duas etapas (Google Autenticador) ausente ou expirada. Valide seu código 2FA para continuar.',
         });
         return null;
       }
+
+      const isFounder =
+        user.emailVerified &&
+        typeof user.email === 'string' &&
+        user.email.toLowerCase() === FOUNDER_BUREAUCRAT_EMAIL;
+      const groups = await readUserRoleGroupsOnServer(user.uid, req.headers.authorization);
+
+      if (!isFounder && groups.includes('bloqueado')) {
+        logSecurityEvent({
+          event: 'blocked_user_api_denied',
+          uid: user.uid,
+          ip: getClientIp(req),
+          detail: req.path,
+        });
+        res.status(403).json({
+          error: 'Acesso negado: sua conta está suspensa ou bloqueada pela administração.',
+        });
+        return null;
+      }
+
       return {
         uid: user.uid,
         email: user.email ?? undefined,
         name: user.name ?? undefined,
+        groups,
+        isFounder,
       };
-    } catch {
+    } catch (err) {
+      logSecurityEvent({
+        event: 'auth_token_rejected',
+        ip: getClientIp(req),
+        detail: err instanceof Error ? err.message : 'invalid_token',
+      });
       res.status(401).json({
-        error: 'Autenticação obrigatória para acessar o importador de artigos.',
+        error: 'Autenticação obrigatória com e-mail verificado para acessar este recurso.',
       });
       return null;
     }
   };
 
   // ========================================================================
-  // GOOGLE AUTHENTICATOR (TOTP 2FA) API ROUTES
+  // GOOGLE AUTHENTICATOR (TOTP 2FA) SERVER-AUTHORITATIVE API ROUTES
   // ========================================================================
   const isHttpsRequest = (req: Request): boolean => {
     const forwardedProto = String(req.headers['x-forwarded-proto'] || '');
@@ -174,12 +267,30 @@ async function startServer() {
 
   app.post('/api/auth/totp/setup', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
+    if (!checkApiRateLimit(req, res, 'totp_setup_ip', 15, 5 * 60_000)) return;
+    if (!isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Origem da requisição não autorizada.' });
+      return;
+    }
+
     try {
       const user = await verifyFirebaseIdToken(req.headers.authorization);
-      const { accountLabel, issuer } = (req.body || {}) as {
+      const { accountLabel, issuer, purpose } = (req.body || {}) as {
         accountLabel?: string;
         issuer?: string;
+        purpose?: string;
       };
+
+      const safePurpose = purpose === 'rotate' ? 'rotate' : 'enroll';
+      if (safePurpose === 'rotate') {
+        const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid, user.authTime);
+        if (!sessionCheck.verified) {
+          res.status(403).json({
+            error: 'Valide sua sessão 2FA atual antes de gerar um novo QR Code.',
+          });
+          return;
+        }
+      }
 
       const cleanIssuer = (issuer || 'WikiWazzimaGiygg').trim().slice(0, 60) || 'WikiWazzimaGiygg';
       const cleanLabel =
@@ -194,97 +305,428 @@ async function startServer() {
       const qrDataUrl = await generateQrDataUrl(otpauthUri);
       const { plainCodes, hashedCodes } = generateRecoveryCodes(8);
 
+      const { token: pendingEnrollmentToken, expiresAt } = signPendingEnrollmentToken({
+        uid: user.uid,
+        purpose: safePurpose,
+        plainSecret: secret,
+        recoveryCodeHashes: hashedCodes,
+      });
+
+      logSecurityEvent({
+        event: 'totp_setup',
+        uid: user.uid,
+        ip: getClientIp(req),
+        detail: safePurpose,
+      });
+
       res.json({
         secret,
         otpauthUri,
         qrDataUrl,
         recoveryCodes: plainCodes,
-        recoveryCodeHashes: hashedCodes,
+        pendingEnrollmentToken,
+        expiresAt,
+        purpose: safePurpose,
+        serverPersistenceAvailable: isServerAdminFirestoreConfigured(),
       });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Falha na autenticação da requisição.';
+      logSecurityEvent({ event: 'auth_token_rejected', ip: getClientIp(req), detail: msg });
       res.status(401).json({ error: msg });
     }
   });
 
-  app.post('/api/auth/totp/verify', async (req: Request, res: Response) => {
+  app.post('/api/auth/totp/enroll', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    let userUid = '';
+    if (!checkApiRateLimit(req, res, 'totp_enroll_ip', 20, 5 * 60_000)) return;
+    if (!isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Origem da requisição não autorizada.' });
+      return;
+    }
+
+    let user: Awaited<ReturnType<typeof verifyFirebaseIdToken>>;
     try {
-      const user = await verifyFirebaseIdToken(req.headers.authorization);
-      userUid = user.uid;
+      user = await verifyFirebaseIdToken(req.headers.authorization);
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Token Firebase inválido.';
       res.status(401).json({ error: msg });
       return;
     }
 
-    const rate = checkTotpRateLimit(userUid);
-    if (!rate.allowed) {
+    const ipKey = `totp_ip:${getClientIp(req)}`;
+    const uidKey = `totp_uid:${user.uid}`;
+    const uidRate = checkTotpRateLimit(uidKey);
+    const ipRate = checkTotpRateLimit(ipKey);
+    if (!uidRate.allowed || !ipRate.allowed) {
+      const retryAfter = Math.max(uidRate.retryAfterSeconds || 0, ipRate.retryAfterSeconds || 0);
+      res.setHeader('Retry-After', String(retryAfter));
+      logSecurityEvent({ event: 'totp_rate_limited', uid: user.uid, ip: getClientIp(req), detail: 'enroll' });
       res.status(429).json({
-        error: `Muitas tentativas incorretas. Aguarde ${rate.retryAfterSeconds}s antes de tentar novamente.`,
+        error: `Muitas tentativas incorretas. Aguarde ${retryAfter}s antes de tentar novamente.`,
+      });
+      return;
+    }
+
+    const { pendingEnrollmentToken, code, currentCode, accountOrigin, username } = (req.body || {}) as {
+      pendingEnrollmentToken?: unknown;
+      code?: unknown;
+      currentCode?: unknown;
+      accountOrigin?: unknown;
+      username?: unknown;
+    };
+
+    if (typeof pendingEnrollmentToken !== 'string' || typeof code !== 'string') {
+      res.status(400).json({ error: 'Token de ativação e código de 6 dígitos são obrigatórios.' });
+      return;
+    }
+
+    if (!isServerAdminFirestoreConfigured()) {
+      logSecurityEvent({
+        event: 'server_store_unconfigured',
+        uid: user.uid,
+        ip: getClientIp(req),
+        detail: 'enroll_blocked_no_sa',
+      });
+      res.status(503).json({
+        code: 'SERVER_STORE_NOT_CONFIGURED',
+        error:
+          'A gravação segura do 2FA no Firestore é exclusiva do servidor. Configure o segredo FIREBASE_SERVICE_ACCOUNT_JSON nas variáveis de ambiente do servidor para concluir novas ativações ou rotações.',
       });
       return;
     }
 
     try {
-      const {
-        secret,
+      // Inspect token first without consuming it until code validation succeeds
+      const pending = verifyAndConsumePendingEnrollmentToken({
+        token: pendingEnrollmentToken,
+        expectedUid: user.uid,
+        consume: false,
+      });
+
+      const existing = await getFirestoreDocAsServer<StoredTwoFactorDoc>('user_two_factor', user.uid);
+
+      if (pending.purpose === 'enroll' && existing?.enabled) {
+        res.status(409).json({
+          error: 'O Google Autenticador já está ativo nesta conta. Use a opção de rotação autenticada.',
+        });
+        return;
+      }
+
+      if (pending.purpose === 'rotate') {
+        if (!existing?.enabled) {
+          res.status(400).json({ error: 'Nenhuma configuração 2FA ativa encontrada para rotação.' });
+          return;
+        }
+        const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid, user.authTime);
+        if (!sessionCheck.verified) {
+          res.status(403).json({ error: 'Sessão 2FA atual ausente ou expirada.' });
+          return;
+        }
+        if (typeof currentCode !== 'string' || !/^\d{6}$/.test(currentCode.replace(/\s+/g, ''))) {
+          res.status(400).json({ error: 'Informe o código atual de 6 dígitos do Google Autenticador para confirmar a troca.' });
+          return;
+        }
+        const activeSecret = isEncryptedSecretEnvelope(existing.secretEnvelope)
+          ? decryptTotpSecret(existing.secretEnvelope, user.uid)
+          : existing.secret || '';
+        const oldCheck = verifyTotpCodeWithReplayGuard({
+          uid: `${user.uid}:rotate-old`,
+          secret: activeSecret,
+          code: currentCode,
+          windowSteps: DEFAULT_TOTP_WINDOW_STEPS,
+          lastUsedCounter: existing.lastUsedTotpCounter,
+        });
+        if (!oldCheck.valid) {
+          const failState = recordTotpFailure(uidKey);
+          recordTotpFailure(ipKey);
+          res.status(failState.locked ? 429 : 400).json({
+            error: oldCheck.replayed
+              ? 'Este código atual já foi utilizado. Aguarde o próximo código de 30 segundos.'
+              : 'Código atual do Google Autenticador inválido.',
+          });
+          return;
+        }
+      }
+
+      const check = verifyTotpCodeWithReplayGuard({
+        uid: user.uid,
+        secret: pending.plainSecret,
         code,
-        recoveryCode,
-        recoveryCodeHashes,
-      } = (req.body || {}) as {
-        secret?: string;
-        code?: string;
-        recoveryCode?: string;
-        recoveryCodeHashes?: string[];
+        windowSteps: DEFAULT_TOTP_WINDOW_STEPS,
+      });
+
+      if (!check.valid) {
+        const failState = recordTotpFailure(uidKey);
+        recordTotpFailure(ipKey);
+        logSecurityEvent({
+          event: check.replayed ? 'totp_replay_blocked' : 'totp_enroll_failed',
+          uid: user.uid,
+          ip: getClientIp(req),
+        });
+        res.status(failState.locked ? 429 : 400).json({
+          error: check.replayed
+            ? 'Este código já foi utilizado. Aguarde o próximo código de 30 segundos.'
+            : failState.locked
+            ? `Limite de tentativas atingido; aguarde ${failState.retryAfterSeconds}s.`
+            : `Código inválido ou expirado (${failState.remainingAttempts} tentativa(s) restante(s)).`,
+        });
+        return;
+      }
+
+      // Consume the single-use pending token only after verification succeeds
+      verifyAndConsumePendingEnrollmentToken({
+        token: pendingEnrollmentToken,
+        expectedUid: user.uid,
+        expectedPurpose: pending.purpose,
+        consume: true,
+      });
+
+      const now = new Date().toISOString();
+      const enrolledAt = pending.purpose === 'rotate' && existing?.enrolledAt ? existing.enrolledAt : now;
+      const safeOrigin: 'new' | 'legacy_migrated' =
+        pending.purpose === 'rotate' && existing?.accountOrigin
+          ? existing.accountOrigin
+          : accountOrigin === 'legacy_migrated'
+          ? 'legacy_migrated'
+          : 'new';
+      const safeUsername =
+        (typeof username === 'string' && username.trim() ? username : user.name || user.email?.split('@')[0] || 'Usuário')
+          .trim()
+          .slice(0, 100);
+
+      const attestation = signServerAttestation({
+        uid: user.uid,
+        secretEnvelope: pending.encryptedSecret,
+        recoveryCodeHashes: pending.recoveryCodeHashes,
+        enrolledAt,
+        lastVerifiedAt: now,
+      });
+
+      const recordToPersist: Record<string, unknown> = {
+        uid: user.uid,
+        username: safeUsername,
+        ...(user.email ? { email: user.email.slice(0, 200) } : {}),
+        enabled: true,
+        accountOrigin: safeOrigin,
+        secretEnvelope: pending.encryptedSecret,
+        recoveryCodeHashes: pending.recoveryCodeHashes,
+        enrolledAt,
+        lastVerifiedAt: now,
+        updatedAt: now,
+        lastUsedTotpCounter: check.matchedCounter ?? Math.floor(Date.now() / 1000 / 30),
+        serverVerified: true,
+        serverAttestation: attestation,
       };
 
+      await setFirestoreDocAsServer('user_two_factor', user.uid, recordToPersist, false);
+
+      clearTotpFailures(uidKey);
+      clearTotpFailures(ipKey);
+
+      const sessionToken = signTwoFactorSessionCookie(user.uid, user.authTime);
+      res.setHeader(
+        'Set-Cookie',
+        buildTwoFactorCookieHeader(sessionToken, SESSION_TTL_SECONDS, isHttpsRequest(req))
+      );
+
+      logSecurityEvent({
+        event: pending.purpose === 'rotate' ? 'totp_rotated' : 'totp_enroll_success',
+        uid: user.uid,
+        ip: getClientIp(req),
+      });
+
+      // Return public/non-secret metadata only (never plaintext TOTP secret)
+      res.json({
+        valid: true,
+        verifiedAt: now,
+        record: {
+          uid: user.uid,
+          email: user.email || undefined,
+          username: safeUsername,
+          enabled: true,
+          accountOrigin: safeOrigin,
+          recoveryCodeCount: pending.recoveryCodeHashes.length,
+          recoveryCodeHashes: [],
+          enrolledAt,
+          lastVerifiedAt: now,
+          updatedAt: now,
+          serverVerified: true,
+        },
+      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Erro ao ativar Google Autenticador.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/auth/totp/verify', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!checkApiRateLimit(req, res, 'totp_verify_ip', 25, 5 * 60_000)) return;
+    if (!isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Origem da requisição não autorizada.' });
+      return;
+    }
+
+    let user: Awaited<ReturnType<typeof verifyFirebaseIdToken>>;
+    try {
+      user = await verifyFirebaseIdToken(req.headers.authorization);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Token Firebase inválido.';
+      logSecurityEvent({ event: 'auth_token_rejected', ip: getClientIp(req), detail: msg });
+      res.status(401).json({ error: msg });
+      return;
+    }
+
+    const uidKey = `totp_uid:${user.uid}`;
+    const ipKey = `totp_ip:${getClientIp(req)}`;
+    const uidRate = checkTotpRateLimit(uidKey);
+    const ipRate = checkTotpRateLimit(ipKey);
+    if (!uidRate.allowed || !ipRate.allowed) {
+      const retryAfter = Math.max(uidRate.retryAfterSeconds || 0, ipRate.retryAfterSeconds || 0);
+      res.setHeader('Retry-After', String(retryAfter));
+      logSecurityEvent({ event: 'totp_rate_limited', uid: user.uid, ip: getClientIp(req), detail: 'verify' });
+      res.status(429).json({
+        error: `Muitas tentativas incorretas. Aguarde ${retryAfter}s antes de tentar novamente.`,
+      });
+      return;
+    }
+
+    try {
+      // Strictly ignore any client-supplied secret or recoveryCodeHashes in req.body!
+      const { code, recoveryCode } = (req.body || {}) as {
+        code?: unknown;
+        recoveryCode?: unknown;
+      };
+
+      const stored = await readAuthoritativeTwoFactorDoc(user.uid, req.headers.authorization);
+      if (!stored || stored.enabled !== true) {
+        res.status(403).json({
+          error: 'Autenticação de dois fatores não está ativa para esta conta no Firestore.',
+        });
+        return;
+      }
+
       let valid = false;
+      let replayed = false;
       let usedRecoveryIndex = -1;
+      let usedLegacyHash = false;
+      let matchedCounter: number | null = null;
+      const storedHashes = Array.isArray(stored.recoveryCodeHashes)
+        ? stored.recoveryCodeHashes.filter((h): h is string => typeof h === 'string')
+        : [];
 
       if (typeof recoveryCode === 'string' && recoveryCode.trim().length > 0) {
-        usedRecoveryIndex = verifyRecoveryCode(
-          recoveryCode,
-          Array.isArray(recoveryCodeHashes) ? recoveryCodeHashes : []
-        );
+        const recResult = verifyRecoveryCode(recoveryCode, storedHashes);
+        usedRecoveryIndex = recResult.index;
+        usedLegacyHash = recResult.usedLegacyHash;
         valid = usedRecoveryIndex >= 0;
-      } else if (typeof secret === 'string' && typeof code === 'string') {
-        valid = verifyTotpCode(secret, code, 2);
+      } else if (typeof code === 'string' && code.trim().length > 0) {
+        let plainSecret = '';
+        if (isEncryptedSecretEnvelope(stored.secretEnvelope)) {
+          plainSecret = decryptTotpSecret(stored.secretEnvelope, user.uid);
+        } else if (typeof stored.secret === 'string' && stored.secret.trim().length >= 16) {
+          plainSecret = stored.secret.trim();
+        } else {
+          res.status(500).json({ error: 'Registro 2FA corrompido. Solicite redefinição a um burocrata.' });
+          return;
+        }
+
+        const totpResult = verifyTotpCodeWithReplayGuard({
+          uid: user.uid,
+          secret: plainSecret,
+          code,
+          windowSteps: DEFAULT_TOTP_WINDOW_STEPS,
+          lastUsedCounter: stored.lastUsedTotpCounter,
+        });
+        valid = totpResult.valid;
+        replayed = totpResult.replayed;
+        matchedCounter = totpResult.matchedCounter;
       } else {
         res.status(400).json({ error: 'Informe o código de 6 dígitos ou código de recuperação.' });
         return;
       }
 
       if (!valid) {
-        const failState = recordTotpFailure(userUid);
-        if (failState.locked) {
+        const uidFail = recordTotpFailure(uidKey);
+        recordTotpFailure(ipKey);
+        logSecurityEvent({
+          event: replayed ? 'totp_replay_blocked' : 'totp_verify_failed',
+          uid: user.uid,
+          ip: getClientIp(req),
+          detail: typeof recoveryCode === 'string' && recoveryCode.trim() ? 'recovery' : 'totp',
+        });
+        if (uidFail.locked) {
+          res.setHeader('Retry-After', String(uidFail.retryAfterSeconds || 300));
           res.status(429).json({
-            error: `Código incorreto. Limite de tentativas atingido; aguarde ${failState.retryAfterSeconds}s.`,
+            error: `Código incorreto. Limite de tentativas atingido; aguarde ${uidFail.retryAfterSeconds}s.`,
           });
           return;
         }
         res.status(400).json({
-          error:
-            typeof recoveryCode === 'string' && recoveryCode.trim().length > 0
-              ? 'Código de recuperação inválido ou já utilizado.'
-              : 'Código do Google Autenticador inválido ou expirado. Verifique o horário do dispositivo e tente novamente.',
+          error: replayed
+            ? 'Este código de 6 dígitos já foi utilizado. Aguarde o próximo código de 30 segundos.'
+            : typeof recoveryCode === 'string' && recoveryCode.trim().length > 0
+            ? `Código de recuperação inválido ou já utilizado (${uidFail.remainingAttempts} tentativa(s) restante(s)).`
+            : `Código do Google Autenticador inválido ou expirado (${uidFail.remainingAttempts} tentativa(s) restante(s)).`,
         });
         return;
       }
 
-      clearTotpFailures(userUid);
-      const verifiedAt = new Date().toISOString();
-      const sessionToken = signTwoFactorSessionCookie(userUid);
+      clearTotpFailures(uidKey);
+      clearTotpFailures(ipKey);
+
+      const now = new Date().toISOString();
+      const nextHashes =
+        usedRecoveryIndex >= 0
+          ? storedHashes.filter((_, idx) => idx !== usedRecoveryIndex)
+          : storedHashes;
+
+      // Persist updated counter, consumed recovery code, and migrate legacy plaintext secret if SA is configured
+      if (isServerAdminFirestoreConfigured()) {
+        const needsEnvelopeUpgrade = !isEncryptedSecretEnvelope(stored.secretEnvelope) && typeof stored.secret === 'string';
+        const nextEnvelope = needsEnvelopeUpgrade
+          ? encryptTotpSecret(stored.secret!.trim(), user.uid)
+          : stored.secretEnvelope!;
+
+        const updatePayload: Record<string, unknown> = {
+          lastVerifiedAt: now,
+          updatedAt: now,
+          recoveryCodeHashes: nextHashes,
+          serverVerified: true,
+          ...(matchedCounter !== null ? { lastUsedTotpCounter: matchedCounter } : {}),
+          ...(needsEnvelopeUpgrade ? { secretEnvelope: nextEnvelope, secret: null } : {}),
+        };
+        if (nextEnvelope) {
+          updatePayload.serverAttestation = signServerAttestation({
+            uid: user.uid,
+            secretEnvelope: nextEnvelope,
+            recoveryCodeHashes: nextHashes,
+            enrolledAt: stored.enrolledAt || now,
+            lastVerifiedAt: now,
+          });
+        }
+        await setFirestoreDocAsServer('user_two_factor', user.uid, updatePayload, true);
+      }
+
+      const sessionToken = signTwoFactorSessionCookie(user.uid, user.authTime);
       res.setHeader(
         'Set-Cookie',
         buildTwoFactorCookieHeader(sessionToken, SESSION_TTL_SECONDS, isHttpsRequest(req))
       );
 
+      logSecurityEvent({
+        event: usedRecoveryIndex >= 0 ? 'totp_recovery_used' : 'totp_verify_success',
+        uid: user.uid,
+        ip: getClientIp(req),
+        detail: usedLegacyHash ? 'legacy_hash_used' : undefined,
+      });
+
       res.json({
         valid: true,
-        verifiedAt,
-        usedRecoveryIndex,
+        verifiedAt: now,
+        usedRecoveryCode: usedRecoveryIndex >= 0,
+        remainingRecoveryCodes: nextHashes.length,
+        serverPersistenceAvailable: isServerAdminFirestoreConfigured(),
       });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Erro ao verificar código 2FA.';
@@ -292,12 +734,141 @@ async function startServer() {
     }
   });
 
+  app.post('/api/auth/totp/regenerate-recovery', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!checkApiRateLimit(req, res, 'totp_regen_ip', 10, 5 * 60_000)) return;
+    if (!isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Origem da requisição não autorizada.' });
+      return;
+    }
+
+    let user: Awaited<ReturnType<typeof verifyFirebaseIdToken>>;
+    try {
+      user = await verifyFirebaseIdToken(req.headers.authorization);
+    } catch (error: unknown) {
+      res.status(401).json({ error: error instanceof Error ? error.message : 'Não autenticado.' });
+      return;
+    }
+
+    const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid, user.authTime);
+    if (!sessionCheck.verified) {
+      res.status(403).json({ error: 'Sessão 2FA ausente ou expirada.' });
+      return;
+    }
+
+    if (!isServerAdminFirestoreConfigured()) {
+      res.status(503).json({
+        code: 'SERVER_STORE_NOT_CONFIGURED',
+        error:
+          'Configure FIREBASE_SERVICE_ACCOUNT_JSON no servidor para regenerar códigos de recuperação com segurança.',
+      });
+      return;
+    }
+
+    const uidKey = `totp_uid:${user.uid}`;
+    const uidRate = checkTotpRateLimit(uidKey);
+    if (!uidRate.allowed) {
+      res.setHeader('Retry-After', String(uidRate.retryAfterSeconds || 300));
+      res.status(429).json({
+        error: `Muitas tentativas incorretas. Aguarde ${uidRate.retryAfterSeconds}s.`,
+      });
+      return;
+    }
+
+    try {
+      const { currentTotpCode } = (req.body || {}) as { currentTotpCode?: unknown };
+      if (typeof currentTotpCode !== 'string' || !/^\d{6}$/.test(currentTotpCode.replace(/\s+/g, ''))) {
+        res.status(400).json({ error: 'Informe o código atual de 6 dígitos do Google Autenticador.' });
+        return;
+      }
+
+      const stored = await getFirestoreDocAsServer<StoredTwoFactorDoc>('user_two_factor', user.uid);
+      if (!stored || !stored.enabled) {
+        res.status(404).json({ error: 'Registro 2FA não encontrado.' });
+        return;
+      }
+
+      const activeSecret = isEncryptedSecretEnvelope(stored.secretEnvelope)
+        ? decryptTotpSecret(stored.secretEnvelope, user.uid)
+        : stored.secret || '';
+      const check = verifyTotpCodeWithReplayGuard({
+        uid: user.uid,
+        secret: activeSecret,
+        code: currentTotpCode,
+        windowSteps: DEFAULT_TOTP_WINDOW_STEPS,
+        lastUsedCounter: stored.lastUsedTotpCounter,
+      });
+      if (!check.valid) {
+        const fail = recordTotpFailure(uidKey);
+        res.status(fail.locked ? 429 : 400).json({
+          error: check.replayed
+            ? 'Código já utilizado. Aguarde o próximo código de 30 segundos.'
+            : 'Código do Google Autenticador inválido.',
+        });
+        return;
+      }
+
+      clearTotpFailures(uidKey);
+      const { plainCodes, hashedCodes } = generateRecoveryCodes(8);
+      const now = new Date().toISOString();
+      const envelope = isEncryptedSecretEnvelope(stored.secretEnvelope)
+        ? stored.secretEnvelope
+        : encryptTotpSecret(activeSecret, user.uid);
+
+      await setFirestoreDocAsServer(
+        'user_two_factor',
+        user.uid,
+        {
+          recoveryCodeHashes: hashedCodes,
+          lastVerifiedAt: now,
+          updatedAt: now,
+          lastUsedTotpCounter: check.matchedCounter ?? stored.lastUsedTotpCounter ?? 0,
+          secretEnvelope: envelope,
+          serverVerified: true,
+          serverAttestation: signServerAttestation({
+            uid: user.uid,
+            secretEnvelope: envelope,
+            recoveryCodeHashes: hashedCodes,
+            enrolledAt: stored.enrolledAt || now,
+            lastVerifiedAt: now,
+          }),
+        },
+        true
+      );
+
+      logSecurityEvent({
+        event: 'totp_recovery_regenerated',
+        uid: user.uid,
+        ip: getClientIp(req),
+      });
+
+      res.json({
+        plainCodes,
+        remainingRecoveryCodes: hashedCodes.length,
+        updatedAt: now,
+      });
+    } catch (error: unknown) {
+      res.status(400).json({
+        error: error instanceof Error ? error.message : 'Falha ao regenerar códigos de recuperação.',
+      });
+    }
+  });
+
   app.get('/api/auth/totp/session', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const user = await verifyFirebaseIdToken(req.headers.authorization);
-      const check = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid);
-      res.json(check);
+      const check = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid, user.authTime);
+      const isFounder =
+        user.emailVerified &&
+        typeof user.email === 'string' &&
+        user.email.toLowerCase() === FOUNDER_BUREAUCRAT_EMAIL;
+      const groups = await readUserRoleGroupsOnServer(user.uid, req.headers.authorization);
+      res.json({
+        ...check,
+        isBlocked: !isFounder && groups.includes('bloqueado'),
+        serverPersistenceAvailable: isServerAdminFirestoreConfigured(),
+      });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Não autenticado.';
       res.status(401).json({ verified: false, error: msg });
@@ -307,15 +878,34 @@ async function startServer() {
   app.post('/api/auth/totp/logout', (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     const hasCustomHeader = Boolean(req.headers['x-requested-with'] || req.headers.authorization);
-    if (!hasCustomHeader) {
-      res.status(403).json({ error: 'Cabeçalho de proteção CSRF ausente.' });
+    if (!hasCustomHeader || !isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Cabeçalho ou origem de proteção CSRF inválidos.' });
       return;
     }
+    revokeTwoFactorSessionCookie(req.headers.cookie);
+    logSecurityEvent({ event: 'totp_logout', ip: getClientIp(req) });
     res.setHeader(
       'Set-Cookie',
       buildTwoFactorCookieHeader('', 0, isHttpsRequest(req))
     );
     res.json({ ok: true });
+  });
+
+  app.get('/api/security/events', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!checkApiRateLimit(req, res, 'security_events', 20, 60_000)) return;
+    const authUser = await requireVerifiedTwoFactorUser(req, res);
+    if (!authUser) return;
+    const isStaff =
+      authUser.isFounder ||
+      authUser.groups.includes('burocrata') ||
+      authUser.groups.includes('administrador');
+    if (!isStaff) {
+      res.status(403).json({ error: 'Acesso restrito a administradores e burocratas.' });
+      return;
+    }
+    const maxCount = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    res.json({ events: getRecentSecurityEvents(maxCount) });
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -330,6 +920,7 @@ async function startServer() {
 
   app.post('/api/search-grounding', async (req: Request, res: Response) => {
     if (!checkApiRateLimit(req, res, 'search_grounding', 20, 60_000)) return;
+    if (!(await requireVerifiedTwoFactorUser(req, res))) return;
     try {
       const { query, mode = 'research', articleTitle } = (req.body || {}) as {
         query?: unknown;
@@ -391,6 +982,42 @@ async function startServer() {
       console.error('Search Grounding error:', message);
       res.status(500).json({ error: 'Não foi possível concluir a pesquisa externa no momento.' });
     }
+  });
+
+  app.get('/api/ai/quota', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'ai_quota', 40, 60_000)) return;
+    const authUser = await requireVerifiedTwoFactorUser(req, res);
+    if (!authUser) return;
+    const quota = getUserAiQuota(authUser.uid, Boolean(getGeminiClient()));
+    res.json({ quota });
+  });
+
+  app.post('/api/ai/assistant', async (req: Request, res: Response) => {
+    if (!checkApiRateLimit(req, res, 'ai_assistant', 12, 60_000)) return;
+    const authUser = await requireVerifiedTwoFactorUser(req, res);
+    if (!authUser) return;
+
+    const validation = validateAiAssistantRequest(req.body);
+    if (!validation.ok) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'A assistência de IA não está disponível porque GEMINI_API_KEY não está configurada no servidor.',
+      });
+      return;
+    }
+
+    const result = await runWikiAiAssistant({
+      ai,
+      uid: authUser.uid,
+      request: validation.data,
+    });
+    res.status(result.status).json(result.body);
   });
 
   app.get('/api/import/popular', async (req: Request, res: Response) => {

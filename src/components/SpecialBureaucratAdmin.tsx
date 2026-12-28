@@ -262,8 +262,14 @@ export const SpecialBureaucratAdmin: React.FC<SpecialBureaucratAdminProps> = ({ 
     setSaveError(null);
     setSaveSuccess(null);
 
+    if (!currentUser.uid || currentUser.isAnonymous) {
+      setSaveError('Sessão de burocrata inválida. Faça login novamente.');
+      setSaving(false);
+      return;
+    }
+
     const actingBureaucrat = {
-      uid: currentUser.uid || 'bureaucrat_session',
+      uid: currentUser.uid,
       username: currentUser.username || 'Burocrata do Sistema',
     };
 

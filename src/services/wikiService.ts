@@ -5,6 +5,8 @@ import {
   getDocs,
   setDoc,
   addDoc,
+  writeBatch,
+  runTransaction,
   query,
   orderBy,
   limit,
@@ -40,6 +42,8 @@ import {
   notifyUserTalkPage,
   notifyArticleCreatorOnAction,
 } from './userNotificationService';
+import { redactPiiFromPublicText } from '../utils/governance';
+import { recordGovernanceAuditBestEffort } from './governanceService';
 
 const WIKI_PAGES_COLLECTION = 'wiki_pages';
 const RECENT_CHANGES_COLLECTION = 'recent_changes';
@@ -142,77 +146,8 @@ export async function seedInitialPagesIfNeeded(): Promise<void> {
       );
     }
 
-    // Seed sample CheckUser case if empty
-    const cuSnap = await getDocs(query(collection(db, CHECKUSER_COLLECTION), limit(1)));
-    if (cuSnap.empty) {
-      await addDoc(collection(db, CHECKUSER_COLLECTION), {
-        suspectedMaster: 'EditorAlpha_SP',
-        suspectedPuppets: ['VotanteBeta_99', 'SuporteGama_22'],
-        requestedBy: 'Patrulheiro Comunitário',
-        requestedByUid: 'patrulha_01',
-        reason: 'Edições idênticas com intervalo de 2 minutos em votação deliberativa e guerra de edições coordenada',
-        evidence: 'Difs sincronizados na página principal e padrões idênticos de formatação de tags wikitexto.',
-        status: 'investigando',
-        timestamp: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    }
-
-    // Seed sample Unblock request if empty
-    const unblockSnap = await getDocs(query(collection(db, UNBLOCK_COLLECTION), limit(1)));
-    if (unblockSnap.empty) {
-      await addDoc(collection(db, UNBLOCK_COLLECTION), {
-        userName: 'Colaborador_Iniciante',
-        userUid: 'user_iniciante_test',
-        blockReason: 'Guerra de edições acidental em artigo semi-protegido',
-        appealReason: 'Peço escusas à comunidade pelo mal-entendido. Li atentamente o Código Universal de Conduta e comprometo-me a utilizar a aba de discussão antes de reverter edições.',
-        status: 'em_discussao',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        votes: [
-          {
-            user: 'Editor Sênior',
-            role: 'Editor',
-            vote: 'desbloquear',
-            comment: 'Usuário demonstrou compreensão da política e assumiu compromisso formal.',
-            timestamp: new Date().toISOString(),
-          },
-        ],
-      });
-    }
-
-    // Seed sample ArbCom case if empty
-    const arbSnap = await getDocs(query(collection(db, ARBCOM_COLLECTION), limit(1)));
-    if (arbSnap.empty) {
-      await addDoc(collection(db, ARBCOM_COLLECTION), {
-        title: 'Conduta e Mediação de Disputa Recorrente em Políticas Editoriais',
-        plaintiff: 'Comissão de Boas Práticas',
-        plaintiffUid: 'boas_praticas_com',
-        respondent: 'EditorContencioso',
-        summary: 'Disputa persistente sobre aplicação de predefinições e reversões sucessivas não resolvidas pela mediação voluntária.',
-        evidence: 'Mais de 15 reversões na última semana e desrespeito à regra de três reversões (R3R).',
-        arbitrators: ['Burocrata Titular', 'Árbitro Comunitário'],
-        status: 'em_deliberacao',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    }
-
-    // Seed sample UCoC report if empty
-    const ucocSnap = await getDocs(query(collection(db, UCOC_COLLECTION), limit(1)));
-    if (ucocSnap.empty) {
-      await addDoc(collection(db, UCOC_COLLECTION), {
-        reportedUser: 'InfratorAnonimo',
-        reporter: 'Membro da Comunidade',
-        reporterUid: 'comunidade_reporter',
-        category: 'assedio_perseguicao',
-        description: 'Usuário enviando mensagens desrespeitosas em páginas de discussão pessoais após divergência em edição.',
-        evidence: 'Difs nas páginas de discussão dos usuários e violação direta da seção 2 do UCoC.',
-        status: 'em_analise',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    }
+    // Governance sample seeding disabled for regular accounts to comply with strict RBAC rules
+    // and prevent fabricated UIDs in audit/investigation collections.
   } catch (error) {
     console.warn('Could not seed initial pages to Firestore:', error);
   } finally {
@@ -498,9 +433,14 @@ export async function savePage(params: {
     // If not found in Firestore, existingPage is null
   }
 
-  // ENFORCE AUTHENTICATION & PROTECTION RULES DURING EDIT OPERATIONS
-  if (!auth.currentUser || auth.currentUser.isAnonymous || params.user?.isAnonymous) {
-    throw new Error('Edição bloqueada: é obrigatório fazer login com sua conta para realizar mudanças na Wiki.');
+  // ENFORCE AUTHENTICATION, VERIFIED EMAIL & PROTECTION RULES DURING EDIT OPERATIONS
+  if (
+    !auth.currentUser ||
+    auth.currentUser.isAnonymous ||
+    !auth.currentUser.emailVerified ||
+    params.user?.isAnonymous
+  ) {
+    throw new Error('Edição bloqueada: é obrigatório fazer login com uma conta verificada para realizar mudanças na Wiki.');
   }
   if (existingPage && params.user) {
     const check = canUserEditPage(existingPage, params.user);
@@ -508,6 +448,8 @@ export async function savePage(params: {
       throw new Error(`Edição bloqueada: ${check.reason}`);
     }
   }
+
+  const verifiedAuthorId = auth.currentUser.uid;
 
   // Preserve existing protection metadata so regular edits never wipe out protection status
   const protectionLevel = existingPage?.protectionLevel || (existingPage?.isLocked ? 'locked' : 'unprotected');
@@ -526,7 +468,7 @@ export async function savePage(params: {
     content: params.content,
     summary: params.summary || (existingPage ? 'Edição de conteúdo' : 'Criação de nova página'),
     author: params.author,
-    authorId: params.authorId,
+    authorId: verifiedAuthorId,
     revisionCount: (existingPage?.revisionCount || 0) + 1,
     latestRevisionId: revId,
     categories,
@@ -549,7 +491,7 @@ export async function savePage(params: {
     summary: updatedPage.summary,
     timestamp: now,
     author: params.author,
-    authorId: params.authorId,
+    authorId: verifiedAuthorId,
     byteSize,
     minorEdit: !!params.minorEdit,
   };
@@ -558,7 +500,7 @@ export async function savePage(params: {
     pageId: slug,
     pageTitle: params.title,
     author: params.author,
-    authorId: params.authorId,
+    authorId: verifiedAuthorId,
     summary: updatedPage.summary,
     timestamp: now,
     oldLen,
@@ -568,9 +510,11 @@ export async function savePage(params: {
   };
 
   try {
-    await setDoc(doc(db, WIKI_PAGES_COLLECTION, slug), updatedPage);
-    await setDoc(doc(db, `${WIKI_PAGES_COLLECTION}/${slug}/revisions`, revId), newRevision);
-    await addDoc(collection(db, RECENT_CHANGES_COLLECTION), recentChange);
+    const batch = writeBatch(db);
+    batch.set(doc(db, WIKI_PAGES_COLLECTION, slug), updatedPage);
+    batch.set(doc(db, `${WIKI_PAGES_COLLECTION}/${slug}/revisions`, revId), newRevision);
+    batch.set(doc(collection(db, RECENT_CHANGES_COLLECTION)), recentChange);
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -1562,6 +1506,16 @@ export async function saveUserRights(params: {
   const added = params.newGroups.filter(g => !params.previousGroups.includes(g));
   const removed = params.previousGroups.filter(g => !params.newGroups.includes(g));
 
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para alterar direitos de usuário.');
+  }
+  const actorUid = auth.currentUser.uid;
+  const isFounder =
+    auth.currentUser.email?.toLowerCase() === 'pedrohenriquecardonaperes@gmail.com';
+  if (!isFounder && actorUid === params.targetUid) {
+    throw new Error('Por segurança, burocratas não podem alterar os próprios grupos e permissões.');
+  }
+
   const rightsRecord: UserRightsRecord = {
     uid: params.targetUid,
     username: params.targetName,
@@ -1569,12 +1523,12 @@ export async function saveUserRights(params: {
     groups: params.newGroups,
     updatedAt: now,
     updatedBy: params.bureaucrat.username,
-    updatedByUid: params.bureaucrat.uid,
+    updatedByUid: actorUid,
   };
 
   const logEntry: BureaucratLogEntry = {
     timestamp: now,
-    bureaucratUid: params.bureaucrat.uid,
+    bureaucratUid: actorUid,
     bureaucratName: params.bureaucrat.username,
     targetUid: params.targetUid,
     targetName: params.targetName,
@@ -1585,8 +1539,10 @@ export async function saveUserRights(params: {
   };
 
   try {
-    await setDoc(doc(db, USER_ROLES_COLLECTION, params.targetUid), rightsRecord);
-    await addDoc(collection(db, BUREAUCRAT_LOGS_COLLECTION), logEntry);
+    const batch = writeBatch(db);
+    batch.set(doc(db, USER_ROLES_COLLECTION, params.targetUid), rightsRecord);
+    batch.set(doc(collection(db, BUREAUCRAT_LOGS_COLLECTION)), logEntry);
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${USER_ROLES_COLLECTION}/${params.targetUid}`);
   }
@@ -1776,21 +1732,23 @@ export async function setPageProtection(params: {
 
   const isLocked = params.level === 'locked';
 
-  // 1. Update page document in Firestore
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para alterar a proteção de páginas.');
+  }
+  const actorUid = auth.currentUser.uid;
+
+  // 1. Update page document + audit logs atomically
   const updatePayload: Partial<WikiPage> = {
     protectionLevel: params.level,
     isLocked,
     protectionReason: params.level === 'unprotected' ? '' : params.reason.trim() || 'Sem motivo especificado',
     protectedBy: params.level === 'unprotected' ? '' : params.bureaucrat.username,
-    protectedByUid: params.level === 'unprotected' ? '' : params.bureaucrat.uid,
+    protectedByUid: params.level === 'unprotected' ? '' : actorUid,
     protectedAt: params.level === 'unprotected' ? '' : now,
     protectionExpiry: params.level === 'unprotected' ? '' : (params.expiry || 'infinity'),
     updatedAt: now,
   };
 
-  await setDoc(doc(db, WIKI_PAGES_COLLECTION, slug), updatePayload, { merge: true });
-
-  // 2. Add entry to page_protection_logs
   const logEntry: PageProtectionLogEntry = {
     pageSlug: slug,
     pageTitle: existingPage.title || params.pageTitle || slug,
@@ -1800,16 +1758,16 @@ export async function setPageProtection(params: {
     reason: params.reason.trim() || 'Sem motivo especificado',
     expiry: params.expiry || 'infinity',
     performedBy: params.bureaucrat.username,
-    performedByUid: params.bureaucrat.uid,
+    performedByUid: actorUid,
     timestamp: now,
   };
 
-  await addDoc(collection(db, PAGE_PROTECTION_LOGS_COLLECTION), logEntry);
-
-  // 3. Register in general bureaucrat audit log
-  await addDoc(collection(db, BUREAUCRAT_LOGS_COLLECTION), {
+  const batch = writeBatch(db);
+  batch.set(doc(db, WIKI_PAGES_COLLECTION, slug), updatePayload, { merge: true });
+  batch.set(doc(collection(db, PAGE_PROTECTION_LOGS_COLLECTION)), logEntry);
+  batch.set(doc(collection(db, BUREAUCRAT_LOGS_COLLECTION)), {
     timestamp: now,
-    bureaucratUid: params.bureaucrat.uid,
+    bureaucratUid: actorUid,
     bureaucratName: params.bureaucrat.username,
     targetUid: slug,
     targetName: `Página: ${existingPage.title}`,
@@ -1817,6 +1775,21 @@ export async function setPageProtection(params: {
     removedGroups: [],
     reason: `Proteção alterada para [${params.level}]. Motivo: ${params.reason.trim() || 'Sem motivo'}`,
     expiry: params.expiry || 'infinity',
+  });
+  await batch.commit();
+
+  // Record sanitized public decision + staff participation
+  await recordGovernanceAuditBestEffort({
+    kind: 'protection',
+    participationAction: 'protecao_decisao',
+    title: `Proteção de página "${existingPage.title || slug}" (${params.level})`,
+    summary: `Nível alterado de "${previousLevel}" para "${params.level}". Justificativa: ${redactPiiFromPublicText(params.reason.trim() || 'Revisão administrativa de proteção.')}`,
+    basisPolicy: 'Wiki:Política_de_Proteção_de_Páginas',
+    relatedCollection: 'wiki_pages',
+    relatedId: slug,
+    status: params.level === 'unprotected' ? 'cumprida' : 'vigente',
+    decidedBy: params.bureaucrat.username,
+    decidedByRole: 'Administração / Burocracia',
   });
 
   // Automatic notification to article creator on their Talk Page (WZM1.9.1RP.42)
@@ -1927,10 +1900,16 @@ export function subscribeToCheckUserCases(
 export async function createCheckUserCase(
   data: Omit<CheckUserCase, 'id' | 'timestamp' | 'updatedAt'>
 ): Promise<string> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para abrir verificação CheckUser.');
+  }
+  const now = new Date().toISOString();
   const docRef = await addDoc(collection(db, CHECKUSER_COLLECTION), {
     ...data,
-    timestamp: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    requestedByUid: auth.currentUser.uid,
+    status: data.status || 'aberto',
+    timestamp: now,
+    updatedAt: now,
   });
   return docRef.id;
 }
@@ -2002,12 +1981,17 @@ export function subscribeToUnblockRequests(
 export async function createUnblockRequest(
   data: Omit<UnblockRequest, 'id' | 'votes' | 'status' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para solicitar desbloqueio.');
+  }
+  const now = new Date().toISOString();
   const docRef = await addDoc(collection(db, UNBLOCK_COLLECTION), {
     ...data,
+    userUid: data.userUid || auth.currentUser.uid,
     votes: [],
     status: 'pendente',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: now,
+    updatedAt: now,
   });
   return docRef.id;
 }
@@ -2016,25 +2000,39 @@ export async function voteOnUnblockRequest(
   requestId: string,
   vote: UnblockVote
 ): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para votar.');
+  }
+  const voterUid = auth.currentUser.uid;
   const docRef = doc(db, UNBLOCK_COLLECTION, requestId);
-  const snap = await getDoc(docRef);
-  if (!snap.exists()) throw new Error('Pedido de desbloqueio não encontrado');
 
-  const current = snap.data() as UnblockRequest;
-  const existingVotes = current.votes || [];
-  // Replace vote by same user if already voted, or append
-  const filtered = existingVotes.filter(v => v.user !== vote.user);
-  filtered.push(vote);
+  await runTransaction(db, async tx => {
+    const snap = await tx.get(docRef);
+    if (!snap.exists()) throw new Error('Pedido de desbloqueio não encontrado');
 
-  await setDoc(
-    docRef,
-    {
-      votes: filtered,
-      status: current.status === 'pendente' ? 'em_discussao' : current.status,
-      updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  );
+    const current = snap.data() as UnblockRequest;
+    if (current.status !== 'pendente' && current.status !== 'em_discussao') {
+      throw new Error('Este pedido de desbloqueio já foi encerrado.');
+    }
+    const existingVotes = current.votes || [];
+    const filtered = existingVotes.filter(v =>
+      v.userUid ? v.userUid !== voterUid : v.user !== vote.user
+    );
+    filtered.push({
+      ...vote,
+      userUid: voterUid,
+    });
+
+    tx.set(
+      docRef,
+      {
+        votes: filtered,
+        status: current.status === 'pendente' ? 'em_discussao' : current.status,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  });
 }
 
 export async function resolveUnblockRequest(
@@ -2043,45 +2041,69 @@ export async function resolveUnblockRequest(
   verdictNote: string,
   reviewerName: string
 ): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para decidir pedidos de desbloqueio.');
+  }
+  const actorUid = auth.currentUser.uid;
+  const now = new Date().toISOString();
   const docRef = doc(db, UNBLOCK_COLLECTION, requestId);
   const snap = await getDoc(docRef);
   if (!snap.exists()) throw new Error('Pedido de desbloqueio não encontrado');
   const reqData = snap.data() as UnblockRequest;
 
-  await setDoc(
+  const batch = writeBatch(db);
+  batch.set(
     docRef,
     {
       status,
       verdictNote,
       reviewedBy: reviewerName,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     },
     { merge: true }
   );
 
-  // If approved (desbloquear), automatically remove 'bloqueado' group from the user in Firestore!
-  if (status === 'aprovado' && reqData.userUid) {
-    try {
-      const userDocRef = doc(db, USER_ROLES_COLLECTION, reqData.userUid);
-      const userSnap = await getDoc(userDocRef);
-      if (userSnap.exists()) {
-        const userData = userSnap.data() as UserRightsRecord;
-        const newGroups = (userData.groups || []).filter(g => g !== 'bloqueado');
-        if (!newGroups.includes('confirmado')) newGroups.push('confirmado');
-        await setDoc(
-          userDocRef,
-          {
-            groups: newGroups,
-            updatedAt: new Date().toISOString(),
-            updatedBy: reviewerName,
-          },
-          { merge: true }
-        );
-      }
-    } catch (err) {
-      console.warn('Could not auto-lift user_roles block:', err);
+  // If approved (desbloquear), atomically lift 'bloqueado' and record bureaucrat log
+  if (status === 'aprovado' && reqData.userUid && /^[a-zA-Z0-9_-]+$/.test(reqData.userUid)) {
+    const userDocRef = doc(db, USER_ROLES_COLLECTION, reqData.userUid);
+    const userSnap = await getDoc(userDocRef);
+    if (userSnap.exists()) {
+      const userData = userSnap.data() as UserRightsRecord;
+      const previousGroups: UserGroup[] = userData.groups || [];
+      const newGroups: UserGroup[] = previousGroups.filter(g => g !== 'bloqueado');
+      if (!newGroups.includes('confirmado')) newGroups.push('confirmado');
+      const addedGroups = newGroups.filter(g => !previousGroups.includes(g));
+      const removedGroups = previousGroups.filter(g => !newGroups.includes(g));
+
+      batch.set(
+        userDocRef,
+        {
+          uid: reqData.userUid,
+          username: userData.username || reqData.userName || 'Usuário',
+          ...(userData.email ? { email: userData.email } : {}),
+          groups: newGroups,
+          updatedAt: now,
+          updatedBy: reviewerName,
+          updatedByUid: actorUid,
+        },
+        { merge: true }
+      );
+
+      batch.set(doc(collection(db, BUREAUCRAT_LOGS_COLLECTION)), {
+        timestamp: now,
+        bureaucratUid: actorUid,
+        bureaucratName: reviewerName,
+        targetUid: reqData.userUid,
+        targetName: userData.username || reqData.userName || reqData.userUid,
+        addedGroups,
+        removedGroups,
+        reason: `Desbloqueio aprovado via pedido ${requestId}: ${verdictNote}`,
+        expiry: 'Indefinido',
+      });
     }
   }
+
+  await batch.commit();
 
   // Notify user on their Talk Page about unblock appeal decision (WZM1.9.1RP.42)
   if (reqData.userName) {
@@ -2094,12 +2116,29 @@ export async function resolveUnblockRequest(
         status === 'aprovado'
           ? 'Seu pedido de desbloqueio foi APROVADO e a restrição de bloqueio foi removida da conta.'
           : `Seu pedido de desbloqueio recebeu decisão final: ${status}.`,
-      reason: verdictNote,
+      reason: redactPiiFromPublicText(verdictNote),
       performedBy: reviewerName,
       performedByUid: auth.currentUser?.uid,
       performedByRole: 'Administração / Burocracia',
     }).catch(() => {});
   }
+
+  await recordGovernanceAuditBestEffort({
+    kind: 'unblock',
+    participationAction: 'desbloqueio_revisao',
+    title: `Revisão de pedido de desbloqueio (${reqData.userName || requestId}): ${status}`,
+    summary: redactPiiFromPublicText(verdictNote),
+    basisPolicy: reqData.policyCited || 'Wiki:Política_de_Bloqueio',
+    relatedCollection: UNBLOCK_COLLECTION,
+    relatedId: requestId,
+    targetUsername: reqData.userName,
+    targetUid: reqData.userUid,
+    status: status === 'aprovado' ? 'revogada' : 'cumprida',
+    decidedBy: reviewerName,
+    decidedByRole: 'Burocracia',
+    coiChecked: true,
+    recusedStaff: reqData.recusedStaff || [],
+  });
 }
 
 // --- 9.3 CONSELHO DE ARBITRAGEM (ARBCOM) ---
@@ -2129,10 +2168,16 @@ export function subscribeToArbComCases(
 export async function createArbComCase(
   data: Omit<ArbComCase, 'id' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para protocolar caso no ArbCom.');
+  }
+  const now = new Date().toISOString();
   const docRef = await addDoc(collection(db, ARBCOM_COLLECTION), {
     ...data,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    plaintiffUid: auth.currentUser.uid,
+    status: data.status || 'aberto',
+    createdAt: now,
+    updatedAt: now,
   });
 
   if (data.respondent) {
@@ -2174,7 +2219,7 @@ export async function updateArbComCase(
       category: 'arbcom',
       topicTitle: `Deliberação do Conselho de Arbitragem (ArbCom): ${existingCase.title}`,
       details: `O processo "${existingCase.title}" foi atualizado para o status "${updates.status || existingCase.status}".`,
-      reason: updates.decision || existingCase.summary,
+      reason: redactPiiFromPublicText(updates.decision || existingCase.summary || ''),
       performedBy: auth.currentUser?.displayName || 'Conselho de Arbitragem',
       performedByUid: auth.currentUser?.uid,
       performedByRole: 'Conselho de Arbitragem (ArbCom)',
@@ -2182,6 +2227,26 @@ export async function updateArbComCase(
         ? [`'''Determinações / Medidas:''' ${updates.remedies.join('; ')}`]
         : undefined,
     }).catch(() => {});
+  }
+
+  if (existingCase && (updates.status || updates.decision)) {
+    await recordGovernanceAuditBestEffort({
+      kind: 'arbcom',
+      participationAction: updates.decision ? 'arbcom_decisao' : 'arbcom_voto',
+      title: `ArbCom: ${existingCase.title} (${updates.status || existingCase.status})`,
+      summary: redactPiiFromPublicText(
+        updates.publicSummary || updates.decision || existingCase.summary || `Status atualizado para ${updates.status}.`
+      ),
+      basisPolicy: updates.policyCited || existingCase.policyCited || 'Wiki:Conselho_de_Arbitragem',
+      relatedCollection: ARBCOM_COLLECTION,
+      relatedId: id,
+      targetUsername: existingCase.respondent,
+      status: updates.status === 'rejeitado' || updates.status === 'arquivado' ? 'arquivada' : 'vigente',
+      decidedBy: updates.decidedBy || auth.currentUser?.displayName || 'Conselho de Arbitragem',
+      decidedByRole: 'Conselho de Arbitragem (ArbCom)',
+      coiChecked: updates.coiChecked ?? true,
+      recusedStaff: updates.recusedArbitrators || existingCase.recusedArbitrators || [],
+    });
   }
 }
 
@@ -2212,26 +2277,20 @@ export function subscribeToUCoCReports(
 export async function createUCoCReport(
   data: Omit<UCoCReport, 'id' | 'status' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
+  if (!auth.currentUser || auth.currentUser.isAnonymous || !auth.currentUser.emailVerified) {
+    throw new Error('Autenticação verificada obrigatória para registrar denúncia UCoC.');
+  }
+  const now = new Date().toISOString();
   const docRef = await addDoc(collection(db, UCOC_COLLECTION), {
     ...data,
+    reporterUid: auth.currentUser.uid,
     status: 'pendente',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: now,
+    updatedAt: now,
   });
 
-  if (data.reportedUser) {
-    await notifyUserTalkPage({
-      targetUsername: data.reportedUser,
-      category: 'ucoc',
-      topicTitle: `Registro de Ocorrência ao Código Universal de Conduta (UCoC)`,
-      details: `Uma ocorrência sob a categoria "${data.category}" foi encaminhada para análise administrativa envolvendo sua conta.`,
-      reason: data.description,
-      performedBy: data.reporter || 'Comunidade',
-      performedByUid: data.reporterUid,
-      performedByRole: 'Mediação UCoC',
-    }).catch(() => {});
-  }
-
+  // Privacidade e sigilo: denúncias UCoC NÃO são publicadas na página de discussão pública
+  // enquanto em triagem, evitando exposição do denunciante e de informações confidenciais.
   return docRef.id;
 }
 
@@ -2244,30 +2303,52 @@ export async function resolveUCoCReport(
   const docRef = doc(db, UCOC_COLLECTION, id);
   const existingSnap = await getDoc(docRef).catch(() => null);
   const existingReport = existingSnap?.exists() ? (existingSnap.data() as UCoCReport) : null;
+  const sanitizedResolution = redactPiiFromPublicText(resolution);
 
   await setDoc(
     docRef,
     {
       status,
       resolution,
+      sanitizedSummary: sanitizedResolution,
       handledBy,
+      handledByUid: auth.currentUser?.uid,
+      humanReviewedBy: handledBy,
+      humanReviewedByUid: auth.currentUser?.uid,
       updatedAt: new Date().toISOString(),
     },
     { merge: true }
   );
 
+  // Notificação sanitizada ao usuário envolvido — sem expor denunciante nem evidências confidenciais
   if (existingReport?.reportedUser) {
     await notifyUserTalkPage({
       targetUsername: existingReport.reportedUser,
       category: 'ucoc',
-      topicTitle: `Resolução de Denúncia UCoC (${status})`,
-      details: `A ocorrência referente ao Código Universal de Conduta (${existingReport.category}) foi encerrada com status "${status}".`,
-      reason: resolution,
+      topicTitle: `Conclusão de Análise UCoC (${status})`,
+      details: `Uma ocorrência sob o Código Universal de Conduta foi revisada por humano e encerrada com status "${status}". A identidade de terceiros e evidências sigilosas permanecem protegidas.`,
+      reason: sanitizedResolution,
       performedBy: handledBy,
       performedByUid: auth.currentUser?.uid,
       performedByRole: 'Administração / Burocracia',
     }).catch(() => {});
   }
+
+  // Registro público estritamente sanitizado (sem nome do denunciante e sem descrição confidencial)
+  await recordGovernanceAuditBestEffort({
+    kind: 'ucoc_public',
+    participationAction: 'ucoc_triagem',
+    title: `Deliberação UCoC (${existingReport?.category || 'conduta'}): ${status}`,
+    summary: sanitizedResolution,
+    basisPolicy: existingReport?.policyCited || 'Wiki:Código_Universal_de_Conduta',
+    relatedCollection: UCOC_COLLECTION,
+    relatedId: id,
+    targetUsername: existingReport?.reportedUser,
+    status: status === 'improcedente' || status === 'arquivado' ? 'arquivada' : 'cumprida',
+    decidedBy: handledBy,
+    decidedByRole: 'Administração / Burocracia',
+    coiChecked: true,
+  });
 }
 
 

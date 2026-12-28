@@ -23,6 +23,8 @@ import {
 export const TwoFactorAuthModal: React.FC = () => {
   const {
     twoFactorGate,
+    twoFactorError,
+    retryTwoFactorCheck,
     twoFactorRecord,
     twoFactorPendingUser,
     firebaseAuthUser,
@@ -33,6 +35,7 @@ export const TwoFactorAuthModal: React.FC = () => {
 
   const isVisible =
     twoFactorGate === 'checking' ||
+    twoFactorGate === 'error' ||
     twoFactorGate === 'needs_enrollment_new' ||
     twoFactorGate === 'needs_enrollment_legacy' ||
     twoFactorGate === 'needs_verification';
@@ -65,7 +68,7 @@ export const TwoFactorAuthModal: React.FC = () => {
     try {
       const label =
         firebaseAuthUser.email || firebaseAuthUser.displayName || firebaseAuthUser.uid;
-      const data = await requestTotpSetup(label, firebaseAuthUser);
+      const data = await requestTotpSetup(label, firebaseAuthUser, 'enroll');
       setSetupData(data);
     } catch (err: unknown) {
       setSetupError(
@@ -164,9 +167,8 @@ export const TwoFactorAuthModal: React.FC = () => {
     try {
       const savedRecord = await completeTotpEnrollment({
         user: firebaseAuthUser,
-        secret: setupData.secret,
+        pendingEnrollmentToken: setupData.pendingEnrollmentToken,
         code: cleanCode,
-        recoveryCodeHashes: setupData.recoveryCodeHashes,
         accountOrigin: isLegacyEnrollment ? 'legacy_migrated' : 'new',
       });
       completeTwoFactorVerification(savedRecord);
@@ -237,6 +239,8 @@ export const TwoFactorAuthModal: React.FC = () => {
               >
                 {twoFactorGate === 'checking'
                   ? 'Verificando segurança da conta'
+                  : twoFactorGate === 'error'
+                  ? 'Não foi possível validar sua sessão 2FA'
                   : isLegacyEnrollment
                   ? 'Inserção obrigatória do Google Autenticador'
                   : isEnrollment
@@ -321,6 +325,39 @@ export const TwoFactorAuthModal: React.FC = () => {
             </div>
           )}
 
+          {twoFactorGate === 'error' && (
+            <div className="p-4 rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-900 dark:text-red-200 space-y-3">
+              <div className="flex items-start gap-2.5 font-semibold">
+                <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div>Verificação de segurança bloqueada por precaução</div>
+                  <p className="font-normal text-xs opacity-90">
+                    {twoFactorError ||
+                      'Não foi possível consultar seu registro de autenticação em duas etapas no servidor. Por segurança, o acesso permanece bloqueado.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={retryTwoFactorCheck}
+                  className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Tentar novamente</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelTwoFactorLogin}
+                  className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sair da conta</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* ENROLLMENT FLOW (NEW USERS & LEGACY ACCOUNTS WITHOUT 2FA) */}
           {isEnrollment && (
             <>
@@ -374,6 +411,16 @@ export const TwoFactorAuthModal: React.FC = () => {
                 </div>
               ) : setupData ? (
                 <form onSubmit={handleEnrollmentSubmit} className="space-y-4">
+                  {!setupData.serverPersistenceAvailable && (
+                    <div className="p-3 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 text-amber-950 dark:text-amber-200 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        A gravação definitiva de novos vínculos 2FA requer a variável de servidor{' '}
+                        <code className="font-mono font-semibold">FIREBASE_SERVICE_ACCOUNT_JSON</code>{' '}
+                        configurada no ambiente (compatível com o plano gratuito Spark).
+                      </span>
+                    </div>
+                  )}
                   {/* Step 1: QR Code + Manual Secret */}
                   <div className="p-3.5 rounded border border-gray-200 dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-900 space-y-3">
                     <div className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
@@ -620,7 +667,7 @@ export const TwoFactorAuthModal: React.FC = () => {
                 >
                   {useRecoveryMode
                     ? 'Usar código de 6 dígitos do Google Autenticador'
-                    : `Usar código de recuperação (${twoFactorRecord?.recoveryCodeHashes?.length ?? 0} disponíveis)`}
+                    : `Usar código de recuperação (${twoFactorRecord?.recoveryCodeCount ?? twoFactorRecord?.recoveryCodeHashes?.length ?? 0} disponíveis)`}
                 </button>
 
                 <button

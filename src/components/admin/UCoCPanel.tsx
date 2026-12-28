@@ -39,7 +39,9 @@ export const UCoCPanel: React.FC<UCoCPanelProps> = ({ embeddedUserView = false }
   const [filterStatus, setFilterStatus] = useState<string>('todos');
   const [onlyMyReports, setOnlyMyReports] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>('explorer');
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'classic'>(
+    embeddedUserView ? 'classic' : 'explorer'
+  );
 
   // New Report Modal
   const [showNewModal, setShowNewModal] = useState(false);
@@ -104,8 +106,8 @@ export const UCoCPanel: React.FC<UCoCPanelProps> = ({ embeddedUserView = false }
   };
 
   const handleResolveReport = async (report: UCoCReport) => {
-    if (!resolutionNotes.trim()) {
-      setActionError('Por favor, informe a justificativa ou parecer da resolução.');
+    if (resolutionNotes.trim().length < 15) {
+      setActionError('Por favor, informe a justificativa ou parecer da resolução com pelo menos 15 caracteres.');
       return;
     }
     setActionError(null);

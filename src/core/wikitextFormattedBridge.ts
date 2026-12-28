@@ -120,6 +120,17 @@ export function wikitextToFormattedHtml(
 
   let text = wikitext;
 
+  // 0. Redirect directive #REDIRECIONAMENTO [[Destino]] / #REDIRECT [[Destino]]
+  text = text.replace(
+    /^\s*(#(?:REDIRECIONAMENTO|REDIRECT)\s*\[\[[^\]]+\]\])/im,
+    raw =>
+      pushToken(
+        raw,
+        true,
+        `<div class="p-2.5 rounded border border-[#a2a9b1] dark:border-gray-700 bg-blue-50/50 dark:bg-blue-950/30 text-xs text-gray-800 dark:text-gray-200 font-sans">↳ <strong>Redirecionamento:</strong> <code>${escapeHtmlText(raw.trim())}</code></div>`
+      )
+  );
+
   // 1. Code, pre, nowiki, math blocks
   text = text.replace(
     /<syntaxhighlight(?:\s+lang="([^"]*)")?\s*>[\s\S]*?<\/syntaxhighlight>/gi,
@@ -151,21 +162,36 @@ export function wikitextToFormattedHtml(
     )
   );
 
-  // 3. References <ref>...</ref> and <references />
-  text = text.replace(/<ref(?:\s+[^>]*)?>([\s\S]*?)<\/ref>/gi, (raw, inner) =>
+  // 3. Footnotes & References ({{Efn|...}}, <ref>...</ref>, <ref name="..." />, <references />)
+  text = text.replace(/\{\{\s*(?:Efn|Nota_de_rodapé|Nota_de_rodape)\s*\|([\s\S]*?)\}\}/gi, (raw, inner) =>
     pushToken(
       raw,
       false,
-      `<sup class="px-1 py-0.2 mx-0.5 rounded bg-blue-100 dark:bg-blue-950 text-[#0645ad] dark:text-[#6ba4ff] font-mono text-[10px] border border-blue-200 dark:border-blue-800" title="${escapeHtmlAttr(inner.trim())}">[ref]</sup>`
+      `<sup class="px-1 py-0.2 mx-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 font-serif italic text-[10px] border border-indigo-200 dark:border-indigo-800" title="${escapeHtmlAttr(inner.trim())}">[nota]</sup>`
     )
   );
-  text = text.replace(/<references\s*\/?>/gi, raw =>
-    pushToken(
+  text = text.replace(/<ref((?:\s+[^/>]*?)?)(?:\/>|>([\s\S]*?)<\/ref>)/gi, (raw, attrs = '', inner = '') => {
+    const isNote = /\bgroup\s*=\s*["']?(?:nota|notas|note|efn)["']?/i.test(attrs);
+    const label = isNote ? '[nota]' : '[ref]';
+    const cls = isNote
+      ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800 font-serif italic'
+      : 'bg-blue-100 dark:bg-blue-950 text-[#0645ad] dark:text-[#6ba4ff] border-blue-200 dark:border-blue-800 font-mono';
+    return pushToken(
+      raw,
+      false,
+      `<sup class="px-1 py-0.2 mx-0.5 rounded ${cls} text-[10px] border" title="${escapeHtmlAttr((inner || attrs).trim())}">${label}</sup>`
+    );
+  });
+  text = text.replace(/<references([^>]*)\/?>/gi, (raw, attrs = '') => {
+    const isNote = /\bgroup\s*=\s*["']?(?:nota|notas|note|efn)["']?/i.test(attrs);
+    return pushToken(
       raw,
       true,
-      `<div class="p-2 rounded border border-dashed border-blue-300 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20 text-[11px] font-mono text-blue-800 dark:text-blue-200">&lt;references /&gt; (Lista automática de notas de rodapé)</div>`
-    )
-  );
+      isNote
+        ? `<div class="p-2 rounded border border-dashed border-indigo-300 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/20 text-[11px] font-mono text-indigo-800 dark:text-indigo-200">&lt;references group="nota" /&gt; (Lista automática de notas de rodapé)</div>`
+        : `<div class="p-2 rounded border border-dashed border-blue-300 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20 text-[11px] font-mono text-blue-800 dark:text-blue-200">&lt;references /&gt; (Lista automática de referências)</div>`
+    );
+  });
 
   // 4. Wikitables {| ... |}
   text = text.replace(/\{\|[\s\S]*?\|\}/g, raw => pushToken(raw, true));

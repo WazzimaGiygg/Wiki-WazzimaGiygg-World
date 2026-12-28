@@ -114,9 +114,80 @@ export function computeRevisionDiff(oldText: string, newText: string): DiffRow[]
   return rows;
 }
 
+export interface DiffStats {
+  added: number;
+  deleted: number;
+  modified: number;
+  unchanged: number;
+  total: number;
+}
+
+export function computeDiffStats(rows: DiffRow[]): DiffStats {
+  const stats: DiffStats = {
+    added: 0,
+    deleted: 0,
+    modified: 0,
+    unchanged: 0,
+    total: rows.length,
+  };
+  for (const row of rows) {
+    if (row.type === 'added') stats.added++;
+    else if (row.type === 'deleted') stats.deleted++;
+    else if (row.type === 'modified') stats.modified++;
+    else stats.unchanged++;
+  }
+  return stats;
+}
+
+export type DisplayDiffItem =
+  | { kind: 'row'; row: DiffRow; index: number }
+  | { kind: 'collapsed'; count: number; key: string };
+
+/**
+ * Keeps changed rows plus `contextLines` surrounding unchanged lines, collapsing long unchanged stretches.
+ */
+export function collapseUnchangedRows(rows: DiffRow[], contextLines = 2): DisplayDiffItem[] {
+  if (rows.length === 0) return [];
+  const keep = new Array<boolean>(rows.length).fill(false);
+
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].type !== 'unchanged') {
+      const start = Math.max(0, i - contextLines);
+      const end = Math.min(rows.length - 1, i + contextLines);
+      for (let j = start; j <= end; j++) {
+        keep[j] = true;
+      }
+    }
+  }
+
+  const out: DisplayDiffItem[] = [];
+  let hiddenRun = 0;
+  let runStart = 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    if (keep[i]) {
+      if (hiddenRun > 0) {
+        out.push({ kind: 'collapsed', count: hiddenRun, key: `collapsed_${runStart}` });
+        hiddenRun = 0;
+      }
+      out.push({ kind: 'row', row: rows[i], index: i });
+    } else {
+      if (hiddenRun === 0) runStart = i;
+      hiddenRun++;
+    }
+  }
+
+  if (hiddenRun > 0) {
+    out.push({ kind: 'collapsed', count: hiddenRun, key: `collapsed_${runStart}` });
+  }
+
+  return out;
+}
+
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
+

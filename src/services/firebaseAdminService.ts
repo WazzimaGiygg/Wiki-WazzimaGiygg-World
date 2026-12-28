@@ -50,7 +50,13 @@ export type BackupCollectionKey =
   | 'ucoc_reports'
   | 'admin_discussions'
   | 'user_watchlists'
-  | 'admin_audit_logs';
+  | 'admin_audit_logs'
+  | 'governance_decisions'
+  | 'sanction_records'
+  | 'governance_appeals'
+  | 'protection_requests'
+  | 'conflict_of_interest_declarations'
+  | 'admin_participation_logs';
 
 export interface BackupCollectionMeta {
   key: BackupCollectionKey;
@@ -70,9 +76,15 @@ export const BACKUP_COLLECTION_CATALOG: BackupCollectionMeta[] = [
   { key: 'recent_changes', label: 'Mudanças Recentes (recent_changes)', description: 'Fluxo cronológico de edições da wiki', isAppendOnly: false, deletableOnReplace: true },
   { key: 'wiki_files', label: 'Arquivos e Mídia (wiki_files)', description: 'Imagens e ficheiros carregados no wiki', isAppendOnly: false, deletableOnReplace: true },
   { key: 'checkuser_cases', label: 'Casos CheckUser (checkuser_cases)', description: 'Investigações de contas fantoches', isAppendOnly: false, deletableOnReplace: true },
-  { key: 'unblock_requests', label: 'Pedidos de Desbloqueio (unblock_requests)', description: 'Recursos e deliberações comunitárias', isAppendOnly: false, deletableOnReplace: true },
-  { key: 'arbcom_cases', label: 'Conselho de Arbitragem (arbcom_cases)', description: 'Processos arbitrais e decisões do ArbCom', isAppendOnly: false, deletableOnReplace: true },
-  { key: 'ucoc_reports', label: 'Denúncias UCoC (ucoc_reports)', description: 'Relatos ao Código Universal de Conduta', isAppendOnly: false, deletableOnReplace: true },
+  { key: 'unblock_requests', label: 'Pedidos de Desbloqueio (unblock_requests)', description: 'Recursos e deliberações comunitárias', isAppendOnly: false, deletableOnReplace: false },
+  { key: 'arbcom_cases', label: 'Conselho de Arbitragem (arbcom_cases)', description: 'Processos arbitrais e decisões do ArbCom', isAppendOnly: false, deletableOnReplace: false },
+  { key: 'ucoc_reports', label: 'Denúncias UCoC (ucoc_reports)', description: 'Relatos ao Código Universal de Conduta', isAppendOnly: false, deletableOnReplace: false },
+  { key: 'governance_decisions', label: 'Decisões de Governança (governance_decisions)', description: 'Registro público imutável de decisões administrativas', isAppendOnly: true, deletableOnReplace: false },
+  { key: 'sanction_records', label: 'Registro de Sanções (sanction_records)', description: 'Sanções formais revisadas por humanos', isAppendOnly: false, deletableOnReplace: false },
+  { key: 'governance_appeals', label: 'Recursos Formais (governance_appeals)', description: 'Contestações com revisão independente', isAppendOnly: false, deletableOnReplace: false },
+  { key: 'protection_requests', label: 'Pedidos de Proteção (protection_requests)', description: 'Solicitações comunitárias de proteção de páginas', isAppendOnly: false, deletableOnReplace: false },
+  { key: 'conflict_of_interest_declarations', label: 'Declarações de COI (conflict_of_interest_declarations)', description: 'Impedimentos e conflitos de interesse declarados', isAppendOnly: true, deletableOnReplace: false },
+  { key: 'admin_participation_logs', label: 'Participação Admin (admin_participation_logs)', description: 'Histórico imutável de atuação da equipe administrativa', isAppendOnly: true, deletableOnReplace: false },
   { key: 'privacy_requests', label: 'Solicitações LGPD/MCI (privacy_requests)', description: 'Requerimentos de titulares e DPO', isAppendOnly: false, deletableOnReplace: false },
   { key: 'admin_discussions', label: 'Discussão de Admins (admin_discussions)', description: 'Tópicos internos da administração', isAppendOnly: false, deletableOnReplace: true },
   { key: 'user_watchlists', label: 'Páginas Vigiadas (user_watchlists)', description: 'Preferências de monitoramento por usuário', isAppendOnly: false, deletableOnReplace: true },

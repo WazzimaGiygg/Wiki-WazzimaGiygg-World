@@ -237,6 +237,7 @@ export interface UnblockVote {
   vote: 'desbloquear' | 'manter_bloqueio' | 'neutro';
   comment: string;
   timestamp: string;
+  coiNote?: string;
 }
 
 export interface UnblockRequest {
@@ -245,11 +246,17 @@ export interface UnblockRequest {
   userName?: string;
   userUid?: string;
   blockedBy?: string;
+  blockedByUid?: string;
+  sanctionId?: string;
   blockReason: string;
   appealReason: string;
   status: UnblockStatus;
   verdictNote?: string;
+  policyCited?: string;
   reviewedBy?: string;
+  reviewedByUid?: string;
+  coiChecked?: boolean;
+  recusedStaff?: string[];
   votes: UnblockVote[];
   createdAt: string;
   updatedAt: string;
@@ -274,13 +281,23 @@ export interface ArbComCase {
   plaintiff: string;
   plaintiffUid?: string;
   respondent: string;
+  respondentUid?: string;
+  respondentStatement?: string;
   status: ArbComStatus;
   summary?: string;
   description?: string;
   evidence?: string;
   arbitrators?: string[];
+  recusedArbitrators?: string[];
+  coiChecked?: boolean;
+  policyCited?: string;
+  publicSummary?: string;
+  confidentialNote?: string;
   decision?: string;
   finalDecision?: string;
+  decidedBy?: string;
+  decidedByUid?: string;
+  appealDeadline?: string;
   remedies?: string[];
   createdAt: string;
   updatedAt: string;
@@ -311,6 +328,7 @@ export type UCoCStatus =
 export interface UCoCReport {
   id: string;
   reportedUser: string;
+  reportedUserUid?: string;
   reporter?: string;
   reporterUser?: string;
   reporterUid?: string;
@@ -320,7 +338,14 @@ export interface UCoCReport {
   pageRelated?: string;
   status: UCoCStatus;
   resolution?: string;
+  sanitizedSummary?: string;
+  policyCited?: string;
+  confidentialNotes?: string;
+  coiRecusedUids?: string[];
   handledBy?: string;
+  handledByUid?: string;
+  humanReviewedBy?: string;
+  humanReviewedByUid?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -432,7 +457,8 @@ export type TwoFactorGateStatus =
   | 'needs_enrollment_new'
   | 'needs_enrollment_legacy'
   | 'needs_verification'
-  | 'verified';
+  | 'verified'
+  | 'error';
 
 export interface UserTwoFactorRecord {
   uid: string;
@@ -440,8 +466,11 @@ export interface UserTwoFactorRecord {
   username: string;
   enabled: boolean;
   accountOrigin: TwoFactorAccountOrigin;
-  secret: string;
+  secret?: string;
+  secretEnvelope?: string;
   recoveryCodeHashes: string[];
+  recoveryCodeCount?: number;
+  serverVerified?: boolean;
   enrolledAt: string;
   lastVerifiedAt: string;
   updatedAt: string;
@@ -608,5 +637,208 @@ export interface AdminSystemSnapshotRecord {
   countsJson: string;
   createdBy: string;
   createdByUid: string;
+  createdAt: string;
+}
+
+// 14. Governança Comunitária Transparente & Auditável
+export type GovernanceDecisionKind =
+  | 'arbcom'
+  | 'unblock'
+  | 'ucoc_public'
+  | 'sanction'
+  | 'protection'
+  | 'appeal'
+  | 'policy'
+  | 'role_change'
+  | 'conflict_recusal';
+
+export type GovernanceDecisionStatus =
+  | 'vigente'
+  | 'em_recurso'
+  | 'revogada'
+  | 'cumprida'
+  | 'arquivada';
+
+export interface GovernanceDecision {
+  id: string;
+  code: string;
+  kind: GovernanceDecisionKind;
+  title: string;
+  summary: string;
+  basisPolicy: string;
+  relatedCollection: string;
+  relatedId: string;
+  targetUsername?: string;
+  targetUid?: string;
+  status: GovernanceDecisionStatus;
+  decidedBy: string;
+  decidedByUid: string;
+  decidedByRole: string;
+  coiChecked: boolean;
+  recusedStaff: string[];
+  createdAt: string;
+}
+
+export type SanctionType =
+  | 'advertencia'
+  | 'bloqueio_temporario'
+  | 'bloqueio_indefinido'
+  | 'restricao_topico'
+  | 'restricao_pagina'
+  | 'revogacao_privilegio'
+  | 'outro';
+
+export type SanctionStatus =
+  | 'ativa'
+  | 'suspensa_recurso'
+  | 'encerrada'
+  | 'revogada';
+
+export interface SanctionRecord {
+  id: string;
+  code: string;
+  type: SanctionType;
+  status: SanctionStatus;
+  targetUsername: string;
+  targetUid?: string;
+  publicRationale: string;
+  policyCited: string;
+  durationLabel: string;
+  expiresAt?: string;
+  humanReviewedBy: string;
+  humanReviewedByUid: string;
+  humanReviewedByRole: string;
+  relatedCaseId?: string;
+  appealCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type GovernanceAppealTargetKind =
+  | 'sanction'
+  | 'block'
+  | 'decision'
+  | 'protection'
+  | 'arbcom';
+
+export type GovernanceAppealStatus =
+  | 'aberto'
+  | 'triagem_coi'
+  | 'em_revisao'
+  | 'deferido'
+  | 'parcialmente_deferido'
+  | 'indeferido'
+  | 'arquivado';
+
+export interface GovernanceAppeal {
+  id: string;
+  code: string;
+  targetKind: GovernanceAppealTargetKind;
+  targetRefId: string;
+  targetTitle: string;
+  appellantName: string;
+  appellantUid: string;
+  originalActorUid?: string;
+  originalActorName?: string;
+  grounds: string;
+  evidenceSummary?: string;
+  requestedOutcome: string;
+  status: GovernanceAppealStatus;
+  assignedReviewer?: string;
+  assignedReviewerUid?: string;
+  outcomeRationale?: string;
+  policyCited?: string;
+  decidedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PageProtectionRequestType =
+  | 'semi_protecao'
+  | 'protecao_total'
+  | 'desprotecao'
+  | 'reducao';
+
+export type PageProtectionRequestStatus =
+  | 'pendente'
+  | 'em_analise'
+  | 'aprovado'
+  | 'indeferido';
+
+export interface PageProtectionRequest {
+  id: string;
+  pageSlug: string;
+  pageTitle: string;
+  requestType: PageProtectionRequestType;
+  justification: string;
+  evidenceLinks?: string;
+  requestedDuration?: string;
+  requesterName: string;
+  requesterUid: string;
+  status: PageProtectionRequestStatus;
+  decisionRationale?: string;
+  decidedBy?: string;
+  decidedByUid?: string;
+  decidedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ConflictOfInterestCaseKind =
+  | 'arbcom'
+  | 'ucoc'
+  | 'unblock'
+  | 'appeal'
+  | 'sanction'
+  | 'protection'
+  | 'geral';
+
+export type ConflictOfInterestRelationship =
+  | 'envolvido_direto'
+  | 'editor_afetado'
+  | 'relacao_pessoal'
+  | 'autor_acao_original'
+  | 'historico_conflito'
+  | 'outro';
+
+export type ConflictOfInterestAction =
+  | 'impedido_recusa'
+  | 'ciencia_publica'
+  | 'encaminhado_burocrata';
+
+export interface ConflictOfInterestDeclaration {
+  id: string;
+  declarantName: string;
+  declarantUid: string;
+  declarantRole: string;
+  caseKind: ConflictOfInterestCaseKind;
+  caseId?: string;
+  relationshipType: ConflictOfInterestRelationship;
+  declarationText: string;
+  actionTaken: ConflictOfInterestAction;
+  isPublic: boolean;
+  createdAt: string;
+}
+
+export type AdminParticipationActionType =
+  | 'arbcom_decisao'
+  | 'arbcom_voto'
+  | 'desbloqueio_revisao'
+  | 'ucoc_triagem'
+  | 'protecao_decisao'
+  | 'sancao_aplicada'
+  | 'recurso_analise'
+  | 'coi_recusa'
+  | 'decisao_publicada';
+
+export interface AdminParticipationLog {
+  id: string;
+  actorName: string;
+  actorUid: string;
+  actorRole: string;
+  actionType: AdminParticipationActionType;
+  relatedKind: string;
+  relatedId: string;
+  summary: string;
   createdAt: string;
 }

@@ -267,7 +267,7 @@ export const CheckUserPanel: React.FC = () => {
         ...(pendingConfidence ? { confidenceLevel: pendingConfidence } : {}),
         evidence: evidence.trim(),
         reason: reason.trim() || 'Verificação de identidade e abuso de múltiplas contas',
-        status: 'investigando',
+        status: 'aberto',
       });
 
       setShowNewModal(false);

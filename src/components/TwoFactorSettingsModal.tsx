@@ -35,6 +35,7 @@ export const TwoFactorSettingsModal: React.FC = () => {
   const [copiedCodes, setCopiedCodes] = useState(false);
 
   const [rotateSetup, setRotateSetup] = useState<TotpSetupResponse | null>(null);
+  const [rotateCurrentCode, setRotateCurrentCode] = useState('');
   const [rotateVerifyCode, setRotateVerifyCode] = useState('');
   const [copiedSecret, setCopiedSecret] = useState(false);
 
@@ -51,6 +52,7 @@ export const TwoFactorSettingsModal: React.FC = () => {
     setRegenCode('');
     setNewRecoveryCodes(null);
     setRotateSetup(null);
+    setRotateCurrentCode('');
     setRotateVerifyCode('');
     setFeedback(null);
     closeTwoFactorSecurity();
@@ -98,9 +100,11 @@ export const TwoFactorSettingsModal: React.FC = () => {
     try {
       const setup = await requestTotpSetup(
         firebaseAuthUser.email || firebaseAuthUser.displayName || firebaseAuthUser.uid,
-        firebaseAuthUser
+        firebaseAuthUser,
+        'rotate'
       );
       setRotateSetup(setup);
+      setRotateCurrentCode('');
       setRotateVerifyCode('');
     } catch (err: unknown) {
       setFeedback({
@@ -115,8 +119,16 @@ export const TwoFactorSettingsModal: React.FC = () => {
   const handleConfirmRotate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rotateSetup) return;
-    const clean = rotateVerifyCode.replace(/\D+/g, '');
-    if (clean.length !== 6) {
+    const cleanCurrent = rotateCurrentCode.replace(/\D+/g, '');
+    const cleanNew = rotateVerifyCode.replace(/\D+/g, '');
+    if (cleanCurrent.length !== 6) {
+      setFeedback({
+        type: 'err',
+        text: 'Digite o código atual de 6 dígitos do Google Autenticador antigo para autorizar a troca.',
+      });
+      return;
+    }
+    if (cleanNew.length !== 6) {
       setFeedback({
         type: 'err',
         text: 'Digite o código de 6 dígitos gerado no novo dispositivo.',
@@ -130,13 +142,14 @@ export const TwoFactorSettingsModal: React.FC = () => {
       const updated = await rotateTotpSecret({
         user: firebaseAuthUser,
         existingRecord: twoFactorRecord,
-        newSecret: rotateSetup.secret,
-        newCode: clean,
-        newRecoveryCodeHashes: rotateSetup.recoveryCodeHashes,
+        pendingEnrollmentToken: rotateSetup.pendingEnrollmentToken,
+        currentCode: cleanCurrent,
+        newCode: cleanNew,
       });
       updateTwoFactorRecordState(updated);
       setNewRecoveryCodes(rotateSetup.recoveryCodes);
       setRotateSetup(null);
+      setRotateCurrentCode('');
       setRotateVerifyCode('');
       setFeedback({
         type: 'ok',
@@ -241,7 +254,7 @@ export const TwoFactorSettingsModal: React.FC = () => {
               </div>
               <div>
                 <span className="text-gray-500 block">Códigos de recuperação:</span>
-                <strong>{twoFactorRecord.recoveryCodeHashes.length} restantes</strong>
+                <strong>{twoFactorRecord.recoveryCodeCount ?? twoFactorRecord.recoveryCodeHashes.length} restantes</strong>
               </div>
             </div>
           </div>
@@ -395,10 +408,19 @@ export const TwoFactorSettingsModal: React.FC = () => {
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
+                    value={rotateCurrentCode}
+                    onChange={e => setRotateCurrentCode(e.target.value.replace(/\D+/g, '').slice(0, 6))}
+                    placeholder="Código atual (6 dígitos)"
+                    className="w-44 px-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 font-mono text-center tracking-widest"
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
                     value={rotateVerifyCode}
                     onChange={e => setRotateVerifyCode(e.target.value.replace(/\D+/g, '').slice(0, 6))}
-                    placeholder="Novo código 6 dígitos"
-                    className="w-40 px-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 font-mono text-center tracking-widest"
+                    placeholder="Novo código (6 dígitos)"
+                    className="w-44 px-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 font-mono text-center tracking-widest"
                   />
                   <button
                     type="submit"
@@ -411,6 +433,7 @@ export const TwoFactorSettingsModal: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setRotateSetup(null);
+                      setRotateCurrentCode('');
                       setRotateVerifyCode('');
                     }}
                     className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 cursor-pointer"
