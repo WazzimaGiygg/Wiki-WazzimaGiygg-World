@@ -36,6 +36,11 @@ export const JSON_IMAGE_CATEGORY_PRESETS = [
   'Cultura e Artes JSON',
   'Militar e Histórico JSON',
   'Flora e Fauna JSON',
+  'Educação e Didáticos JSON',
+  'Economia e Finanças JSON',
+  'Sociedade e Política JSON',
+  'Jogos e Entretenimento JSON',
+  'Música e Cinema JSON',
   'Esboços e Rascunhos JSON',
 ] as const;
 
