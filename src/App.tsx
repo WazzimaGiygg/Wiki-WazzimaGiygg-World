@@ -3,45 +3,25 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { WikiProvider, useWiki } from './context/WikiContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { ArticleView } from './components/ArticleView';
-import { EditView } from './components/EditView';
-import { HistoryView } from './components/HistoryView';
-import { TalkView } from './components/TalkView';
-import { SpecialRecentChanges } from './components/SpecialRecentChanges';
-import { SpecialAllPages } from './components/SpecialAllPages';
-import { SpecialVersion } from './components/SpecialVersion';
-import { SpecialGitHubSync } from './components/SpecialGitHubSync';
-import { SpecialBureaucratAdmin } from './components/SpecialBureaucratAdmin';
-import { SpecialExtensions } from './components/SpecialExtensions';
-import { SpecialUpload } from './components/SpecialUpload';
-import { SpecialImageEditor } from './components/SpecialImageEditor';
-import { SpecialPrivacy } from './components/SpecialPrivacy';
-import { SpecialApp } from './components/SpecialApp';
-import { SpecialPagesHub } from './components/SpecialPagesHub';
-import { SpecialArbCom } from './components/SpecialArbCom';
-import { SpecialReports } from './components/SpecialReports';
-import { SpecialGovernance } from './components/SpecialGovernance';
-import { SpecialImportArticles } from './components/SpecialImportArticles';
-import { SpecialImportGeneralData } from './components/SpecialImportGeneralData';
-import { CategoryExplorer } from './components/CategoryExplorer';
-import { WikiFileBrowser } from './components/WikiFileBrowser';
-import { SpecialUserNotifications } from './components/SpecialUserNotifications';
-import { TemplateDirectory } from './components/TemplateDirectory';
 import { ConsentBanner } from './components/ConsentBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Footer } from './components/Footer';
-import { LocalSettingsModal } from './components/LocalSettingsModal';
-import { CreateArticleModal } from './components/CreateArticleModal';
-import { TwoFactorAuthModal } from './components/TwoFactorAuthModal';
-import { TwoFactorSettingsModal } from './components/TwoFactorSettingsModal';
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
+import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { subscribeToPage } from './services/wikiService';
+import { recordVisitedPage } from './utils/browsingHistory';
+import {
+  getUiPreferences,
+  applyReadingPreferencesToDocument,
+} from './utils/uiPreferences';
+import { getRandomPageSlug } from './utils/randomPage';
 import { WikiPage } from './types/wiki';
 import {
-  Loader2,
   Blocks,
   Lock,
   BellRing,
@@ -55,12 +35,49 @@ import {
 import { updateDocumentSEO } from './utils/seo';
 import firebaseConfig from '../firebase-applet-config.json';
 
+// Lazy-loaded UX portals & modals
+const HomePortalPanel = lazy(() => import('./components/HomePortalPanel').then(m => ({ default: m.HomePortalPanel })));
+const BrowsingHistoryModal = lazy(() => import('./components/BrowsingHistoryModal').then(m => ({ default: m.BrowsingHistoryModal })));
+const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal').then(m => ({ default: m.KeyboardShortcutsModal })));
+
+// Lazy-loaded heavy views & admin consoles (cuts initial bundle dramatically on Spark/Vercel)
+const EditView = lazy(() => import('./components/EditView').then(m => ({ default: m.EditView })));
+const HistoryView = lazy(() => import('./components/HistoryView').then(m => ({ default: m.HistoryView })));
+const TalkView = lazy(() => import('./components/TalkView').then(m => ({ default: m.TalkView })));
+const SpecialRecentChanges = lazy(() => import('./components/SpecialRecentChanges').then(m => ({ default: m.SpecialRecentChanges })));
+const SpecialAllPages = lazy(() => import('./components/SpecialAllPages').then(m => ({ default: m.SpecialAllPages })));
+const SpecialVersion = lazy(() => import('./components/SpecialVersion').then(m => ({ default: m.SpecialVersion })));
+const SpecialGitHubSync = lazy(() => import('./components/SpecialGitHubSync').then(m => ({ default: m.SpecialGitHubSync })));
+const SpecialBureaucratAdmin = lazy(() => import('./components/SpecialBureaucratAdmin').then(m => ({ default: m.SpecialBureaucratAdmin })));
+const SpecialExtensions = lazy(() => import('./components/SpecialExtensions').then(m => ({ default: m.SpecialExtensions })));
+const SpecialUpload = lazy(() => import('./components/SpecialUpload').then(m => ({ default: m.SpecialUpload })));
+const SpecialImageEditor = lazy(() => import('./components/SpecialImageEditor').then(m => ({ default: m.SpecialImageEditor })));
+const SpecialPrivacy = lazy(() => import('./components/SpecialPrivacy').then(m => ({ default: m.SpecialPrivacy })));
+const SpecialApp = lazy(() => import('./components/SpecialApp').then(m => ({ default: m.SpecialApp })));
+const SpecialPagesHub = lazy(() => import('./components/SpecialPagesHub').then(m => ({ default: m.SpecialPagesHub })));
+const SpecialArbCom = lazy(() => import('./components/SpecialArbCom').then(m => ({ default: m.SpecialArbCom })));
+const SpecialReports = lazy(() => import('./components/SpecialReports').then(m => ({ default: m.SpecialReports })));
+const SpecialGovernance = lazy(() => import('./components/SpecialGovernance').then(m => ({ default: m.SpecialGovernance })));
+const SpecialImportArticles = lazy(() => import('./components/SpecialImportArticles').then(m => ({ default: m.SpecialImportArticles })));
+const SpecialImportGeneralData = lazy(() => import('./components/SpecialImportGeneralData').then(m => ({ default: m.SpecialImportGeneralData })));
+const CategoryExplorer = lazy(() => import('./components/CategoryExplorer').then(m => ({ default: m.CategoryExplorer })));
+const WikiFileBrowser = lazy(() => import('./components/WikiFileBrowser').then(m => ({ default: m.WikiFileBrowser })));
+const SpecialUserNotifications = lazy(() => import('./components/SpecialUserNotifications').then(m => ({ default: m.SpecialUserNotifications })));
+const TemplateDirectory = lazy(() => import('./components/TemplateDirectory').then(m => ({ default: m.TemplateDirectory })));
+
+// Lazy-loaded modals
+const LocalSettingsModal = lazy(() => import('./components/LocalSettingsModal').then(m => ({ default: m.LocalSettingsModal })));
+const CreateArticleModal = lazy(() => import('./components/CreateArticleModal').then(m => ({ default: m.CreateArticleModal })));
+const TwoFactorAuthModal = lazy(() => import('./components/TwoFactorAuthModal').then(m => ({ default: m.TwoFactorAuthModal })));
+const TwoFactorSettingsModal = lazy(() => import('./components/TwoFactorSettingsModal').then(m => ({ default: m.TwoFactorSettingsModal })));
+
 function WikiMain() {
   const {
     currentSlug,
     activeTab,
     setActiveTab,
     skin,
+    setSkin,
     sidebarOpen,
     setSidebarOpen,
     settings,
@@ -82,8 +99,88 @@ function WikiMain() {
   const [currentPage, setCurrentPage] = useState<WikiPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [a11yAnnouncement, setA11yAnnouncement] = useState<string>('');
   const [editSection, setEditSection] = useState<number | undefined>(undefined);
   const [copiedAuthDomain, setCopiedAuthDomain] = useState(false);
+
+  const announce = React.useCallback((message: string) => {
+    setA11yAnnouncement('');
+    requestAnimationFrame(() => {
+      setA11yAnnouncement(message);
+    });
+  }, []);
+
+  // Apply saved reading accessibility preferences immediately on mount
+  useEffect(() => {
+    applyReadingPreferencesToDocument(getUiPreferences());
+  }, []);
+
+  // Auto-dismiss transient accessible announcement after 4s
+  useEffect(() => {
+    if (!a11yAnnouncement) return;
+    const t = setTimeout(() => setA11yAnnouncement(''), 4000);
+    return () => clearTimeout(t);
+  }, [a11yAnnouncement]);
+
+  // Global keyboard shortcuts (non-conflicting with text inputs)
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isEditable =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (historyOpen) setHistoryOpen(false);
+        if (shortcutsOpen) setShortcutsOpen(false);
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'h') {
+          e.preventDefault();
+          setHistoryOpen(prev => !prev);
+          return;
+        }
+        if (k === 'd') {
+          e.preventDefault();
+          const next = skin === 'dark-mode' ? 'vector-modern' : 'dark-mode';
+          setSkin(next);
+          announce(next === 'dark-mode' ? 'Modo escuro ativado.' : 'Modo claro ativado.');
+          return;
+        }
+        if (k === 'm') {
+          e.preventDefault();
+          setSidebarOpen(prev => !prev);
+          return;
+        }
+        if (k === 'p') {
+          e.preventDefault();
+          navigateToPage('Página_principal');
+          return;
+        }
+        if (k === 'e' && !currentSlug.startsWith('Especial:') && !currentSlug.startsWith('Special:')) {
+          e.preventDefault();
+          setActiveTab('edit');
+          return;
+        }
+      }
+
+      if (!isEditable && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen(prev => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [skin, setSkin, setSidebarOpen, navigateToPage, setActiveTab, currentSlug, historyOpen, shortcutsOpen, announce]);
 
   // REAL-TIME: Subscribe to current page changes via onSnapshot
   useEffect(() => {
@@ -104,6 +201,17 @@ function WikiMain() {
       unsubscribe();
     };
   }, [currentSlug]);
+
+  // Record visited pages locally in browsing history (zero extra Firestore writes)
+  useEffect(() => {
+    if (!currentSlug) return;
+    const isSpecial = currentSlug.startsWith('Especial:') || currentSlug.startsWith('Special:');
+    recordVisitedPage({
+      slug: currentSlug,
+      title: isSpecial ? currentSlug.replace(/_/g, ' ') : currentPage?.title || currentSlug.replace(/_/g, ' '),
+      namespace: isSpecial ? 'Special' : currentPage?.namespace,
+    });
+  }, [currentSlug, currentPage?.title, currentPage?.namespace]);
 
   // Dynamically update canonical URL, meta tags, and Schema.org JSON-LD for core.wazzimagiygg.com
   useEffect(() => {
@@ -162,10 +270,7 @@ function WikiMain() {
   const renderContent = () => {
     if (loading && !isSpecialPage) {
       return (
-        <div className="py-24 text-center text-sm text-gray-500 flex flex-col items-center justify-center gap-2">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-          <span>A sincronizar {currentSlug.replace(/_/g, ' ')} em tempo real com o Firestore...</span>
-        </div>
+        <LoadingSkeleton label={`Carregando ${currentSlug.replace(/_/g, ' ')}...`} />
       );
     }
 
@@ -535,18 +640,34 @@ function WikiMain() {
       );
     }
 
-    // Default: View mode
+    // Default: View mode (with customizable personal hub on Página_principal)
     return (
-      <ArticleView
-        page={currentPage}
-        slug={currentSlug}
-        onEdit={(section?: number) => {
-          setEditSection(section);
-          setActiveTab('edit');
-        }}
-        onViewHistory={() => setActiveTab('history')}
-        onViewTalk={() => setActiveTab('talk')}
-      />
+      <>
+        <ArticleView
+          page={currentPage}
+          slug={currentSlug}
+          onEdit={(section?: number) => {
+            setEditSection(section);
+            setActiveTab('edit');
+          }}
+          onViewHistory={() => setActiveTab('history')}
+          onViewTalk={() => setActiveTab('talk')}
+        />
+        {currentSlug === 'Página_principal' && (
+          <Suspense fallback={null}>
+            <HomePortalPanel
+              onNavigate={slug => navigateToPage(slug)}
+              onOpenHistory={() => setHistoryOpen(true)}
+              onOpenShortcuts={() => setShortcutsOpen(true)}
+              onRandomPage={async () => {
+                const slug = await getRandomPageSlug();
+                navigateToPage(slug);
+              }}
+              onAnnounce={announce}
+            />
+          </Suspense>
+        )}
+      </>
     );
   };
 
@@ -562,21 +683,37 @@ function WikiMain() {
       : 'px-4 sm:px-8 py-4 max-w-5xl min-h-[calc(100vh-8rem)]';
 
   return (
-    <div className={`wiki-app-shell min-h-screen text-gray-900 dark:text-gray-100 flex flex-col ${skinContainerClass}`}>
-      <Header onOpenSettings={() => setSettingsOpen(true)} />
+    <div className={`wiki-app-shell min-h-screen text-gray-900 dark:text-gray-100 flex flex-col overflow-x-clip ${skinContainerClass}`}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded focus:bg-[#0645ad] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Pular para o conteúdo principal
+      </a>
+
+      <div role="status" aria-live="polite" className="sr-only">
+        {a11yAnnouncement}
+      </div>
+
+      <Header
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
 
       <div className="wiki-layout-body flex-1 flex max-w-7xl w-full mx-auto relative">
         {/* Responsive backdrop for mobile sidebar */}
         {sidebarOpen && (
           <div
-            className="print:hidden fixed inset-0 bg-black/30 z-20 md:hidden"
+            aria-hidden="true"
+            className="print:hidden fixed inset-0 bg-black/40 z-20 md:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
         <Sidebar onOpenSettings={() => setSettingsOpen(true)} />
 
-        <main className="flex-1 min-w-0 pb-16">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-16 outline-hidden">
           {(settings.maintenanceMode || settings.siteNotice || welcomeBanner) && (
             <div className="print:hidden px-4 sm:px-8 pt-3 max-w-5xl space-y-2">
               {welcomeBanner && (
@@ -636,18 +773,44 @@ function WikiMain() {
               )}
             </div>
           )}
-          <div className={`wiki-content-box ${contentBoxClass}`}>{renderContent()}</div>
+          <div className={`wiki-content-box ${contentBoxClass}`}>
+            <ChunkErrorBoundary key={`${currentSlug}:${activeTab}`}>
+              <Suspense fallback={<LoadingSkeleton label="Carregando módulo..." compact />}>
+                {renderContent()}
+              </Suspense>
+            </ChunkErrorBoundary>
+          </div>
         </main>
       </div>
 
       <Footer onOpenSettings={() => setSettingsOpen(true)} />
-      <LocalSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <CreateArticleModal
-        isOpen={isCreateArticleModalOpen}
-        onClose={closeCreateArticleModal}
-      />
-      <TwoFactorAuthModal />
-      <TwoFactorSettingsModal />
+      <Suspense fallback={null}>
+        {settingsOpen && (
+          <LocalSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        )}
+        {isCreateArticleModalOpen && (
+          <CreateArticleModal
+            isOpen={isCreateArticleModalOpen}
+            onClose={closeCreateArticleModal}
+          />
+        )}
+        {historyOpen && (
+          <BrowsingHistoryModal
+            isOpen={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+            onNavigate={slug => navigateToPage(slug)}
+            onAnnounce={announce}
+          />
+        )}
+        {shortcutsOpen && (
+          <KeyboardShortcutsModal
+            isOpen={shortcutsOpen}
+            onClose={() => setShortcutsOpen(false)}
+          />
+        )}
+        <TwoFactorAuthModal />
+        <TwoFactorSettingsModal />
+      </Suspense>
       {authError && (
         <div
           className="print:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
@@ -741,7 +904,11 @@ function WikiMain() {
       {isExtensionActive('pwa-app') && <OfflineIndicator />}
 
       {latestToastAlert && isExtensionActive('push-notifications') && (
-        <div className="print:hidden fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] bg-white dark:bg-gray-900 border border-[#3366cc] dark:border-blue-700 rounded-lg shadow-xl p-3.5 text-xs space-y-2">
+        <div
+          role="status"
+          aria-live="polite"
+          className="print:hidden fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] bg-white dark:bg-gray-900 border border-[#3366cc] dark:border-blue-700 rounded-lg shadow-xl p-3.5 text-xs space-y-2"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 font-bold text-gray-900 dark:text-gray-100">
               <BellRing className="w-4 h-4 text-[#0645ad] dark:text-[#6ba4ff] shrink-0" />

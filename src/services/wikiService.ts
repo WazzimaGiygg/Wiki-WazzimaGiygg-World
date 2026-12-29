@@ -11,10 +11,29 @@ import {
   orderBy,
   limit,
   where,
+  startAfter,
+  documentId,
   onSnapshot,
   Unsubscribe,
+  QueryDocumentSnapshot,
+  QueryConstraint,
+  DocumentData,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from './firebase';
+import {
+  publicWikiCache,
+  PUBLIC_CACHE_TTL,
+  invalidatePublicPageCaches,
+} from '../utils/wikiCache';
+import {
+  trackFirestoreRead,
+  trackFirestoreWrite,
+  trackCacheHit,
+  trackCacheMiss,
+  registerFirestoreListener,
+  recordFirestoreError,
+} from '../utils/firestoreQuotaMonitor';
+import { scoreWikiSearchMatch } from '../utils/searchRelevance';
 import {
   WikiPage,
   PageRevision,
@@ -155,20 +174,30 @@ export async function seedInitialPagesIfNeeded(): Promise<void> {
   }
 }
 
-// 1. REAL-TIME PAGE SUBSCRIPTION - STRICTLY FROM FIRESTORE
+// 1. REAL-TIME PAGE SUBSCRIPTION - WITH PUBLIC CACHE & QUOTA TRACKING
 export function subscribeToPage(
   rawSlug: string,
   callback: (page: WikiPage | null) => void
 ): Unsubscribe {
   const slug = slugify(rawSlug);
-  const path = `${WIKI_PAGES_COLLECTION}/${slug}`;
-  const pageRef = doc(db, WIKI_PAGES_COLLECTION, slug);
+  const cacheKey = `page:${slug}`;
+  const cached = publicWikiCache.get<WikiPage>(cacheKey);
+  if (cached) {
+    trackCacheHit();
+    callback(cached);
+  }
 
-  return onSnapshot(
+  const pageRef = doc(db, WIKI_PAGES_COLLECTION, slug);
+  const releaseListener = registerFirestoreListener();
+
+  const unsub = onSnapshot(
     pageRef,
     snapshot => {
       if (snapshot.exists()) {
-        callback(snapshot.data() as WikiPage);
+        const data = snapshot.data() as WikiPage;
+        trackFirestoreRead(1);
+        publicWikiCache.set(cacheKey, data, PUBLIC_CACHE_TTL.PAGE_MS);
+        callback(data);
       } else if (INITIAL_PAGES[slug]) {
         callback(INITIAL_PAGES[slug]);
       } else {
@@ -177,48 +206,167 @@ export function subscribeToPage(
     },
     error => {
       console.warn(`Firestore onSnapshot error for page ${slug}:`, error);
-      callback(INITIAL_PAGES[slug] || null);
+      recordFirestoreError(error);
+      callback(cached || INITIAL_PAGES[slug] || null);
     }
   );
+
+  return () => {
+    releaseListener();
+    unsub();
+  };
 }
 
-// 2. REAL-TIME ALL PAGES SUBSCRIPTION - STRICTLY FROM FIRESTORE
-export function subscribeToAllPages(
-  callback: (pages: WikiPage[]) => void
-): Unsubscribe {
-  const path = WIKI_PAGES_COLLECTION;
-  const colRef = collection(db, WIKI_PAGES_COLLECTION);
+export async function getCachedPage(rawSlug: string): Promise<WikiPage | null> {
+  const slug = slugify(rawSlug);
+  const cacheKey = `page:${slug}`;
+  const cached = publicWikiCache.get<WikiPage>(cacheKey);
+  if (cached) {
+    trackCacheHit();
+    return cached;
+  }
+  trackCacheMiss();
+  try {
+    const snap = await getDoc(doc(db, WIKI_PAGES_COLLECTION, slug));
+    trackFirestoreRead(1);
+    if (snap.exists()) {
+      const data = snap.data() as WikiPage;
+      publicWikiCache.set(cacheKey, data, PUBLIC_CACHE_TTL.PAGE_MS);
+      return data;
+    }
+  } catch (error) {
+    console.warn(`Could not fetch page ${slug}:`, error);
+    recordFirestoreError(error);
+  }
+  return INITIAL_PAGES[slug] || null;
+}
 
-  return onSnapshot(
-    colRef,
+export interface PaginatedResult<T> {
+  items: T[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
+// 2. REAL-TIME ALL PAGES SUBSCRIPTION - BOUNDED FOR FIREBASE SPARK
+export function subscribeToAllPages(
+  callback: (pages: WikiPage[]) => void,
+  maxCount = 200
+): Unsubscribe {
+  const colRef = collection(db, WIKI_PAGES_COLLECTION);
+  const safeLimit = Math.max(1, Math.min(maxCount, 500));
+  const q = query(colRef, orderBy('title', 'asc'), limit(safeLimit));
+  const releaseListener = registerFirestoreListener();
+
+  const unsub = onSnapshot(
+    q,
     snapshot => {
-      const pages: WikiPage[] = [];
-      snapshot.docs.forEach(docSnap => {
-        pages.push(docSnap.data() as WikiPage);
-      });
+      const pages: WikiPage[] = snapshot.docs.map(docSnap => docSnap.data() as WikiPage);
+      trackFirestoreRead(Math.max(1, snapshot.docChanges().length));
       pages.sort((a, b) => a.title.localeCompare(b.title));
       callback(pages);
     },
     error => {
       console.warn('Firestore onSnapshot error for all pages:', error);
+      recordFirestoreError(error);
       callback([]);
     }
   );
+
+  return () => {
+    releaseListener();
+    unsub();
+  };
 }
 
-// 3. REAL-TIME REVISIONS SUBSCRIPTION - STRICTLY FROM FIRESTORE
+// 2b. CURSOR-PAGINATED PAGES FETCH (SPARK-FRIENDLY)
+export async function fetchPagesPage(options?: {
+  namespaceFilter?: PageNamespace;
+  limitCount?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+}): Promise<PaginatedResult<WikiPage>> {
+  const limitCount = Math.max(1, Math.min(options?.limitCount ?? 24, 100));
+  const ns = options?.namespaceFilter;
+  const cursor = options?.cursor ?? null;
+
+  const cacheKey = !cursor ? `pages_page:${ns || 'all'}:${limitCount}` : null;
+  if (cacheKey) {
+    const cached = publicWikiCache.get<{ items: WikiPage[]; hasMore: boolean }>(cacheKey);
+    if (cached && !cursor) {
+      // Only return cached first page when there is no pagination cursor needed for next page
+      // Wait: to keep pagination accurate we skip returning cache without lastDoc if hasMore is true
+      if (!cached.hasMore) {
+        trackCacheHit();
+        return { items: cached.items, lastDoc: null, hasMore: false };
+      }
+    }
+  }
+
+  try {
+    const constraints = [];
+    if (ns) {
+      constraints.push(where('namespace', '==', ns));
+    }
+    constraints.push(orderBy('title', 'asc'));
+    constraints.push(orderBy(documentId(), 'asc'));
+    if (cursor) {
+      constraints.push(startAfter(cursor));
+    }
+    constraints.push(limit(limitCount + 1));
+
+    const snap = await getDocs(query(collection(db, WIKI_PAGES_COLLECTION), ...constraints));
+    trackFirestoreRead(Math.max(1, snap.size));
+
+    const hasMore = snap.docs.length > limitCount;
+    const pageDocs = hasMore ? snap.docs.slice(0, limitCount) : snap.docs;
+    const items = pageDocs.map(d => d.data() as WikiPage);
+    const lastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+
+    if (cacheKey && !hasMore) {
+      publicWikiCache.set(cacheKey, { items, hasMore }, PUBLIC_CACHE_TTL.LIST_MS);
+    }
+
+    return { items, lastDoc, hasMore };
+  } catch (error) {
+    // Fallback query without composite index (single orderBy on title)
+    console.warn('Paginated pages query fallback:', error);
+    try {
+    const fallbackConstraints: QueryConstraint[] = [orderBy('title', 'asc')];
+      if (cursor) fallbackConstraints.push(startAfter(cursor));
+      fallbackConstraints.push(limit(limitCount + 1));
+      const snap = await getDocs(
+        query(collection(db, WIKI_PAGES_COLLECTION), ...fallbackConstraints)
+      );
+      trackFirestoreRead(Math.max(1, snap.size));
+      const hasMore = snap.docs.length > limitCount;
+      const pageDocs = hasMore ? snap.docs.slice(0, limitCount) : snap.docs;
+      let items = pageDocs.map(d => d.data() as WikiPage);
+      if (ns) {
+        items = items.filter(p => p.namespace === ns);
+      }
+      const lastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+      return { items, lastDoc, hasMore };
+    } catch (innerErr) {
+      recordFirestoreError(innerErr);
+      throw innerErr;
+    }
+  }
+}
+
+// 3. REAL-TIME REVISIONS SUBSCRIPTION - BOUNDED & MONITORED
 export function subscribeToPageRevisions(
   rawSlug: string,
-  callback: (revisions: PageRevision[]) => void
+  callback: (revisions: PageRevision[]) => void,
+  maxCount = 30
 ): Unsubscribe {
   const slug = slugify(rawSlug);
-  const path = `${WIKI_PAGES_COLLECTION}/${slug}/revisions`;
   const revCol = collection(db, `${WIKI_PAGES_COLLECTION}/${slug}/revisions`);
-  const q = query(revCol, orderBy('timestamp', 'desc'), limit(50));
+  const q = query(revCol, orderBy('timestamp', 'desc'), limit(Math.max(1, Math.min(maxCount, 100))));
+  const releaseListener = registerFirestoreListener();
 
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     snapshot => {
+      trackFirestoreRead(Math.max(1, snapshot.docChanges().length));
       if (!snapshot.empty) {
         callback(snapshot.docs.map(d => d.data() as PageRevision));
       } else {
@@ -227,23 +375,63 @@ export function subscribeToPageRevisions(
     },
     error => {
       console.warn(`Firestore onSnapshot error for revisions of ${slug}:`, error);
+      recordFirestoreError(error);
       callback([]);
     }
   );
+
+  return () => {
+    releaseListener();
+    unsub();
+  };
 }
 
-// 4. REAL-TIME RECENT CHANGES SUBSCRIPTION - STRICTLY FROM FIRESTORE
+// 3b. CURSOR-PAGINATED REVISIONS FETCH
+export async function fetchPageRevisionsPage(
+  rawSlug: string,
+  options?: {
+    limitCount?: number;
+    cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  }
+): Promise<PaginatedResult<PageRevision>> {
+  const slug = slugify(rawSlug);
+  const limitCount = Math.max(1, Math.min(options?.limitCount ?? 25, 100));
+  const cursor = options?.cursor ?? null;
+
+  try {
+    const revCol = collection(db, `${WIKI_PAGES_COLLECTION}/${slug}/revisions`);
+    const constraints: QueryConstraint[] = [orderBy('timestamp', 'desc')];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(limitCount + 1));
+
+    const snap = await getDocs(query(revCol, ...constraints));
+    trackFirestoreRead(Math.max(1, snap.size));
+
+    const hasMore = snap.docs.length > limitCount;
+    const docs = hasMore ? snap.docs.slice(0, limitCount) : snap.docs;
+    const items = docs.map(d => d.data() as PageRevision);
+    const lastDoc = docs.length > 0 ? docs[docs.length - 1] : null;
+    return { items, lastDoc, hasMore };
+  } catch (error) {
+    console.warn(`Could not fetch paginated revisions for ${slug}:`, error);
+    recordFirestoreError(error);
+    throw error;
+  }
+}
+
+// 4. REAL-TIME RECENT CHANGES SUBSCRIPTION - BOUNDED & MONITORED
 export function subscribeToRecentChanges(
   callback: (changes: RecentChange[]) => void,
-  maxCount = 50
+  maxCount = 30
 ): Unsubscribe {
-  const path = RECENT_CHANGES_COLLECTION;
   const rcCol = collection(db, RECENT_CHANGES_COLLECTION);
-  const q = query(rcCol, orderBy('timestamp', 'desc'), limit(maxCount));
+  const q = query(rcCol, orderBy('timestamp', 'desc'), limit(Math.max(1, Math.min(maxCount, 100))));
+  const releaseListener = registerFirestoreListener();
 
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     snapshot => {
+      trackFirestoreRead(Math.max(1, snapshot.docChanges().length));
       if (!snapshot.empty) {
         const changes = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as RecentChange));
         callback(changes);
@@ -253,24 +441,61 @@ export function subscribeToRecentChanges(
     },
     error => {
       console.warn('Firestore onSnapshot error for recent changes:', error);
+      recordFirestoreError(error);
       callback([]);
     }
   );
+
+  return () => {
+    releaseListener();
+    unsub();
+  };
 }
 
-// 5. REAL-TIME TALK TOPICS SUBSCRIPTION - STRICTLY FROM FIRESTORE
+// 4b. CURSOR-PAGINATED RECENT CHANGES FETCH
+export async function fetchRecentChangesPage(options?: {
+  limitCount?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+}): Promise<PaginatedResult<RecentChange>> {
+  const limitCount = Math.max(1, Math.min(options?.limitCount ?? 30, 100));
+  const cursor = options?.cursor ?? null;
+
+  try {
+    const rcCol = collection(db, RECENT_CHANGES_COLLECTION);
+    const constraints: QueryConstraint[] = [orderBy('timestamp', 'desc')];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(limitCount + 1));
+
+    const snap = await getDocs(query(rcCol, ...constraints));
+    trackFirestoreRead(Math.max(1, snap.size));
+
+    const hasMore = snap.docs.length > limitCount;
+    const docs = hasMore ? snap.docs.slice(0, limitCount) : snap.docs;
+    const items = docs.map(d => ({ id: d.id, ...d.data() } as RecentChange));
+    const lastDoc = docs.length > 0 ? docs[docs.length - 1] : null;
+    return { items, lastDoc, hasMore };
+  } catch (error) {
+    console.warn('Could not fetch paginated recent changes:', error);
+    recordFirestoreError(error);
+    throw error;
+  }
+}
+
+// 5. REAL-TIME TALK TOPICS SUBSCRIPTION - BOUNDED FOR FIREBASE SPARK
 export function subscribeToPageTalks(
   rawSlug: string,
-  callback: (talks: TalkComment[]) => void
+  callback: (talks: TalkComment[]) => void,
+  maxCount = 50
 ): Unsubscribe {
   const slug = slugify(rawSlug);
-  const path = `${WIKI_PAGES_COLLECTION}/${slug}/talks`;
   const talkCol = collection(db, `${WIKI_PAGES_COLLECTION}/${slug}/talks`);
-  const q = query(talkCol, orderBy('timestamp', 'desc'));
+  const q = query(talkCol, orderBy('timestamp', 'desc'), limit(Math.max(1, Math.min(maxCount, 150))));
+  const releaseListener = registerFirestoreListener();
 
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     snapshot => {
+      trackFirestoreRead(Math.max(1, snapshot.docChanges().length));
       if (!snapshot.empty) {
         callback(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as TalkComment)));
       } else {
@@ -279,9 +504,48 @@ export function subscribeToPageTalks(
     },
     error => {
       console.warn(`Firestore onSnapshot error for talks of ${slug}:`, error);
+      recordFirestoreError(error);
       callback([]);
     }
   );
+
+  return () => {
+    releaseListener();
+    unsub();
+  };
+}
+
+// 5b. CURSOR-PAGINATED TALKS FETCH
+export async function fetchPageTalksPage(
+  rawSlug: string,
+  options?: {
+    limitCount?: number;
+    cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  }
+): Promise<PaginatedResult<TalkComment>> {
+  const slug = slugify(rawSlug);
+  const limitCount = Math.max(1, Math.min(options?.limitCount ?? 25, 100));
+  const cursor = options?.cursor ?? null;
+
+  try {
+    const talkCol = collection(db, `${WIKI_PAGES_COLLECTION}/${slug}/talks`);
+    const constraints: QueryConstraint[] = [orderBy('timestamp', 'desc')];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(limitCount + 1));
+
+    const snap = await getDocs(query(talkCol, ...constraints));
+    trackFirestoreRead(Math.max(1, snap.size));
+
+    const hasMore = snap.docs.length > limitCount;
+    const docs = hasMore ? snap.docs.slice(0, limitCount) : snap.docs;
+    const items = docs.map(d => ({ id: d.id, ...d.data() } as TalkComment));
+    const lastDoc = docs.length > 0 ? docs[docs.length - 1] : null;
+    return { items, lastDoc, hasMore };
+  } catch (error) {
+    console.warn(`Could not fetch paginated talks for ${slug}:`, error);
+    recordFirestoreError(error);
+    throw error;
+  }
 }
 
 export async function addTalkComment(params: {
@@ -307,7 +571,10 @@ export async function addTalkComment(params: {
 
   try {
     await addDoc(collection(db, `${WIKI_PAGES_COLLECTION}/${slug}/talks`), commentData);
+    trackFirestoreWrite(1);
+    publicWikiCache.invalidatePrefix(`talks:${slug}:`);
   } catch (error) {
+    recordFirestoreError(error);
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -515,62 +782,111 @@ export async function savePage(params: {
     batch.set(doc(db, `${WIKI_PAGES_COLLECTION}/${slug}/revisions`, revId), newRevision);
     batch.set(doc(collection(db, RECENT_CHANGES_COLLECTION)), recentChange);
     await batch.commit();
+    trackFirestoreWrite(3);
+    invalidatePublicPageCaches(slug);
+    publicWikiCache.set(`page:${slug}`, updatedPage, PUBLIC_CACHE_TTL.PAGE_MS);
   } catch (error) {
+    recordFirestoreError(error);
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 
   return updatedPage;
 }
 
-export async function getPageRevisions(rawSlug: string): Promise<PageRevision[]> {
+export async function getPageRevisions(rawSlug: string, maxCount = 50): Promise<PageRevision[]> {
   const slug = slugify(rawSlug);
+  const safeLimit = Math.max(1, Math.min(maxCount, 100));
+  const cacheKey = `revs:${slug}:${safeLimit}`;
+  const cached = publicWikiCache.get<PageRevision[]>(cacheKey);
+  if (cached) {
+    trackCacheHit();
+    return cached;
+  }
+  trackCacheMiss();
+
   try {
     const revCol = collection(db, `${WIKI_PAGES_COLLECTION}/${slug}/revisions`);
-    const q = query(revCol, orderBy('timestamp', 'desc'), limit(50));
+    const q = query(revCol, orderBy('timestamp', 'desc'), limit(safeLimit));
     const snap = await getDocs(q);
+    trackFirestoreRead(Math.max(1, snap.size));
 
     if (!snap.empty) {
-      return snap.docs.map(d => d.data() as PageRevision);
+      const items = snap.docs.map(d => d.data() as PageRevision);
+      publicWikiCache.set(cacheKey, items, PUBLIC_CACHE_TTL.REVISIONS_MS);
+      return items;
     }
   } catch (error) {
     console.warn(`Could not get revisions from Firestore for ${slug}:`, error);
+    recordFirestoreError(error);
   }
 
   return [];
 }
 
 export async function getRecentChangesList(maxCount = 50): Promise<RecentChange[]> {
+  const safeLimit = Math.max(1, Math.min(maxCount, 100));
+  const cacheKey = `recent_changes:${safeLimit}`;
+  const cached = publicWikiCache.get<RecentChange[]>(cacheKey);
+  if (cached) {
+    trackCacheHit();
+    return cached;
+  }
+  trackCacheMiss();
+
   try {
     const rcCol = collection(db, RECENT_CHANGES_COLLECTION);
-    const q = query(rcCol, orderBy('timestamp', 'desc'), limit(maxCount));
+    const q = query(rcCol, orderBy('timestamp', 'desc'), limit(safeLimit));
     const snap = await getDocs(q);
+    trackFirestoreRead(Math.max(1, snap.size));
 
     if (!snap.empty) {
-      return snap.docs.map(d => ({ id: d.id, ...d.data() } as RecentChange));
+      const items = snap.docs.map(d => ({ id: d.id, ...d.data() } as RecentChange));
+      publicWikiCache.set(cacheKey, items, PUBLIC_CACHE_TTL.RECENT_CHANGES_MS);
+      return items;
     }
   } catch (error) {
     console.warn('Could not fetch recent changes from Firestore:', error);
+    recordFirestoreError(error);
   }
 
   return [];
 }
 
-export async function getAllPagesList(namespaceFilter?: PageNamespace): Promise<WikiPage[]> {
+export async function getAllPagesList(
+  namespaceFilter?: PageNamespace,
+  maxCount = 200
+): Promise<WikiPage[]> {
+  const safeLimit = Math.max(1, Math.min(maxCount, 500));
+  const cacheKey = `all_pages:${namespaceFilter || 'all'}:${safeLimit}`;
+  const cached = publicWikiCache.get<WikiPage[]>(cacheKey);
+  if (cached) {
+    trackCacheHit();
+    return cached;
+  }
+  trackCacheMiss();
+
   const pages: WikiPage[] = [];
 
   try {
-    const snap = await getDocs(collection(db, WIKI_PAGES_COLLECTION));
+    const constraints = [];
+    if (namespaceFilter) {
+      constraints.push(where('namespace', '==', namespaceFilter));
+    }
+    constraints.push(orderBy('title', 'asc'));
+    constraints.push(limit(safeLimit));
+    const snap = await getDocs(query(collection(db, WIKI_PAGES_COLLECTION), ...constraints));
+    trackFirestoreRead(Math.max(1, snap.size));
     snap.forEach(d => {
-      const page = d.data() as WikiPage;
-      if (!namespaceFilter || page.namespace === namespaceFilter) {
-        pages.push(page);
-      }
+      pages.push(d.data() as WikiPage);
     });
+    pages.sort((a, b) => a.title.localeCompare(b.title));
+    publicWikiCache.set(cacheKey, pages, PUBLIC_CACHE_TTL.LIST_MS);
   } catch (error) {
     console.warn('Could not fetch all pages from Firestore:', error);
+    recordFirestoreError(error);
   }
 
-  return pages.sort((a, b) => a.title.localeCompare(b.title));
+  return pages;
 }
 
 function normalizeSearchText(text: string): string {
@@ -739,48 +1055,18 @@ const SPECIAL_PAGES_CATALOG: WikiPage[] = [
 ];
 
 function rankWikiSearchResults(pages: WikiPage[], rawQuery: string, maxResults: number): WikiPage[] {
-  const normQuery = normalizeSearchText(rawQuery);
-  const lowerQuery = rawQuery.trim().toLowerCase();
-
-  const scorePage = (page: WikiPage): number => {
-    const normTitle = normalizeSearchText(page.title);
-    const normSlug = normalizeSearchText(page.slug.replace(/_/g, ' '));
-    const normSummary = normalizeSearchText(page.summary || '');
-    const normContent = normalizeSearchText((page.content || '').slice(0, 1200));
-
-    if (page.title.toLowerCase() === lowerQuery || normTitle === normQuery || normSlug === normQuery) {
-      return 1000;
-    }
-    if (normTitle.startsWith(normQuery) || normSlug.startsWith(normQuery)) {
-      return 800;
-    }
-    // Check title without namespace prefix (e.g. "wikitexto" matching "Ajuda:Wikitexto")
-    const colonIdx = normTitle.indexOf(':');
-    if (colonIdx !== -1) {
-      const localTitle = normTitle.slice(colonIdx + 1).trim();
-      if (localTitle === normQuery) return 900;
-      if (localTitle.startsWith(normQuery)) return 750;
-    }
-    if (normTitle.includes(normQuery) || normSlug.includes(normQuery)) {
-      return 600;
-    }
-    if (normSummary.includes(normQuery)) {
-      return 400;
-    }
-    if (normContent.includes(normQuery)) {
-      return 250;
-    }
-    return 0;
-  };
-
   return pages
-    .map(page => ({ page, score: scorePage(page) }))
+    .map(page => ({ page, score: scoreWikiSearchMatch(page, rawQuery).score }))
     .filter(item => item.score > 0)
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       // Prefer non-special Firestore articles over special routes on tie
       if (a.page.namespace === 'Special' && b.page.namespace !== 'Special') return 1;
       if (a.page.namespace !== 'Special' && b.page.namespace === 'Special') return -1;
+      // Slightly prefer more recently updated pages when tied
+      if (a.page.updatedAt && b.page.updatedAt && a.page.updatedAt !== b.page.updatedAt) {
+        return b.page.updatedAt.localeCompare(a.page.updatedAt);
+      }
       return a.page.title.localeCompare(b.page.title);
     })
     .slice(0, maxResults)
@@ -801,11 +1087,14 @@ export function subscribeToRecentPages(
     limit(maxResults)
   );
 
-  return onSnapshot(
+  const releaseListener = registerFirestoreListener();
+  const unsub = onSnapshot(
     qRecent,
     snapshot => {
+      trackFirestoreRead(Math.max(1, snapshot.docChanges().length));
       const pages = snapshot.docs.map(d => d.data() as WikiPage);
       if (pages.length > 0) {
+        publicWikiCache.set(`recent_pages:${maxResults}`, pages, PUBLIC_CACHE_TTL.RECENT_PAGES_MS);
         callback(pages);
       } else {
         callback(Object.values(INITIAL_PAGES).slice(0, maxResults));
@@ -813,9 +1102,47 @@ export function subscribeToRecentPages(
     },
     error => {
       console.warn('Firestore recent pages subscription warning:', error);
+      recordFirestoreError(error);
       callback(Object.values(INITIAL_PAGES).slice(0, maxResults));
     }
   );
+  return () => {
+    releaseListener();
+    unsub();
+  };
+}
+
+/**
+ * SPARK-OPTIMIZED CACHED RECENT PAGES FETCH (replaces opening onSnapshot per dropdown focus)
+ */
+export async function getCachedRecentPages(maxResults = 6): Promise<WikiPage[]> {
+  const safeLimit = Math.max(1, Math.min(maxResults, 25));
+  const cacheKey = `recent_pages:${safeLimit}`;
+  const cached = publicWikiCache.get<WikiPage[]>(cacheKey);
+  if (cached) {
+    trackCacheHit();
+    return cached;
+  }
+  trackCacheMiss();
+
+  try {
+    const qRecent = query(
+      collection(db, WIKI_PAGES_COLLECTION),
+      orderBy('updatedAt', 'desc'),
+      limit(safeLimit)
+    );
+    const snap = await getDocs(qRecent);
+    trackFirestoreRead(Math.max(1, snap.size));
+    const pages = snap.docs.map(d => d.data() as WikiPage);
+    if (pages.length > 0) {
+      publicWikiCache.set(cacheKey, pages, PUBLIC_CACHE_TTL.RECENT_PAGES_MS);
+      return pages;
+    }
+  } catch (error) {
+    console.warn('Firestore cached recent pages fetch warning:', error);
+    recordFirestoreError(error);
+  }
+  return Object.values(INITIAL_PAGES).slice(0, safeLimit);
 }
 
 /**
@@ -964,23 +1291,38 @@ export function subscribeToSearchPageTitles(
   };
 }
 
-export async function searchWikiPages(searchQuery: string): Promise<WikiPage[]> {
+export async function searchWikiPages(
+  searchQuery: string,
+  maxResults = 10
+): Promise<WikiPage[]> {
   const trimmed = searchQuery.trim();
   if (!trimmed) return [];
 
+  const safeLimit = Math.max(1, Math.min(maxResults, 25));
+  const normalizedKey = normalizeSearchText(trimmed);
+  const cacheKey = `search:${normalizedKey}:${safeLimit}`;
+  const cached = publicWikiCache.get<WikiPage[]>(cacheKey);
+  if (cached) {
+    trackCacheHit();
+    return cached;
+  }
+  trackCacheMiss();
+
   const lower = trimmed.toLowerCase();
   const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  const slugTerm = slugify(trimmed);
   const map = new Map<string, WikiPage>();
 
   try {
-    const [snapLower, snapTitle, snapAll] = await Promise.all([
+    // 1. Run lightweight indexed prefix queries first (max 3 * safeLimit reads)
+    const [snapLower, snapTitle, snapSlug] = await Promise.all([
       getDocs(
         query(
           collection(db, WIKI_PAGES_COLLECTION),
           where('titleLower', '>=', lower),
           where('titleLower', '<=', lower + '\uf8ff'),
           orderBy('titleLower', 'asc'),
-          limit(10)
+          limit(safeLimit)
         )
       ),
       getDocs(
@@ -989,28 +1331,45 @@ export async function searchWikiPages(searchQuery: string): Promise<WikiPage[]> 
           where('title', '>=', capitalized),
           where('title', '<=', capitalized + '\uf8ff'),
           orderBy('title', 'asc'),
-          limit(10)
+          limit(safeLimit)
         )
       ),
       getDocs(
         query(
           collection(db, WIKI_PAGES_COLLECTION),
-          orderBy('updatedAt', 'desc'),
-          limit(100)
+          where('slug', '>=', slugTerm),
+          where('slug', '<=', slugTerm + '\uf8ff'),
+          orderBy('slug', 'asc'),
+          limit(safeLimit)
         )
       ),
     ]);
 
+    trackFirestoreRead(snapLower.size + snapTitle.size + snapSlug.size);
     snapLower.forEach(d => map.set(d.id, d.data() as WikiPage));
     snapTitle.forEach(d => map.set(d.id, d.data() as WikiPage));
-    snapAll.forEach(d => {
-      if (!map.has(d.id)) {
-        map.set(d.id, d.data() as WikiPage);
-      }
-    });
+    snapSlug.forEach(d => map.set(d.id, d.data() as WikiPage));
+
+    // 2. Only scan recent 50 pages as substring fallback when prefix queries returned fewer than maxResults
+    if (map.size < safeLimit && normalizedKey.length >= 2) {
+      const snapRecent = await getDocs(
+        query(
+          collection(db, WIKI_PAGES_COLLECTION),
+          orderBy('updatedAt', 'desc'),
+          limit(50)
+        )
+      );
+      trackFirestoreRead(Math.max(1, snapRecent.size));
+      snapRecent.forEach(d => {
+        if (!map.has(d.id)) {
+          map.set(d.id, d.data() as WikiPage);
+        }
+      });
+    }
   } catch (error) {
-    console.warn('Firestore index query warning, scanning local list:', error);
-    const allPages = await getAllPagesList();
+    console.warn('Firestore index query warning, scanning cached list:', error);
+    recordFirestoreError(error);
+    const allPages = await getAllPagesList(undefined, 150);
     allPages.forEach(page => map.set(page.slug, page));
   }
 
@@ -1024,7 +1383,9 @@ export async function searchWikiPages(searchQuery: string): Promise<WikiPage[]> 
     }
   });
 
-  return rankWikiSearchResults(Array.from(map.values()), trimmed, 10);
+  const ranked = rankWikiSearchResults(Array.from(map.values()), trimmed, safeLimit);
+  publicWikiCache.set(cacheKey, ranked, PUBLIC_CACHE_TTL.SEARCH_MS);
+  return ranked;
 }
 
 export interface UserPagesResult {

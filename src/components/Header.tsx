@@ -24,9 +24,13 @@ import {
   Flag,
   FilePlus2,
   KeyRound,
+  History,
+  Keyboard,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
-import { subscribeToSearchPageTitles, subscribeToRecentPages, searchWikiPages } from '../services/wikiService';
+import { getCachedRecentPages, searchWikiPages } from '../services/wikiService';
+import { classifyFirestoreError } from '../utils/firestoreQuotaMonitor';
+import { describeSearchMatch } from '../utils/searchRelevance';
 import { queryGoogleSearchGrounding, SearchGroundingResult } from '../services/groundingService';
 import { WikiPage } from '../types/wiki';
 import { WIKI_SITE_VERSION } from '../core/version';
@@ -34,9 +38,15 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   onOpenSettings: () => void;
+  onOpenHistory?: () => void;
+  onOpenShortcuts?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
+export const Header: React.FC<HeaderProps> = ({
+  onOpenSettings,
+  onOpenHistory,
+  onOpenShortcuts,
+}) => {
   const {
     currentUser,
     loginWithGoogle,
@@ -45,6 +55,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
     setSkin,
     navigateToPage,
     settings,
+    sidebarOpen,
     setSidebarOpen,
     isBureaucrat,
     isAdmin,
@@ -79,26 +90,28 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
 
   const searchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const searchCleanupRef = useRef<(() => void) | null>(null);
   const listItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // Subscribe to recent Firestore pages when dropdown opens with empty query
+  // Load cached recent Firestore pages when dropdown opens with empty query (avoids opening onSnapshot)
   useEffect(() => {
     if (!showSearchDropdown || searchQuery.trim()) return;
-    const unsubRecent = subscribeToRecentPages(pages => {
-      setRecentPages(pages);
-    }, 6);
-    return () => unsubRecent();
+    let cancelled = false;
+    getCachedRecentPages(6)
+      .then(pages => {
+        if (!cancelled) setRecentPages(pages);
+      })
+      .catch(() => {
+        if (!cancelled) setRecentPages([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [showSearchDropdown, searchQuery]);
 
-  // REAL-TIME FIRESTORE INDEX + COLLECTION SEARCH AS USER TYPES
+  // DEBOUNCED CACHED SEARCH (300ms debounce, zero idle listeners, Spark-friendly)
   useEffect(() => {
     const trimmed = searchQuery.trim();
     if (!trimmed) {
-      if (searchCleanupRef.current) {
-        searchCleanupRef.current();
-        searchCleanupRef.current = null;
-      }
       setSearchResults([]);
       setIsSearching(false);
       setSearchError(null);
@@ -113,34 +126,27 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
     setShowSearchDropdown(true);
     setSelectedIndex(-1);
 
-    if (searchCleanupRef.current) {
-      searchCleanupRef.current();
-      searchCleanupRef.current = null;
-    }
-
+    let cancelled = false;
     const timer = setTimeout(() => {
-      const unsub = subscribeToSearchPageTitles(
-        trimmed,
-        results => {
-          setSearchResults(results);
-          setIsSearching(false);
-        },
-        8,
-        () => {
-          setSearchError('Não foi possível consultar o índice do Firestore.');
-          setIsSearching(false);
-        }
-      );
-
-      searchCleanupRef.current = unsub;
-    }, 60);
+      searchWikiPages(trimmed, 8)
+        .then(results => {
+          if (!cancelled) {
+            setSearchResults(results);
+            setIsSearching(false);
+          }
+        })
+        .catch(err => {
+          if (!cancelled) {
+            const classified = classifyFirestoreError(err);
+            setSearchError(classified.userMessage);
+            setIsSearching(false);
+          }
+        });
+    }, 300);
 
     return () => {
+      cancelled = true;
       clearTimeout(timer);
-      if (searchCleanupRef.current) {
-        searchCleanupRef.current();
-        searchCleanupRef.current = null;
-      }
     };
   }, [searchQuery]);
 
@@ -153,12 +159,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
     }
   }, [selectedIndex]);
 
-  // Global keyboard shortcut to focus search: press '/' (when not in an input/textarea)
+  // Global keyboard shortcuts to focus search: '/' or 'Ctrl+K' / 'Cmd+K'
   useEffect(() => {
     if (!extGlobalSearch) return;
     const handleGlobalKey = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName;
       const isEditable = (document.activeElement as HTMLElement | null)?.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        setShowSearchDropdown(true);
+        return;
+      }
       if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && !isEditable) {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -170,15 +183,24 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
     return () => window.removeEventListener('keydown', handleGlobalKey);
   }, [extGlobalSearch]);
 
-  // Click outside search
+  // Click outside search & user menu, plus Escape to close user menu
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setShowSearchDropdown(false);
       }
     };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowUserMenu(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
   }, []);
 
   const selectAndNavigate = (slug: string, tab: 'view' | 'edit' = 'view') => {
@@ -272,14 +294,17 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white dark:bg-[#1a1f2c] border-b border-[#a2a9b1] dark:border-gray-800 shadow-2xs">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-13 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="max-w-7xl mx-auto px-2 sm:px-6 h-13 flex items-center justify-between gap-1.5 sm:gap-4">
         {/* Left: Mobile hamburger & Brand */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={() => setSidebarOpen(prev => !prev)}
-            className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
-            title="Alternar barra lateral"
+            aria-label={sidebarOpen ? 'Ocultar menu lateral' : 'Abrir menu lateral'}
+            aria-expanded={sidebarOpen}
+            aria-controls="wiki-sidebar"
+            className="p-1.5 sm:p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-800 dark:text-gray-200 cursor-pointer shrink-0"
+            title="Alternar barra lateral (Alt+M)"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -287,12 +312,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
           <button
             type="button"
             onClick={() => navigateToPage('Página_principal')}
-            className="flex items-center gap-2 text-left group cursor-pointer"
+            aria-label={`Ir para a página principal de ${settings.sitename}`}
+            className="flex items-center gap-2 text-left group cursor-pointer shrink-0"
           >
             <img
               src="/assets/aistudio/image_19fe7a14.png"
-              alt="Logo WikiWazzimaGiygg"
-              className="w-8 h-8 rounded border border-gray-300 dark:border-gray-700 bg-white shadow-2xs group-hover:scale-105 transition-transform object-contain p-0.5"
+              alt={`Logotipo ${settings.sitename}`}
+              className="w-8 h-8 rounded border border-gray-300 dark:border-gray-700 bg-white shadow-2xs object-contain p-0.5"
             />
             <div className="hidden sm:block">
               <div className="flex items-center gap-1.5">
@@ -319,7 +345,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
 
         {/* Center: Search Bar with real-time Firestore results */}
         {extGlobalSearch ? (
-          <div ref={searchRef} className="relative flex-1 max-w-lg mx-2">
+          <div ref={searchRef} className="relative flex-1 min-w-0 max-w-lg mx-1 sm:mx-2">
           <form
             onSubmit={handleSearchSubmit}
             role="combobox"
@@ -382,7 +408,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
 
               <button
                 type="submit"
-                className="px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 bg-gray-200/80 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded border border-gray-300 dark:border-gray-700 cursor-pointer transition-colors whitespace-nowrap"
+                aria-label="Pesquisar"
+                className="hidden sm:inline-block px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 bg-gray-200/80 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded border border-gray-300 dark:border-gray-700 cursor-pointer transition-colors whitespace-nowrap"
               >
                 Ir
               </button>
@@ -396,18 +423,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
               role="listbox"
               className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded shadow-xl overflow-hidden z-50"
             >
-              {/* Header status bar */}
-              <div className="px-3 py-1.5 bg-[#f8f9fa] dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between text-[11px] text-gray-600 dark:text-gray-300">
-                <span className="font-semibold text-gray-700 dark:text-gray-200">
-                  {searchQuery.trim() ? 'Resultados do Firestore (tempo real)' : 'Navegação rápida · Páginas recentes'}
+              {/* Header status bar with live region for screen readers */}
+              <div
+                aria-live="polite"
+                className="px-3 py-1.5 bg-[#f8f9fa] dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between text-[11px] text-gray-700 dark:text-gray-200"
+              >
+                <span className="font-semibold">
+                  {searchQuery.trim() ? 'Resultados por relevância' : 'Navegação rápida · Páginas recentes'}
                 </span>
                 {isSearching ? (
                   <span className="flex items-center gap-1 text-[#0645ad] dark:text-[#6ba4ff] font-medium">
                     <Loader2 className="w-3 h-3 animate-spin" /> Buscando...
                   </span>
                 ) : (
-                  <span className="tabular-nums text-gray-500 dark:text-gray-400">
-                    {activeItems.length} {activeItems.length === 1 ? 'página' : 'páginas'}
+                  <span className="tabular-nums text-gray-600 dark:text-gray-300">
+                    {activeItems.length} {activeItems.length === 1 ? 'resultado' : 'resultados'}
                   </span>
                 )}
               </div>
@@ -451,11 +481,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
                                 <span className="font-semibold text-gray-900 dark:text-gray-100 text-[13px] break-words">
                                   {highlightMatch(result.title, searchQuery)}
                                 </span>
-                                <span className="text-[11px] text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                <span className="text-[11px] text-gray-600 dark:text-gray-300 whitespace-nowrap">
                                   · {nsLabel}
+                                  {searchQuery.trim() && (() => {
+                                    const matchLabel = describeSearchMatch(result, searchQuery);
+                                    return matchLabel ? ` · ${matchLabel}` : '';
+                                  })()}
                                 </span>
                               </div>
-                              <div className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                              <div className="text-[11px] text-gray-600 dark:text-gray-300 truncate mt-0.5">
                                 {previewText}
                               </div>
                             </div>
@@ -569,7 +603,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
         )}
 
         {/* Right: User personal tools & skin controls */}
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
           {/* New Article Button (Authenticated users only) */}
           {!currentUser.isAnonymous && (
             <button
@@ -583,17 +617,60 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
             </button>
           )}
 
-          {/* Skin selector */}
+          {/* Mobile & Tablet Direct Light/Dark Toggle */}
+          {extSkinDark && (
+            <button
+              type="button"
+              onClick={() => setSkin(skin === 'dark-mode' ? 'vector-modern' : 'dark-mode')}
+              aria-label={skin === 'dark-mode' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              aria-pressed={skin === 'dark-mode'}
+              title={skin === 'dark-mode' ? 'Ativar modo claro (Alt+D)' : 'Ativar modo escuro (Alt+D)'}
+              className="md:hidden p-1.5 sm:p-2 rounded text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0"
+            >
+              {skin === 'dark-mode' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          )}
+
+          {/* Browsing History & Keyboard Shortcuts quick buttons */}
+          {onOpenHistory && (
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              aria-label="Abrir histórico de navegação"
+              title="Histórico de navegação (Alt+H)"
+              className="p-1.5 sm:p-2 rounded text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0"
+            >
+              <History className="w-4 h-4" />
+            </button>
+          )}
+          {onOpenShortcuts && (
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              aria-label="Exibir atalhos de teclado"
+              title="Atalhos de teclado (?)"
+              className="hidden sm:inline-flex p-2 rounded text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer shrink-0"
+            >
+              <Keyboard className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Skin selector (desktop) */}
           {(extSkinVectorModern || extSkinTimeless || extSkinDark) && (
-            <div className="hidden md:flex items-center border border-gray-300 dark:border-gray-700 rounded p-0.5 bg-gray-50 dark:bg-gray-900">
+            <div
+              role="group"
+              aria-label="Selecionar tema visual"
+              className="hidden md:flex items-center border border-gray-300 dark:border-gray-700 rounded p-0.5 bg-gray-50 dark:bg-gray-900"
+            >
               {extSkinVectorModern && (
                 <button
                   type="button"
                   onClick={() => setSkin('vector-modern')}
-                  className={`px-2 py-0.5 text-[11px] rounded transition-colors ${
+                  aria-pressed={skin === 'vector-modern'}
+                  className={`px-2 py-0.5 text-[11px] rounded transition-colors cursor-pointer whitespace-nowrap ${
                     skin === 'vector-modern'
-                      ? 'bg-white dark:bg-gray-800 shadow-2xs font-semibold text-blue-600 dark:text-blue-400'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                      ? 'bg-white dark:bg-gray-800 shadow-2xs font-semibold text-[#0645ad] dark:text-[#6ba4ff]'
+                      : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
                   }`}
                   title="Vector Moderno (2022)"
                 >
@@ -604,10 +681,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
                 <button
                   type="button"
                   onClick={() => setSkin('vector-legacy')}
-                  className={`px-2 py-0.5 text-[11px] rounded transition-colors ${
+                  aria-pressed={skin === 'vector-legacy'}
+                  className={`px-2 py-0.5 text-[11px] rounded transition-colors cursor-pointer whitespace-nowrap ${
                     skin === 'vector-legacy'
-                      ? 'bg-white dark:bg-gray-800 shadow-2xs font-semibold text-blue-600 dark:text-blue-400'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                      ? 'bg-white dark:bg-gray-800 shadow-2xs font-semibold text-[#0645ad] dark:text-[#6ba4ff]'
+                      : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
                   }`}
                   title="Vector Clássico (2010)"
                 >
@@ -617,15 +695,17 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
               {extSkinDark && (
                 <button
                   type="button"
-                  onClick={() => setSkin('dark-mode')}
-                  className={`p-1 text-[11px] rounded transition-colors ${
+                  onClick={() => setSkin(skin === 'dark-mode' ? 'vector-modern' : 'dark-mode')}
+                  aria-label={skin === 'dark-mode' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+                  aria-pressed={skin === 'dark-mode'}
+                  className={`p-1 text-[11px] rounded transition-colors cursor-pointer ${
                     skin === 'dark-mode'
                       ? 'bg-white dark:bg-gray-800 shadow-2xs font-semibold text-amber-500'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                      : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
                   }`}
-                  title="Modo Escuro"
+                  title={skin === 'dark-mode' ? 'Voltar ao modo claro (Alt+D)' : 'Ativar modo escuro (Alt+D)'}
                 >
-                  <Moon className="w-3.5 h-3.5" />
+                  {skin === 'dark-mode' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                 </button>
               )}
             </div>
@@ -679,15 +759,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
                 <button
                   type="button"
                   onClick={() => setShowUserMenu(prev => !prev)}
-                  className="flex items-center gap-1.5 px-2 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded border border-gray-200 dark:border-gray-700"
+                  aria-haspopup="menu"
+                  aria-expanded={showUserMenu}
+                  aria-label="Abrir menu do usuário"
+                  className="flex items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded border border-gray-200 dark:border-gray-700 cursor-pointer"
                 >
-                  <UserIcon className="w-3.5 h-3.5 text-gray-500" />
+                  <UserIcon className="w-3.5 h-3.5 text-gray-600 dark:text-gray-300" />
                   <span className="hidden sm:inline font-mono text-[11px]">{currentUser.username}</span>
                 </button>
                 <button
                   type="button"
                   onClick={loginWithGoogle}
-                  className="flex items-center gap-1 px-2 py-1 text-xs bg-[#3366cc] hover:bg-[#254b99] text-white rounded font-medium shadow-2xs"
+                  aria-label="Entrar com conta Google"
+                  className="flex items-center gap-1 px-1.5 sm:px-2 py-1 text-xs bg-[#3366cc] hover:bg-[#254b99] text-white rounded font-medium shadow-2xs cursor-pointer"
                   title="Entrar com conta Google"
                 >
                   <LogIn className="w-3.5 h-3.5" />
@@ -695,22 +779,25 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 sm:gap-1.5">
                 {currentUser.isBureaucrat && (
                   <button
                     type="button"
                     onClick={() => navigateToPage('Especial:Administração')}
-                    className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-300 dark:border-purple-800 hover:bg-purple-200 transition-colors"
+                    className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200 border border-purple-300 dark:border-purple-800 hover:bg-purple-200 transition-colors cursor-pointer"
                     title="Acessar Painel de Administração (Especial:Administração)"
                   >
-                    <ShieldCheck className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                    <ShieldCheck className="w-3 h-3 text-purple-700 dark:text-purple-300" />
                     <span>Burocrata</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setShowUserMenu(prev => !prev)}
-                  className="flex items-center gap-1.5 px-2 py-1 text-xs text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded border border-gray-200 dark:border-gray-700"
+                  aria-haspopup="menu"
+                  aria-expanded={showUserMenu}
+                  aria-label={`Abrir menu da conta ${currentUser.username}`}
+                  className="flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1 text-xs text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded border border-gray-200 dark:border-gray-700 cursor-pointer"
                 >
                   {currentUser.avatarUrl ? (
                     <img
@@ -719,14 +806,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
                       className="w-4 h-4 rounded-full"
                     />
                   ) : (
-                    <UserIcon className="w-3.5 h-3.5 text-blue-600" />
+                    <UserIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                   )}
-                  <span className="font-medium text-xs max-w-[120px] truncate">{currentUser.username}</span>
+                  <span className="hidden sm:inline font-medium text-xs max-w-[120px] truncate">{currentUser.username}</span>
                 </button>
                 <button
                   type="button"
                   onClick={logout}
-                  className="p-1.5 text-gray-500 hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
+                  aria-label="Sair da conta"
+                  className="p-1.5 text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
                   title="Sair da conta"
                 >
                   <LogOut className="w-4 h-4" />
@@ -760,14 +848,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
 
                   {!currentUser.isAnonymous && (
                     <div className="bg-blue-50 dark:bg-blue-950/40 p-2 rounded border border-blue-200 dark:border-blue-800 text-[11px] text-blue-900 dark:text-blue-200 space-y-1">
-                      <div className="font-semibold flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      <div className="font-semibold flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
                         <span>Espaço pessoal sincronizado</span>
                       </div>
-                      <div className="text-[10px] text-gray-600 dark:text-gray-300 font-mono truncate">
+                      <div className="text-[10px] text-gray-700 dark:text-gray-300 font-mono truncate">
                         {currentUser.userPageTitle || `Usuário:${currentUser.username}`}
                       </div>
-                      <div className="text-[9px] text-gray-500 dark:text-gray-400 font-mono">
+                      <div className="text-[9px] text-gray-600 dark:text-gray-400 font-mono">
                         UID: {currentUser.uid}
                       </div>
                     </div>

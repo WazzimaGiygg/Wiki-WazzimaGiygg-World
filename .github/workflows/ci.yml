@@ -1,0 +1,66 @@
+name: Wiki WazzimaGiygg World CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test-build:
+    name: Typecheck, Testes e Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Verificação de tipos (TypeScript)
+        run: npm run lint
+
+      - name: Executar testes automatizados (Vitest + suítes legadas tsx)
+        env:
+          CI: true
+        run: npm run test:all
+
+      - name: Validar build de produção (Vite)
+        run: npm run build
+
+  firestore-rules-emulator:
+    name: Regras Firestore (Firebase Emulator Suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Java 21 (necessário para o Firebase Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependências do projeto
+        run: npm ci
+
+      - name: Executar testes das regras com Firebase Emulator Suite (sem credenciais reais)
+        run: npx --yes firebase-tools emulators:exec --project demo-wiki-wazzimagiygg --only firestore "npm run test:rules:ci"

@@ -32,6 +32,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useWiki } from '../context/WikiContext';
 import { WIKI_SITE_VERSION } from '../core/version';
 import { slugify } from '../core/parser';
+import { FirestoreUsagePanel } from './admin/FirestoreUsagePanel';
 
 export const SpecialApp: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, platform, install } = usePWAInstall();
@@ -652,6 +653,11 @@ export const SpecialApp: React.FC = () => {
             Mantém proteção contra iframes não autorizados (com suporte ao Google AI Studio), conformidade LGPD/Marco Civil e sincronização segura no Firestore.
           </p>
         </div>
+      </div>
+
+      {/* Spark Firestore Usage Monitor */}
+      <div className="mt-4">
+        <FirestoreUsagePanel />
       </div>
     </div>
   );

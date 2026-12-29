@@ -1,5 +1,11 @@
 import net from 'net';
 import dns from 'node:dns/promises';
+import {
+  classifyLicenseText,
+  isSafeHttpImageUrl,
+  type DetectedLicenseInfo,
+  type ExtractedImageAsset,
+} from '../src/utils/importCompliance';
 
 export type PopularFeedCategory = 'all' | 'scielo' | 'news_br' | 'tech' | 'science' | 'world';
 
@@ -71,6 +77,10 @@ export interface ExtractedArticlePayload {
   popularityLabel?: string;
   extractionMode: 'full-html' | 'mediawiki-api' | 'feed-metadata';
   extractionNote?: string;
+  license?: DetectedLicenseInfo;
+  images?: ExtractedImageAsset[];
+  importedAt?: string;
+  originLabel?: string;
 }
 
 const WIKIPEDIA_BLOCKED_DOMAINS = [
@@ -1564,7 +1574,7 @@ export async function extractExternalWikiFromUrl(input: {
           cllimit: '25',
           ellimit: '12',
           meta: 'siteinfo',
-          siprop: 'general',
+          siprop: 'general|rightsinfo',
           format: 'json',
         });
 
@@ -1578,6 +1588,7 @@ export async function extractExternalWikiFromUrl(input: {
         const data = (await apiRes.json()) as {
           query?: {
             general?: { sitename?: string; lang?: string };
+            rightsinfo?: { url?: string; text?: string };
             pages?: Record<
               string,
               {
@@ -1623,6 +1634,22 @@ export async function extractExternalWikiFromUrl(input: {
         const { sections } = html
           ? extractMainContentAndLinks(html, finalUrl)
           : { sections: [] };
+        const rightsText = data.query?.rightsinfo?.text || '';
+        const rightsUrl = data.query?.rightsinfo?.url || '';
+        const detectedLicense =
+          rightsText || rightsUrl
+            ? classifyLicenseText({
+                text: rightsText,
+                url: rightsUrl,
+                detectedFrom: 'mediawiki-rightsinfo',
+                domain: finalDomain,
+              })
+            : html
+            ? detectLicenseFromHtml(html, new Map(), {}, finalDomain)
+            : classifyLicenseText({ detectedFrom: 'none', domain: finalDomain });
+        const extractedImages = html
+          ? extractImagesFromHtml(html, finalUrl, new Map(), undefined)
+          : [];
 
         return {
           url: parsedUrl.toString(),
@@ -1647,6 +1674,11 @@ export async function extractExternalWikiFromUrl(input: {
                 ],
           externalSources: extLinks,
           tags: ['Wikis Externos', siteName, ...wikiCats.slice(0, 3)],
+          imageUrl: extractedImages[0]?.url,
+          images: extractedImages,
+          license: detectedLicense,
+          importedAt: new Date().toISOString(),
+          originLabel: `Wiki Externa • ${siteName} (${finalDomain})`,
           wikiCategories: wikiCats,
           rawWikitext: rawWikitext.slice(0, 260000),
           popularityLabel: `Wiki Externa • ${siteName}`,
@@ -1704,6 +1736,8 @@ interface JsonLdExtracted {
   description?: string;
   articleBody?: string;
   image?: string;
+  license?: string;
+  copyrightNotice?: string;
 }
 
 function extractJsonLdData(html: string): JsonLdExtracted {
@@ -1758,6 +1792,18 @@ function extractJsonLdData(html: string): JsonLdExtracted {
           if (typeof imgUrl === 'string') out.image = imgUrl;
         }
       }
+
+      if (!out.license && rec.license) {
+        if (typeof rec.license === 'string') out.license = decodeHtmlEntities(rec.license);
+        else if (typeof rec.license === 'object' && !Array.isArray(rec.license)) {
+          const lic = rec.license as Record<string, unknown>;
+          if (typeof lic.url === 'string') out.license = lic.url;
+          else if (typeof lic.name === 'string') out.license = decodeHtmlEntities(lic.name);
+        }
+      }
+      if (!out.copyrightNotice && typeof rec.copyrightNotice === 'string') {
+        out.copyrightNotice = decodeHtmlEntities(rec.copyrightNotice);
+      }
     }
   };
 
@@ -1767,6 +1813,159 @@ function extractJsonLdData(html: string): JsonLdExtracted {
       inspectObject(parsed);
     } catch {
       // Ignore malformed JSON-LD blocks
+    }
+  }
+
+  return out;
+}
+
+function detectLicenseFromHtml(
+  html: string,
+  meta: Map<string, string>,
+  jsonLd: JsonLdExtracted,
+  domain: string
+): DetectedLicenseInfo {
+  // 1. <link rel="license" href="...">
+  const relLicenseMatch = html.match(
+    /<link[^>]+rel=["'][^"']*\blicense\b[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>/i
+  ) || html.match(
+    /<link[^>]+href=["']([^"']+)["'][^>]*rel=["'][^"']*\blicense\b[^"']*["'][^>]*>/i
+  );
+  if (relLicenseMatch?.[1]) {
+    const licUrl = decodeHtmlEntities(relLicenseMatch[1]).trim();
+    return classifyLicenseText({
+      url: licUrl,
+      text: licUrl,
+      detectedFrom: 'link-rel-license',
+      domain,
+    });
+  }
+
+  // 2. JSON-LD license / copyrightNotice
+  if (jsonLd.license || jsonLd.copyrightNotice) {
+    return classifyLicenseText({
+      text: [jsonLd.license, jsonLd.copyrightNotice].filter(Boolean).join(' — '),
+      url: jsonLd.license && /^https?:\/\//i.test(jsonLd.license) ? jsonLd.license : undefined,
+      detectedFrom: 'json-ld',
+      domain,
+    });
+  }
+
+  // 3. Meta tags (dc.rights, dcterms.rights, license, copyright, og:license)
+  const metaKeys = ['license', 'og:license', 'dc.rights', 'dcterms.rights', 'rights', 'copyright'];
+  for (const key of metaKeys) {
+    const val = meta.get(key);
+    if (val) {
+      return classifyLicenseText({
+        text: val,
+        url: /^https?:\/\//i.test(val) ? val : undefined,
+        detectedFrom: 'meta-tag',
+        domain,
+      });
+    }
+  }
+
+  // 4. Footer / trailing license notice or Creative Commons anchor
+  const footerMatch = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i);
+  const scanArea = footerMatch?.[1] || html.slice(Math.max(0, html.length - 12000));
+  const ccLinkMatch = scanArea.match(/href=["'](https?:\/\/creativecommons\.org\/(?:licenses|publicdomain)\/[^"']+)["']/i);
+  if (ccLinkMatch?.[1]) {
+    return classifyLicenseText({
+      url: decodeHtmlEntities(ccLinkMatch[1]),
+      text: decodeHtmlEntities(ccLinkMatch[1]),
+      detectedFrom: 'footer-text',
+      domain,
+    });
+  }
+  const cleanFooter = stripTagsAndClean(scanArea);
+  const copyrightSnippet = cleanFooter.match(
+    /(?:creative commons[^\n.]{0,90}|cc[- ]by[^\n.]{0,50}|all rights reserved|todos os direitos reservados|dom[ií]nio p[úu]blico|public domain|proibida a reprodu[çc][ãa]o|copyright\s*(?:©|\(c\))?\s*(?:19|20)\d{2}[^\n.]{0,60})/i
+  );
+  if (copyrightSnippet?.[0]) {
+    return classifyLicenseText({
+      text: copyrightSnippet[0],
+      detectedFrom: 'footer-text',
+      domain,
+    });
+  }
+
+  return classifyLicenseText({ detectedFrom: 'none', domain });
+}
+
+function resolveSafeAssetUrl(raw: string, baseUrl: string): string | null {
+  const clean = decodeHtmlEntities(raw || '').trim();
+  if (!clean || /^data:|^javascript:|^vbscript:/i.test(clean)) return null;
+  try {
+    const resolved = new URL(clean, baseUrl).toString();
+    if (!isSafeHttpImageUrl(resolved)) return null;
+    if (isWikipediaOrSisterDomain(resolved)) return null;
+    return resolved;
+  } catch {
+    return null;
+  }
+}
+
+function extractImagesFromHtml(
+  html: string,
+  baseUrl: string,
+  meta: Map<string, string>,
+  jsonLdImage?: string,
+  fallbackImageUrl?: string
+): ExtractedImageAsset[] {
+  const out: ExtractedImageAsset[] = [];
+  const seen = new Set<string>();
+
+  const pushImage = (
+    rawUrl: string | undefined,
+    alt: string,
+    sourceHint: ExtractedImageAsset['sourceHint'],
+    caption?: string
+  ) => {
+    if (!rawUrl || out.length >= 12) return;
+    const resolved = resolveSafeAssetUrl(rawUrl, baseUrl);
+    if (!resolved) return;
+    const key = resolved.split('#')[0].toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      url: resolved,
+      alt: stripTagsAndClean(alt || '').slice(0, 180) || 'Imagem extraída da fonte original',
+      caption: caption ? stripTagsAndClean(caption).slice(0, 240) : undefined,
+      sourceHint,
+    });
+  };
+
+  pushImage(fallbackImageUrl, 'Imagem de destaque da fonte', 'fallback');
+  pushImage(jsonLdImage, meta.get('og:image:alt') || 'Imagem principal do artigo', 'json-ld');
+  pushImage(meta.get('og:image'), meta.get('og:image:alt') || 'Imagem de destaque OpenGraph', 'og:image');
+
+  // Figures with captions
+  const figureRegex = /<figure\b[^>]*>([\s\S]*?)<\/figure>/gi;
+  let figMatch: RegExpExecArray | null;
+  while ((figMatch = figureRegex.exec(html)) !== null && out.length < 12) {
+    const block = figMatch[1];
+    const imgTag = block.match(/<img\b([^>]+)>/i)?.[1] || '';
+    const srcMatch = imgTag.match(/(?:data-src|src)\s*=\s*["']([^"']+)["']/i);
+    if (!srcMatch?.[1]) continue;
+    const altMatch = imgTag.match(/alt\s*=\s*["']([^"']*)["']/i);
+    const captionMatch = block.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i);
+    pushImage(srcMatch[1], altMatch?.[1] || '', 'figure', captionMatch?.[1]);
+  }
+
+  // Body images inside <article>/<main>
+  const scopeMatch =
+    html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) ||
+    html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+  const scope = scopeMatch?.[1] || '';
+  if (scope) {
+    const imgRegex = /<img\b([^>]+)>/gi;
+    let imgMatch: RegExpExecArray | null;
+    while ((imgMatch = imgRegex.exec(scope)) !== null && out.length < 12) {
+      const attrs = imgMatch[1];
+      const srcMatch = attrs.match(/(?:data-src|src)\s*=\s*["']([^"']+)["']/i);
+      if (!srcMatch?.[1]) continue;
+      const altMatch = attrs.match(/alt\s*=\s*["']([^"']*)["']/i);
+      pushImage(srcMatch[1], altMatch?.[1] || '', 'article-img');
     }
   }
 
@@ -1984,6 +2183,13 @@ export async function extractArticleFromUrl(input: {
       sourceRepo: input.fallbackSourceRepo,
       wikiSiteName: input.fallbackWikiSiteName,
       popularityLabel: input.popularityLabel,
+      license: classifyLicenseText({ detectedFrom: 'none', domain: finalDomain }),
+      images:
+        input.fallbackImageUrl && isSafeHttpImageUrl(input.fallbackImageUrl)
+          ? [{ url: input.fallbackImageUrl, alt: input.fallbackTitle || 'Imagem da fonte', sourceHint: 'fallback' }]
+          : [],
+      importedAt: new Date().toISOString(),
+      originLabel: `${input.fallbackSource?.trim() || finalDomain} (${finalDomain})`,
       extractionMode: 'feed-metadata',
       extractionNote: fetchErrorNote || undefined,
     };
@@ -2091,6 +2297,15 @@ export async function extractArticleFromUrl(input: {
     input.fallbackPages ||
     (metaFirstPage && metaLastPage ? `${metaFirstPage}-${metaLastPage}` : metaFirstPage);
 
+  const resolvedLicense = detectLicenseFromHtml(html, meta, jsonLd, finalDomain);
+  const resolvedImages = extractImagesFromHtml(
+    html,
+    finalUrl,
+    meta,
+    jsonLd.image,
+    input.fallbackImageUrl
+  );
+
   return {
     url: parsedUrl.toString(),
     finalUrl,
@@ -2110,7 +2325,11 @@ export async function extractArticleFromUrl(input: {
       : metaKeywords.length
       ? metaKeywords
       : ['Artigos Importados'],
-    imageUrl: input.fallbackImageUrl || jsonLd.image || meta.get('og:image'),
+    imageUrl: resolvedImages[0]?.url || input.fallbackImageUrl || jsonLd.image || meta.get('og:image'),
+    images: resolvedImages,
+    license: resolvedLicense,
+    importedAt: new Date().toISOString(),
+    originLabel: `${resolvedSourceName} (${finalDomain})`,
     doi: input.fallbackDoi || meta.get('citation_doi'),
     journal: resolvedJournal,
     volume: input.fallbackVolume || meta.get('citation_volume'),

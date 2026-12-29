@@ -1,30 +1,67 @@
-import React, { useState, useEffect } from 'react';
-import { Clock, Filter, RefreshCw, Link2, Check } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Clock, Filter, RefreshCw, Link2, Check, AlertTriangle } from 'lucide-react';
+import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { useWiki } from '../context/WikiContext';
 import { RecentChange } from '../types/wiki';
-import { getRecentChangesList, subscribeToRecentChanges } from '../services/wikiService';
+import { fetchRecentChangesPage } from '../services/wikiService';
+import { classifyFirestoreError } from '../utils/firestoreQuotaMonitor';
+
+const CHANGES_PAGE_SIZE = 30;
 
 export const SpecialRecentChanges: React.FC = () => {
   const { navigateToPage, navigateToDiff } = useWiki();
   const [changes, setChanges] = useState<RecentChange[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [hideMinor, setHideMinor] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Initial fetch
-    getRecentChangesList(50).then(list => {
-      setChanges(list);
+  const loadFirstPage = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetchRecentChangesPage({ limitCount: CHANGES_PAGE_SIZE });
+      setChanges(res.items);
+      setLastDoc(res.lastDoc);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(classifyFirestoreError(err).userMessage);
+    } finally {
       setLoading(false);
-    });
-
-    // Real-time listener
-    const unsub = subscribeToRecentChanges(list => {
-      setChanges(list);
-    }, 50);
-
-    return () => unsub();
+    }
   }, []);
+
+  useEffect(() => {
+    loadFirstPage();
+  }, [loadFirstPage]);
+
+  const handleLoadMore = async () => {
+    if (!hasMore || loadingMore || !lastDoc) return;
+    setLoadingMore(true);
+    setLoadError(null);
+    try {
+      const res = await fetchRecentChangesPage({
+        limitCount: CHANGES_PAGE_SIZE,
+        cursor: lastDoc,
+      });
+      setChanges(prev => {
+        const seen = new Set(prev.map(c => c.id || `${c.pageId}:${c.revId}:${c.timestamp}`));
+        return [
+          ...prev,
+          ...res.items.filter(c => !seen.has(c.id || `${c.pageId}:${c.revId}:${c.timestamp}`)),
+        ];
+      });
+      setLastDoc(res.lastDoc);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(classifyFirestoreError(err).userMessage);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const filteredChanges = changes.filter(c => {
     if (hideMinor && c.minorEdit) return false;
@@ -78,10 +115,15 @@ export const SpecialRecentChanges: React.FC = () => {
             <Clock className="w-6 h-6 text-blue-600" />
             <span>Mudanças recentes</span>
           </span>
-          <span className="text-xs font-mono font-normal text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Feed em tempo real do Firestore
-          </span>
+          <button
+            type="button"
+            onClick={loadFirstPage}
+            disabled={loading}
+            className="text-xs font-sans font-normal text-[#0645ad] dark:text-[#6ba4ff] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
         </h1>
         <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
           Acompanhe as modificações mais recentes feitas neste wiki.
@@ -111,10 +153,22 @@ export const SpecialRecentChanges: React.FC = () => {
         </div>
       </div>
 
+      {loadError && (
+        <div className="mb-4 p-3 rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-xs text-red-900 dark:text-red-200 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+            <span>{loadError}</span>
+          </span>
+          <button type="button" onClick={loadFirstPage} className="underline cursor-pointer shrink-0">
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="py-12 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
           <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
-          <span>Sincronizando com Firestore...</span>
+          <span>Carregando alterações recentes...</span>
         </div>
       ) : Object.keys(grouped).length === 0 ? (
         <div className="p-8 text-center text-xs text-gray-500">
@@ -235,6 +289,19 @@ export const SpecialRecentChanges: React.FC = () => {
               </ul>
             </div>
           ))}
+          {hasMore && (
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="px-4 py-2 rounded border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-medium text-[#0645ad] dark:text-[#6ba4ff] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {loadingMore && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                <span>{loadingMore ? 'Carregando...' : 'Carregar mais alterações'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

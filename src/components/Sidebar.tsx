@@ -59,6 +59,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
     navigateToPage(slug);
   };
 
+  React.useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && typeof window !== 'undefined' && window.innerWidth < 768) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen, setSidebarOpen]);
+
   const navLinks = [
     { label: 'Página principal', slug: 'Página_principal', icon: Home },
     ...(!currentUser.isAnonymous
@@ -149,8 +160,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
 
   return (
     <aside
-      className={`fixed md:sticky top-13 left-0 z-30 h-[calc(100vh-3.25rem)] w-60 shrink-0 bg-[#f6f6f6] dark:bg-[#131722] border-r border-[#a2a9b1] dark:border-gray-800 transition-transform duration-200 overflow-y-auto ${
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+      id="wiki-sidebar"
+      aria-label="Menu lateral de navegação"
+      className={`fixed md:sticky top-13 left-0 z-30 h-[calc(100vh-3.25rem)] shrink-0 bg-[#f6f6f6] dark:bg-[#131722] border-r border-[#a2a9b1] dark:border-gray-800 transition-transform duration-150 overflow-y-auto print:hidden ${
+        sidebarOpen
+          ? 'translate-x-0 w-64 md:w-60'
+          : '-translate-x-full w-64 md:hidden'
       }`}
     >
       <div className="p-4 space-y-5 text-xs">
@@ -159,19 +174,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
           <button
             type="button"
             onClick={() => navigateToPage('Página_principal')}
-            className="inline-flex flex-col items-center group cursor-pointer"
+            aria-label={`Ir para a página principal de ${settings.sitename}`}
+            className="inline-flex flex-col items-center cursor-pointer"
           >
-            <div className="w-16 h-16 rounded bg-white dark:bg-black p-1 shadow-xs group-hover:scale-105 transition-transform mb-2 border border-gray-300 dark:border-gray-700 flex items-center justify-center">
+            <div className="w-16 h-16 rounded bg-white dark:bg-black p-1 shadow-xs mb-2 border border-gray-300 dark:border-gray-700 flex items-center justify-center">
               <img
                 src="/assets/aistudio/image_19fe7a14.png"
-                alt="Logo WikiWazzimaGiygg"
+                alt={`Logotipo ${settings.sitename}`}
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-contain"
               />
             </div>
             <span className="font-serif font-bold text-base text-gray-900 dark:text-gray-100 tracking-tight break-all">
               {settings.sitename}
             </span>
-            <span className="text-[10px] text-gray-500 dark:text-gray-400">Motor de Conhecimento Livre</span>
+            <span className="text-[11px] text-gray-600 dark:text-gray-300">Motor de Conhecimento Livre</span>
           </button>
         </div>
 
@@ -220,17 +238,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
                 <li key={idx}>
                   <button
                     type="button"
+                    aria-current={isActive ? 'page' : undefined}
                     onClick={() => {
                       if (item.action) item.action();
                       else if (item.slug) navigateToPage(item.slug);
+                      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                        setSidebarOpen(false);
+                      }
                     }}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded transition-colors text-left cursor-pointer ${
+                    className={`w-full flex items-center gap-2 px-2.5 py-2 md:py-1.5 rounded transition-colors text-left cursor-pointer ${
                       isActive
-                        ? 'bg-[#3366cc]/10 text-[#0645ad] dark:text-[#6ba4ff] font-semibold border-l-3 border-[#3366cc]'
-                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+                        ? 'bg-[#3366cc]/12 text-[#0645ad] dark:text-[#6ba4ff] font-semibold'
+                        : 'text-gray-800 dark:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-gray-800'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400 shrink-0" />
+                    <Icon className="w-3.5 h-3.5 text-gray-600 dark:text-gray-300 shrink-0" />
                     <span>{item.label}</span>
                   </button>
                 </li>
@@ -255,8 +277,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
                     onClick={() => navigateToPage(item.slug)}
                     className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded transition-colors text-left cursor-pointer ${
                       isActive
-                        ? 'bg-[#3366cc]/10 text-[#0645ad] dark:text-[#6ba4ff] font-semibold border-l-3 border-[#3366cc]'
-                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+                        ? 'bg-[#3366cc]/12 text-[#0645ad] dark:text-[#6ba4ff] font-semibold'
+                        : 'text-gray-800 dark:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-gray-800'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400 shrink-0" />
@@ -406,8 +428,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
                         'Especial:Esplanada_Admin',
                         'Special:AdminNoticeboard',
                       ].includes(currentSlug)
-                        ? 'bg-[#3366cc]/10 text-[#0645ad] dark:text-[#6ba4ff] font-semibold border-l-3 border-[#3366cc]'
-                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+                        ? 'bg-[#3366cc]/12 text-[#0645ad] dark:text-[#6ba4ff] font-semibold'
+                        : 'text-gray-800 dark:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-gray-800'
                     }`}
                   >
                     <MessageSquare className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -498,8 +520,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
                     }}
                     className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded transition-colors text-left cursor-pointer ${
                       isActive
-                        ? 'bg-[#3366cc]/10 text-[#0645ad] dark:text-[#6ba4ff] font-semibold border-l-3 border-[#3366cc]'
-                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-gray-800'
+                        ? 'bg-[#3366cc]/12 text-[#0645ad] dark:text-[#6ba4ff] font-semibold'
+                        : 'text-gray-800 dark:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-gray-800'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400 shrink-0" />
@@ -511,12 +533,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings }) => {
           </ul>
         </div>
 
-        {/* System badge info */}
-        <div className="pt-4 border-t border-gray-200 dark:border-gray-800 text-[10px] text-gray-500 dark:text-gray-400 space-y-1 px-1">
-          <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-            <span>Firestore Conectado</span>
-          </div>
+        {/* System info */}
+        <div className="pt-4 border-t border-gray-200 dark:border-gray-800 text-[11px] text-gray-600 dark:text-gray-300 space-y-1 px-1">
           <div className="flex items-center justify-between gap-1">
             <span>WikiWazzimaGiygg TS</span>
             <button

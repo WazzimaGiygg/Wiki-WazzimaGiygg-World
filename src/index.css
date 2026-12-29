@@ -18,6 +18,39 @@
   h1, h2, h3, h4, .font-serif {
     font-family: 'Linux Libertine', 'Georgia', 'Times', serif;
   }
+
+  /* High-contrast visible focus ring for keyboard navigation */
+  :focus-visible {
+    outline: 2px solid #0645ad;
+    outline-offset: 2px;
+  }
+
+  .dark :focus-visible {
+    outline-color: #6ba4ff;
+  }
+}
+
+/* Reading accessibility preferences (localStorage-backed) */
+html[data-wiki-fontsize="large"] .mw-body-content {
+  font-size: 1.09rem;
+}
+
+html[data-wiki-fontsize="xlarge"] .mw-body-content {
+  font-size: 1.2rem;
+}
+
+html[data-wiki-align="left"] .mw-body-content :where(p, li, blockquote, dd) {
+  text-align: left !important;
+}
+
+/* Respect user motion preferences & eliminate unnecessary animations */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* MediaWiki Typography & Elements */

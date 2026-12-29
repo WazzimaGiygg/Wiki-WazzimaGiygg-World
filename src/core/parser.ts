@@ -1484,7 +1484,7 @@ function parseInlineWikitext(input: string, existingPages: Set<string>): string 
 
       const resolvedAlt = altText || caption || description || fileName;
       const mediaBody = safeImgSrc
-        ? `<img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(resolvedAlt)}" referrerpolicy="no-referrer" class="${imgSizingClass}" ${imgSizingAttr} />`
+        ? `<img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(resolvedAlt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="${imgSizingClass}" ${imgSizingAttr} />`
         : `<div class="px-3 py-8 rounded bg-[#f1f3f5] dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-700 text-center">
             <div class="text-xs font-semibold text-gray-700 dark:text-gray-300 break-all">📁 ${escapeHtml(cleanFileName)}</div>
             <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Clique para detalhes ou envio do ficheiro</div>
@@ -2328,7 +2328,7 @@ function parseInfobox(content: string): string {
       </div>
       ${imageSrc ? `
         <div class="my-2 p-2 bg-white dark:bg-black rounded border border-gray-200 dark:border-gray-700 flex flex-col items-center">
-          <img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(title)}" referrerpolicy="no-referrer" class="${isUserInfobox ? 'w-24 h-24 rounded-full object-cover border border-gray-200 dark:border-gray-700' : 'max-h-28 object-contain'}" />
+          <img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="${isUserInfobox ? 'w-24 h-24 rounded-full object-cover border border-gray-200 dark:border-gray-700' : 'max-h-28 object-contain'}" />
           ${imageCaption ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5 text-center">${escapeHtml(imageCaption)}</div>` : ''}
         </div>
       ` : ''}

@@ -690,6 +690,41 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["actorName", "actorUid", "actorRole", "actionType", "relatedKind", "relatedId", "summary", "createdAt"]
+    },
+    "ImportLog": {
+      "title": "ImportLog",
+      "description": "Immutable verifiable audit record of external article imports with license, authorship, and human review proof",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 250 },
+        "slug": { "type": "string", "maxLength": 200 },
+        "sourceUrl": { "type": "string", "maxLength": 2000 },
+        "sourceDomain": { "type": "string", "maxLength": 200 },
+        "sourceName": { "type": "string", "maxLength": 200 },
+        "sourceKind": { "type": "string", "maxLength": 50 },
+        "originalAuthor": { "type": "string", "maxLength": 200 },
+        "originalPublishedAt": { "type": "string", "maxLength": 64 },
+        "importedAt": { "type": "string", "maxLength": 64 },
+        "licenseCode": { "type": "string", "maxLength": 80 },
+        "licenseLabel": { "type": "string", "maxLength": 250 },
+        "licenseUrl": { "type": "string", "maxLength": 500 },
+        "licenseStatus": { "type": "string", "enum": ["compatible", "authorized_exception", "review_confirmed", "incompatible_blocked"] },
+        "authorizationNote": { "type": "string", "maxLength": 1000 },
+        "humanReviewed": { "type": "boolean" },
+        "duplicateDetected": { "type": "boolean" },
+        "duplicateTargetSlug": { "type": "string", "maxLength": 200 },
+        "extractedImagesCount": { "type": "number" },
+        "importedBy": { "type": "string", "maxLength": 100 },
+        "importedByUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["imported", "duplicate_blocked", "license_blocked", "error"] },
+        "notes": { "type": "string", "maxLength": 1000 }
+      },
+      "required": [
+        "title", "slug", "sourceUrl", "sourceDomain", "sourceName", "sourceKind",
+        "originalAuthor", "originalPublishedAt", "importedAt", "licenseCode",
+        "licenseLabel", "licenseStatus", "humanReviewed", "duplicateDetected",
+        "extractedImagesCount", "importedBy", "importedByUid", "status"
+      ]
     }
   },
   "firestore": {
@@ -832,6 +867,10 @@
     "/admin_participation_logs/{logId}": {
       "schema": { "$ref": "#/entities/AdminParticipationLog" },
       "description": "Immutable transparent log of administrator and bureaucrat governance participation"
+    },
+    "/import_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ImportLog" },
+      "description": "Immutable verifiable record of external knowledge imports, licenses, authorship, and human review"
     }
   }
 }

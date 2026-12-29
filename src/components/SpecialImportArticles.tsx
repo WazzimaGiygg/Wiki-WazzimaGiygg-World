@@ -13,6 +13,7 @@ import {
   FilePlus2,
   Flame,
   Globe,
+  History,
   Link2,
   Loader2,
   Lock,
@@ -24,10 +25,13 @@ import {
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { parseWikitext, slugify } from '../core/parser';
+import type { WikiPage } from '../types/wiki';
+import { getPage } from '../services/wikiService';
 import {
   convertExtractedArticleToWikitext,
   extractExternalArticle,
   extractExternalWikiFromUrl,
+  fetchImportHistory,
   fetchPopularInternetArticles,
   importWikiArticleToDatabase,
   isWikipediaOrSisterUrl,
@@ -37,16 +41,13 @@ import {
   searchPopularInternetArticles,
   WikiImportDraft,
 } from '../services/articleImportService';
-
-interface ImportHistoryEntry {
-  title: string;
-  slug: string;
-  sourceName: string;
-  sourceUrl: string;
-  status: 'imported' | 'updated' | 'skipped' | 'error';
-  message?: string;
-  timestamp: string;
-}
+import {
+  evaluateImportCompliance,
+  type ExtractedImageAsset,
+  type ImportHistoryRecord,
+} from '../utils/importCompliance';
+import { ImportHistoryPanel } from './import/ImportHistoryPanel';
+import { ImportReviewMetaPanel } from './import/ImportReviewMetaPanel';
 
 const FEED_CATEGORY_OPTIONS: Array<{
   id: PopularFeedCategory;
@@ -95,7 +96,9 @@ export const SpecialImportArticles: React.FC = () => {
 
   const canImport = !currentUser.isAnonymous && !currentUser.isBlocked && (isAdmin || isBureaucrat);
 
-  const [activeTab, setActiveTab] = useState<'popular' | 'external_wiki' | 'url' | 'preview'>('popular');
+  const [activeTab, setActiveTab] = useState<
+    'popular' | 'external_wiki' | 'url' | 'preview' | 'history'
+  >('popular');
 
   // External Wiki tab state (WC5.07.PA.00)
   const [wikiSearchQuery, setWikiSearchQuery] = useState('');
@@ -114,39 +117,50 @@ export const SpecialImportArticles: React.FC = () => {
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [feedError, setFeedError] = useState<string | null>(null);
 
-  // Batch selection & import state
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [overwriteDuplicates, setOverwriteDuplicates] = useState(false);
-  const [batchRunning, setBatchRunning] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{
-    done: number;
-    total: number;
-    currentTitle: string;
-  } | null>(null);
-
   // Direct URL import state
   const [customUrl, setCustomUrl] = useState('');
   const [customTitleOverride, setCustomTitleOverride] = useState('');
   const [extractingId, setExtractingId] = useState<string | null>(null);
   const [extractError, setExtractError] = useState<string | null>(null);
 
-  // Preview & edit before saving to Firestore
+  // Preview, compliance & comparison before saving to Firestore
   const [draft, setDraft] = useState<WikiImportDraft | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftWikitext, setDraftWikitext] = useState('');
   const [draftSummary, setDraftSummary] = useState('');
   const [previewMode, setPreviewMode] = useState<'rendered' | 'wikitext'>('rendered');
   const [savingSingle, setSavingSingle] = useState(false);
+  const [humanReviewed, setHumanReviewed] = useState(false);
+  const [attributionConfirmed, setAttributionConfirmed] = useState(false);
+  const [manualLicenseDeclaration, setManualLicenseDeclaration] = useState('');
+  const [authorizationNote, setAuthorizationNote] = useState('');
+  const [existingExactPage, setExistingExactPage] = useState<WikiPage | null>(null);
+  const [loadingExistingPage, setLoadingExistingPage] = useState(false);
+  const [similarPageToCompare, setSimilarPageToCompare] = useState<WikiPage | null>(null);
   const [saveSingleFeedback, setSaveSingleFeedback] = useState<{
     type: 'success' | 'error' | 'info';
     text: string;
     slug?: string;
   } | null>(null);
 
-  // Session import log
-  const [importLog, setImportLog] = useState<ImportHistoryEntry[]>([]);
+  // Persistent Firestore import log
+  const [historyRecords, setHistoryRecords] = useState<ImportHistoryRecord[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const isAuthBlocked = !canImport;
+
+  const loadImportHistory = async () => {
+    if (!canImport) return;
+    setLoadingHistory(true);
+    try {
+      const rows = await fetchImportHistory(50);
+      setHistoryRecords(rows);
+    } catch {
+      // handled in service
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
 
   const loadPopularFeed = async (category: PopularFeedCategory) => {
     if (!canImport) return;
@@ -157,7 +171,6 @@ export const SpecialImportArticles: React.FC = () => {
       const res = await fetchPopularInternetArticles(category);
       setArticles(res.articles);
       setActiveSources(res.activeSources);
-      setSelectedIds(new Set());
     } catch (err: unknown) {
       setFeedError(
         err instanceof Error ? err.message : 'Não foi possível buscar artigos populares.'
@@ -171,6 +184,13 @@ export const SpecialImportArticles: React.FC = () => {
     if (!canImport) return;
     loadPopularFeed(feedCategory);
   }, [feedCategory, canImport]);
+
+  useEffect(() => {
+    if (!canImport) return;
+    if (activeTab === 'history') {
+      loadImportHistory();
+    }
+  }, [activeTab, canImport]);
 
   const handleTopicSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,7 +209,6 @@ export const SpecialImportArticles: React.FC = () => {
       });
       setArticles(res.articles);
       setActiveSources(res.activeSources);
-      setSelectedIds(new Set());
     } catch (err: unknown) {
       setFeedError(
         err instanceof Error ? err.message : 'Erro ao pesquisar artigos na internet.'
@@ -204,6 +223,14 @@ export const SpecialImportArticles: React.FC = () => {
     setDraftTitle(converted.title);
     setDraftWikitext(converted.wikitext);
     setDraftSummary(converted.summary);
+    setHumanReviewed(false);
+    setAttributionConfirmed(false);
+    setManualLicenseDeclaration(
+      converted.license.compatibility === 'compatible' ? converted.license.code : ''
+    );
+    setAuthorizationNote('');
+    setExistingExactPage(null);
+    setSimilarPageToCompare(null);
     setSaveSingleFeedback(null);
     setPreviewMode('rendered');
     setActiveTab('preview');
@@ -220,74 +247,6 @@ export const SpecialImportArticles: React.FC = () => {
       setExtractError(
         err instanceof Error ? err.message : 'Falha ao extrair artigo para formato Wiki.'
       );
-    } finally {
-      setExtractingId(null);
-    }
-  };
-
-  const handleQuickDirectImport = async (candidate: PopularArticleCandidate) => {
-    if (isAuthBlocked) {
-      setExtractError(
-        currentUser.isBlocked
-          ? 'Sua conta está bloqueada para gravações no Firestore.'
-          : 'Faça login com sua conta Google antes de gravar artigos no banco de dados.'
-      );
-      return;
-    }
-
-    setExtractingId(candidate.id);
-    setExtractError(null);
-    try {
-      const extracted = await extractExternalArticle(candidate);
-      const converted = convertExtractedArticleToWikitext(extracted);
-      const result = await importWikiArticleToDatabase({
-        title: converted.title,
-        wikitext: converted.wikitext,
-        summary: converted.summary,
-        user: currentUser,
-        overwriteIfExists: overwriteDuplicates,
-        sourceUrl: converted.sourceUrl,
-      });
-
-      const logEntry: ImportHistoryEntry = {
-        title: converted.title,
-        slug: result.slug,
-        sourceName: converted.sourceName,
-        sourceUrl: converted.sourceUrl,
-        status: result.status,
-        message:
-          result.status === 'skipped'
-            ? 'Já existia no Firestore (marque "Sobrescrever existentes" para atualizar).'
-            : result.status === 'updated'
-            ? 'Artigo existente atualizado com nova revisão.'
-            : 'Inserido em versão Wiki no Firestore.',
-        timestamp: new Date().toISOString(),
-      };
-      setImportLog(prev => [logEntry, ...prev]);
-
-      if (result.status === 'skipped') {
-        openDraftEditor(converted);
-        setSaveSingleFeedback({
-          type: 'info',
-          text: `O artigo "${converted.title}" já existe no banco. Você pode renomeá-lo ou marcar a opção de atualizar revisão.`,
-          slug: result.slug,
-        });
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao importar artigo.';
-      setExtractError(msg);
-      setImportLog(prev => [
-        {
-          title: candidate.title,
-          slug: slugify(candidate.title),
-          sourceName: candidate.sourceName,
-          sourceUrl: candidate.url,
-          status: 'error',
-          message: msg,
-          timestamp: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
     } finally {
       setExtractingId(null);
     }
@@ -390,41 +349,43 @@ export const SpecialImportArticles: React.FC = () => {
         wikitext: draftWikitext,
         summary: draftSummary,
         user: currentUser,
-        overwriteIfExists: overwriteDuplicates,
         sourceUrl: draft.sourceUrl,
+        sourceDomain: draft.sourceDomain,
+        sourceName: draft.sourceName,
+        sourceKind: draft.sourceKind,
+        originalAuthor: draft.originalAuthor,
+        originalPublishedAt: draft.originalPublishedAt,
+        importedAt: draft.importedAt,
+        license: draft.license,
+        manualLicenseDeclaration: manualLicenseDeclaration.trim() || undefined,
+        authorizationNote: authorizationNote.trim() || undefined,
+        humanReviewed,
+        attributionConfirmed,
+        extractedImagesCount: draft.images.length,
       });
 
-      setImportLog(prev => [
-        {
-          title: draftTitle.trim() || draft.title,
-          slug: result.slug,
-          sourceName: draft.sourceName,
-          sourceUrl: draft.sourceUrl,
-          status: result.status,
-          message:
-            result.status === 'skipped'
-              ? 'Já existe no banco de dados (sobrescrita desmarcada).'
-              : result.status === 'updated'
-              ? 'Revisão atualizada no Firestore.'
-              : 'Novo artigo Wiki gravado no Firestore.',
-          timestamp: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
+      loadImportHistory();
 
-      if (result.status === 'skipped') {
+      if (result.status === 'duplicate_blocked') {
+        if (result.existingPage) setExistingExactPage(result.existingPage);
         setSaveSingleFeedback({
           type: 'info',
-          text: `Já existe uma página em "#/wiki/${result.slug}". Altere o título acima ou ative "Atualizar se já existir" para gravar uma nova revisão.`,
+          text:
+            result.reason ||
+            `Já existe uma página em "${result.slug}". Sobrescrita automática bloqueada.`,
           slug: result.slug,
+        });
+      } else if (result.status === 'license_blocked') {
+        setSaveSingleFeedback({
+          type: 'error',
+          text:
+            result.reason ||
+            'Importação bloqueada por incompatibilidade de licença ou falta de revisão humana.',
         });
       } else {
         setSaveSingleFeedback({
           type: 'success',
-          text:
-            result.status === 'updated'
-              ? `Artigo atualizado como nova revisão em "${result.slug}" no Firestore!`
-              : `Artigo importado em versão Wiki e salvo em "${result.slug}" no Firestore!`,
+          text: `Artigo importado após revisão humana e salvo em "${result.slug}" com registro verificável em import_logs!`,
           slug: result.slug,
         });
       }
@@ -438,91 +399,23 @@ export const SpecialImportArticles: React.FC = () => {
     }
   };
 
-  const toggleSelectCandidate = (id: string) => {
-    setSelectedIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const handleInsertImageIntoDraft = (img: ExtractedImageAsset) => {
+    const caption = (img.caption || img.alt || 'Imagem da fonte original')
+      .replace(/[\[\]|]/g, ' ')
+      .trim();
+    const snippet = `\n\n''Imagem externa (${draft?.sourceDomain || 'fonte'}):'' [${img.url} ${caption}] — verifique a licença da imagem.\n`;
+    setDraftWikitext(prev => `${prev.trimEnd()}${snippet}`);
+    setPreviewMode('wikitext');
   };
 
-  const selectAllNewCandidates = () => {
-    const newIds = articles
-      .filter(a => !existingPageSlugs.has(slugify(a.title)))
-      .slice(0, 12)
-      .map(a => a.id);
-    setSelectedIds(new Set(newIds));
-  };
-
-  const handleBatchImport = async () => {
-    if (isAuthBlocked || selectedIds.size === 0 || batchRunning) return;
-    const queue = articles.filter(a => selectedIds.has(a.id));
-    if (queue.length === 0) return;
-
-    setBatchRunning(true);
-    setExtractError(null);
-    let done = 0;
-
-    for (const candidate of queue) {
-      setBatchProgress({
-        done,
-        total: queue.length,
-        currentTitle: candidate.title,
-      });
-      try {
-        const extracted = await extractExternalArticle(candidate);
-        const converted = convertExtractedArticleToWikitext(extracted);
-        const result = await importWikiArticleToDatabase({
-          title: converted.title,
-          wikitext: converted.wikitext,
-          summary: converted.summary,
-          user: currentUser,
-          overwriteIfExists: overwriteDuplicates,
-          sourceUrl: converted.sourceUrl,
-        });
-
-        setImportLog(prev => [
-          {
-            title: converted.title,
-            slug: result.slug,
-            sourceName: converted.sourceName,
-            sourceUrl: converted.sourceUrl,
-            status: result.status,
-            message:
-              result.status === 'skipped'
-                ? 'Já existia no Firestore.'
-                : result.status === 'updated'
-                ? 'Atualizado em lote.'
-                : 'Importado em lote para o Firestore.',
-            timestamp: new Date().toISOString(),
-          },
-          ...prev,
-        ]);
-      } catch (err: unknown) {
-        setImportLog(prev => [
-          {
-            title: candidate.title,
-            slug: slugify(candidate.title),
-            sourceName: candidate.sourceName,
-            sourceUrl: candidate.url,
-            status: 'error',
-            message: err instanceof Error ? err.message : 'Falha na extração/gravação.',
-            timestamp: new Date().toISOString(),
-          },
-          ...prev,
-        ]);
-      }
-      done++;
+  const handleSelectCompareSlug = async (slugToLoad: string) => {
+    setLoadingExistingPage(true);
+    try {
+      const found = await getPage(slugToLoad);
+      setSimilarPageToCompare(found || null);
+    } finally {
+      setLoadingExistingPage(false);
     }
-
-    setBatchProgress({
-      done: queue.length,
-      total: queue.length,
-      currentTitle: 'Concluído',
-    });
-    setSelectedIds(new Set());
-    setBatchRunning(false);
   };
 
   const draftSlug = useMemo(
@@ -530,6 +423,47 @@ export const SpecialImportArticles: React.FC = () => {
     [draftTitle]
   );
   const draftAlreadyExists = Boolean(draftSlug && existingPageSlugs.has(draftSlug));
+
+  useEffect(() => {
+    if (!draft || !draftSlug || !existingPageSlugs.has(draftSlug)) {
+      setExistingExactPage(null);
+      return;
+    }
+    let active = true;
+    setLoadingExistingPage(true);
+    getPage(draftSlug)
+      .then(pageFound => {
+        if (!active) return;
+        setExistingExactPage(pageFound || null);
+      })
+      .finally(() => {
+        if (!active) return;
+        setLoadingExistingPage(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [draft, draftSlug, existingPageSlugs]);
+
+  const draftCompliance = useMemo(() => {
+    if (!draft) return null;
+    return evaluateImportCompliance({
+      license: draft.license,
+      humanReviewed,
+      attributionConfirmed,
+      existingExactPage: draftAlreadyExists || Boolean(existingExactPage),
+      manualLicenseDeclaration,
+      authorizationNote,
+    });
+  }, [
+    draft,
+    humanReviewed,
+    attributionConfirmed,
+    draftAlreadyExists,
+    existingExactPage,
+    manualLicenseDeclaration,
+    authorizationNote,
+  ]);
 
   const parsedPreview = useMemo(() => {
     if (!draftWikitext) return null;
@@ -714,6 +648,21 @@ export const SpecialImportArticles: React.FC = () => {
               <span>Revisar &amp; Salvar Versão Wiki</span>
             </button>
           )}
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'history'}
+            onClick={() => setActiveTab('history')}
+            className={`px-3 py-1.5 rounded border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              activeTab === 'history'
+                ? 'bg-[#3366cc] text-white border-[#254b99]'
+                : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>Histórico de Importações</span>
+          </button>
         </div>
       </div>
 
@@ -803,79 +752,16 @@ export const SpecialImportArticles: React.FC = () => {
             )}
           </div>
 
-          {/* Batch Action Bar */}
-          <div className="p-3 bg-white dark:bg-[#1a1f2c] border border-[#a2a9b1] dark:border-gray-700 rounded flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={selectAllNewCandidates}
-                disabled={loadingFeed || articles.length === 0}
-                className="px-2.5 py-1 rounded border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200 font-medium cursor-pointer disabled:opacity-50"
-              >
-                Selecionar novos ({articles.filter(a => !existingPageSlugs.has(slugify(a.title))).length})
-              </button>
-              {selectedIds.size > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds(new Set())}
-                  className="text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 underline cursor-pointer"
-                >
-                  Limpar seleção ({selectedIds.size})
-                </button>
-              )}
-              <label className="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={overwriteDuplicates}
-                  onChange={e => setOverwriteDuplicates(e.target.checked)}
-                  className="rounded border-gray-300"
-                />
-                <span>Atualizar se o artigo já existir no Firestore</span>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              disabled={batchRunning || selectedIds.size === 0 || isAuthBlocked}
-              onClick={handleBatchImport}
-              className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              {batchRunning ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Database className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {batchRunning
-                  ? `Importando (${batchProgress?.done || 0}/${batchProgress?.total || 0})...`
-                  : `Importar Selecionados para o Banco (${selectedIds.size})`}
-              </span>
-            </button>
+          {/* Mandatory Human Review Policy Banner */}
+          <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800 rounded text-[11px] text-indigo-950 dark:text-indigo-200 flex items-start gap-2">
+            <ShieldAlert className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+            <span>
+              <strong>Revisão humana obrigatória:</strong> para proteger direitos autorais e evitar
+              substituição acidental de verbetes, cada importação passa pela etapa de pré-visualização,
+              verificação de licença, atribuição de autoria e comparação com artigos existentes antes de
+              ser gravada.
+            </span>
           </div>
-
-          {batchProgress && batchRunning && (
-            <div className="p-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded text-blue-900 dark:text-blue-200 space-y-1.5">
-              <div className="flex items-center justify-between font-medium">
-                <span>Extraindo fontes e salvando em versão Wiki no Firestore...</span>
-                <span className="font-mono">
-                  {batchProgress.done} / {batchProgress.total}
-                </span>
-              </div>
-              <div className="text-[11px] truncate text-blue-700 dark:text-blue-300">
-                Atual: {batchProgress.currentTitle}
-              </div>
-              <div className="w-full h-1.5 bg-blue-200 dark:bg-blue-900 rounded overflow-hidden">
-                <div
-                  className="h-full bg-[#3366cc] transition-all duration-300"
-                  style={{
-                    width: `${Math.round(
-                      (batchProgress.done / Math.max(1, batchProgress.total)) * 100
-                    )}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
 
           {/* Articles List */}
           {feedError ? (
@@ -904,27 +790,14 @@ export const SpecialImportArticles: React.FC = () => {
               {articles.map(article => {
                 const candidateSlug = slugify(article.title.slice(0, 180));
                 const existsInWiki = existingPageSlugs.has(candidateSlug);
-                const isSelected = selectedIds.has(article.id);
                 const isExtracting = extractingId === article.id;
 
                 return (
                   <article
                     key={article.id}
-                    className={`p-3.5 rounded border transition-colors bg-white dark:bg-[#1a1f2c] ${
-                      isSelected
-                        ? 'border-[#3366cc] ring-1 ring-[#3366cc]/40 bg-blue-50/30 dark:bg-blue-950/15'
-                        : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
-                    }`}
+                    className="p-3.5 rounded border transition-colors bg-white dark:bg-[#1a1f2c] border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700"
                   >
                     <div className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelectCandidate(article.id)}
-                        aria-label={`Selecionar ${article.title}`}
-                        className="mt-1 rounded border-gray-300 cursor-pointer shrink-0"
-                      />
-
                       <div className="flex-1 min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -991,30 +864,16 @@ export const SpecialImportArticles: React.FC = () => {
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              disabled={isExtracting || batchRunning}
+                              disabled={isExtracting}
                               onClick={() => handlePrepareCandidate(article)}
-                              className="px-2.5 py-1 rounded border border-[#3366cc] text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-50 dark:hover:bg-blue-950/40 font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              className="px-3 py-1 rounded bg-[#3366cc] hover:bg-[#254b99] text-white font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                             >
                               {isExtracting ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
                               ) : (
                                 <Eye className="w-3 h-3" />
                               )}
-                              <span>Preparar Versão Wiki</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isExtracting || batchRunning || isAuthBlocked}
-                              onClick={() => handleQuickDirectImport(article)}
-                              className="px-2.5 py-1 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              {isExtracting ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <FilePlus2 className="w-3 h-3" />
-                              )}
-                              <span>Importar para o Banco</span>
+                              <span>Extrair e Revisar</span>
                             </button>
                           </div>
                         </div>
@@ -1192,27 +1051,14 @@ export const SpecialImportArticles: React.FC = () => {
                           type="button"
                           disabled={isExtracting}
                           onClick={() => handlePrepareCandidate(article)}
-                          className="px-2.5 py-1 rounded border border-[#3366cc] text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-50 dark:hover:bg-blue-950/40 font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          className="px-3 py-1 rounded bg-[#3366cc] hover:bg-[#254b99] text-white font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           {isExtracting ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
                           ) : (
                             <Eye className="w-3 h-3" />
                           )}
-                          <span>Preparar Adaptação Wiki</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isExtracting || isAuthBlocked}
-                          onClick={() => handleQuickDirectImport(article)}
-                          className="px-2.5 py-1 rounded bg-[#3366cc] hover:bg-[#254b99] disabled:opacity-50 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          {isExtracting ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <FilePlus2 className="w-3 h-3" />
-                          )}
-                          <span>Adaptar e Salvar no Banco</span>
+                          <span>Extrair e Revisar Adaptação</span>
                         </button>
                       </div>
                     </div>
@@ -1353,20 +1199,32 @@ export const SpecialImportArticles: React.FC = () => {
               </div>
             </div>
 
-            {draftAlreadyExists && (
-              <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span>
-                  Já existe uma página com o identificador <code>{draftSlug}</code> no Firestore.
-                </span>
-                <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={overwriteDuplicates}
-                    onChange={e => setOverwriteDuplicates(e.target.checked)}
-                    className="rounded border-amber-400"
-                  />
-                  <span>Sobrescrever criando nova revisão</span>
-                </label>
+            <ImportReviewMetaPanel
+              draft={draft}
+              draftTitle={draftTitle}
+              draftSlug={draftSlug}
+              draftWikitext={draftWikitext}
+              existingPageSlugs={existingPageSlugs}
+              existingExactPage={existingExactPage}
+              loadingExistingPage={loadingExistingPage}
+              similarPageToCompare={similarPageToCompare}
+              onSelectCompareSlug={handleSelectCompareSlug}
+              humanReviewed={humanReviewed}
+              onChangeHumanReviewed={setHumanReviewed}
+              attributionConfirmed={attributionConfirmed}
+              onChangeAttributionConfirmed={setAttributionConfirmed}
+              manualLicenseDeclaration={manualLicenseDeclaration}
+              onChangeManualLicenseDeclaration={setManualLicenseDeclaration}
+              authorizationNote={authorizationNote}
+              onChangeAuthorizationNote={setAuthorizationNote}
+              onInsertImageIntoDraft={handleInsertImageIntoDraft}
+              onNavigateToPage={navigateToPage}
+            />
+
+            {draftCompliance && !draftCompliance.allowed && draftCompliance.blockReason && (
+              <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-[11px] flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                <span>{draftCompliance.blockReason}</span>
               </div>
             )}
 
@@ -1400,7 +1258,13 @@ export const SpecialImportArticles: React.FC = () => {
 
               <button
                 type="button"
-                disabled={savingSingle || isAuthBlocked || !draftTitle.trim() || !draftWikitext.trim()}
+                disabled={
+                  savingSingle ||
+                  isAuthBlocked ||
+                  !draftTitle.trim() ||
+                  !draftWikitext.trim() ||
+                  !draftCompliance?.allowed
+                }
                 onClick={handleSaveSingleDraft}
                 className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
               >
@@ -1410,7 +1274,9 @@ export const SpecialImportArticles: React.FC = () => {
                   <Database className="w-3.5 h-3.5" />
                 )}
                 <span>
-                  {savingSingle ? 'Gravando no Firestore...' : 'Importar para o Banco de Dados'}
+                  {savingSingle
+                    ? 'Registrando importação...'
+                    : 'Confirmar Revisão e Importar Artigo'}
                 </span>
               </button>
             </div>
@@ -1487,68 +1353,14 @@ export const SpecialImportArticles: React.FC = () => {
         </div>
       )}
 
-      {/* Session Import Log */}
-      {importLog.length > 0 && (
-        <section className="p-4 bg-[#f8f9fa] dark:bg-gray-900 border border-[#a2a9b1] dark:border-gray-700 rounded space-y-2.5">
-          <h3 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100 flex items-center gap-2">
-            <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Registro de Importações desta Sessão ({importLog.length})</span>
-          </h3>
-          <div className="divide-y divide-gray-200 dark:divide-gray-800 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded">
-            {importLog.map((entry, idx) => (
-              <div
-                key={`${entry.slug}-${idx}`}
-                className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        entry.status === 'imported'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                          : entry.status === 'updated'
-                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
-                          : entry.status === 'skipped'
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                          : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
-                      }`}
-                    >
-                      {entry.status === 'imported'
-                        ? 'Importado'
-                        : entry.status === 'updated'
-                        ? 'Atualizado'
-                        : entry.status === 'skipped'
-                        ? 'Existente'
-                        : 'Erro'}
-                    </span>
-                    <span className="font-semibold text-gray-900 dark:text-gray-100 truncate">
-                      {entry.title}
-                    </span>
-                    <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                      ({entry.sourceName})
-                    </span>
-                  </div>
-                  {entry.message && (
-                    <div className="text-[11px] text-gray-500 dark:text-gray-400">
-                      {entry.message}
-                    </div>
-                  )}
-                </div>
-
-                {entry.status !== 'error' && (
-                  <button
-                    type="button"
-                    onClick={() => navigateToPage(entry.slug)}
-                    className="px-2.5 py-1 rounded border border-[#3366cc] text-[#0645ad] dark:text-[#6ba4ff] hover:bg-blue-50 dark:hover:bg-blue-950/40 font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <span>Abrir na Wiki</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
+      {/* TAB 4: PERSISTENT FIRESTORE IMPORT HISTORY */}
+      {activeTab === 'history' && (
+        <ImportHistoryPanel
+          records={historyRecords}
+          loading={loadingHistory}
+          onRefresh={loadImportHistory}
+          onNavigateToPage={navigateToPage}
+        />
       )}
     </div>
   );

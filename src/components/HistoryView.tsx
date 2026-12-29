@@ -11,10 +11,13 @@ import {
   AlertCircle,
   Search,
   Edit3,
+  RefreshCw,
 } from 'lucide-react';
+import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { useWiki } from '../context/WikiContext';
 import { PageRevision, WikiPage } from '../types/wiki';
-import { subscribeToPageRevisions, savePage } from '../services/wikiService';
+import { fetchPageRevisionsPage, savePage } from '../services/wikiService';
+import { classifyFirestoreError } from '../utils/firestoreQuotaMonitor';
 import {
   resolveOriginalPageCreator,
   notifyArticleCreatorOnAction,
@@ -44,6 +47,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
 
   const [revisions, setRevisions] = useState<PageRevision[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
 
   // Selected revisions for comparison (indices; oldRevIndex === -1 means empty baseline for initial creation)
   const [oldRevIndex, setOldRevIndex] = useState<number>(1);
@@ -71,32 +78,53 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
 
   const diffSectionRef = useRef<HTMLDivElement | null>(null);
 
-  // REAL-TIME: Subscribe to revisions via onSnapshot
-  useEffect(() => {
+  const loadRevisions = React.useCallback(async (targetSlug: string) => {
     setLoading(true);
+    setLoadError(null);
     setConfirmRollbackRev(null);
     setRollbackError(null);
-    setRollbackSuccess(null);
-
-    const unsubscribe = subscribeToPageRevisions(slug, revs => {
-      setRevisions(revs);
-      if (revs.length > 1) {
-        setOldRevIndex(prev => (prev >= -1 && prev < revs.length ? prev : 1));
-        setNewRevIndex(prev => (prev >= 0 && prev < revs.length ? prev : 0));
-      } else if (revs.length === 1) {
-        setOldRevIndex(-1);
+    try {
+      const res = await fetchPageRevisionsPage(targetSlug, { limitCount: 25 });
+      setRevisions(res.items);
+      setLastDoc(res.lastDoc);
+      setHasMore(res.hasMore);
+      if (res.items.length > 1) {
+        setOldRevIndex(1);
         setNewRevIndex(0);
       } else {
         setOldRevIndex(-1);
         setNewRevIndex(0);
       }
+    } catch (err) {
+      setLoadError(classifyFirestoreError(err).userMessage);
+    } finally {
       setLoading(false);
-    });
+    }
+  }, []);
 
-    return () => {
-      unsubscribe();
-    };
-  }, [slug]);
+  useEffect(() => {
+    setRollbackSuccess(null);
+    loadRevisions(slug);
+  }, [slug, loadRevisions]);
+
+  const handleLoadMoreRevisions = async () => {
+    if (!hasMore || loadingMore || !lastDoc) return;
+    setLoadingMore(true);
+    setLoadError(null);
+    try {
+      const res = await fetchPageRevisionsPage(slug, { limitCount: 25, cursor: lastDoc });
+      setRevisions(prev => {
+        const seen = new Set(prev.map(r => r.revId));
+        return [...prev, ...res.items.filter(r => !seen.has(r.revId))];
+      });
+      setLastDoc(res.lastDoc);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(classifyFirestoreError(err).userMessage);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   // Apply incoming diffTarget from URL (?diff=...&oldid=...) or Especial:Diff/...
   useEffect(() => {
@@ -279,6 +307,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
       setConfirmRollbackRev(null);
       setViewingRev(null);
       setRollbackSuccess(`Página revertida para a revisão de ${formatDate(targetRev.timestamp)} (${targetRev.author}).`);
+      await loadRevisions(slug);
     } catch (err) {
       console.error('Error reverting revision:', err);
       setRollbackError('Erro ao reverter revisão: ' + String(err));
@@ -319,10 +348,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
             Histórico de revisões de <span className="font-bold underline">{page?.title || slug.replace(/_/g, ' ')}</span>
           </span>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-mono font-normal text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Sincronizado em tempo real
-            </span>
+            <button
+              type="button"
+              onClick={() => loadRevisions(slug)}
+              className="text-xs font-sans font-normal text-[#0645ad] dark:text-[#6ba4ff] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Atualizar</span>
+            </button>
             <button
               type="button"
               onClick={onBackToArticle}
@@ -333,6 +366,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
             </button>
           </div>
         </h1>
+        {loadError && (
+          <div className="mt-2 p-2.5 rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-xs text-red-900 dark:text-red-200 flex items-center justify-between gap-2">
+            <span>{loadError}</span>
+            <button type="button" onClick={() => loadRevisions(slug)} className="underline cursor-pointer shrink-0">
+              Tentar novamente
+            </button>
+          </div>
+        )}
         <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
           No WikiWazzimaGiygg, cada edição cria uma revisão imutável com link permanente de diff e registro no Firestore.
         </div>
@@ -742,6 +783,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ page, slug, onBackToAr
             </li>
           )}
         </ul>
+        {hasMore && (
+          <div className="p-3 border-t border-gray-200 dark:border-gray-800 text-center bg-white dark:bg-gray-950">
+            <button
+              type="button"
+              onClick={handleLoadMoreRevisions}
+              disabled={loadingMore}
+              className="px-4 py-1.5 rounded border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-medium text-[#0645ad] dark:text-[#6ba4ff] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {loadingMore && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+              <span>{loadingMore ? 'Carregando...' : 'Carregar revisões anteriores'}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

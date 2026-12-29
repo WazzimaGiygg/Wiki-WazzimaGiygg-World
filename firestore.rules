@@ -1344,6 +1344,64 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    function isValidImportLog(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'sourceUrl', 'sourceDomain', 'sourceName', 'sourceKind',
+          'originalAuthor', 'originalPublishedAt', 'importedAt', 'licenseCode',
+          'licenseLabel', 'licenseStatus', 'humanReviewed', 'duplicateDetected',
+          'extractedImagesCount', 'importedBy', 'importedByUid', 'status'
+        ])
+        && data.keys().hasOnly([
+          'title', 'slug', 'sourceUrl', 'sourceDomain', 'sourceName', 'sourceKind',
+          'originalAuthor', 'originalPublishedAt', 'importedAt', 'licenseCode',
+          'licenseLabel', 'licenseUrl', 'licenseStatus', 'authorizationNote',
+          'humanReviewed', 'duplicateDetected', 'duplicateTargetSlug',
+          'extractedImagesCount', 'importedBy', 'importedByUid', 'status', 'notes'
+        ])
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 250
+        && data.slug is string && data.slug.size() > 0 && data.slug.size() <= 200
+        && data.sourceUrl is string && data.sourceUrl.size() > 0 && data.sourceUrl.size() <= 2000
+        && data.sourceUrl.matches('^https?://.*')
+        && data.sourceDomain is string && data.sourceDomain.size() > 0 && data.sourceDomain.size() <= 200
+        && data.sourceName is string && data.sourceName.size() > 0 && data.sourceName.size() <= 200
+        && data.sourceKind is string && data.sourceKind.size() > 0 && data.sourceKind.size() <= 50
+        && data.originalAuthor is string && data.originalAuthor.size() > 0 && data.originalAuthor.size() <= 200
+        && data.originalPublishedAt is string && data.originalPublishedAt.size() > 0 && data.originalPublishedAt.size() <= 64
+        && data.importedAt is string && data.importedAt.size() > 0 && data.importedAt.size() <= 64
+        && data.licenseCode is string && data.licenseCode.size() > 0 && data.licenseCode.size() <= 80
+        && data.licenseLabel is string && data.licenseLabel.size() > 0 && data.licenseLabel.size() <= 250
+        && (!('licenseUrl' in data) || (data.licenseUrl is string && data.licenseUrl.size() <= 500 && (data.licenseUrl == '' || data.licenseUrl.matches('^https?://.*'))))
+        && data.licenseStatus in ['compatible', 'authorized_exception', 'review_confirmed', 'incompatible_blocked']
+        && (!('authorizationNote' in data) || (data.authorizationNote is string && data.authorizationNote.size() <= 1000))
+        && data.humanReviewed is bool
+        && data.duplicateDetected is bool
+        && (!('duplicateTargetSlug' in data) || (data.duplicateTargetSlug is string && data.duplicateTargetSlug.size() <= 200))
+        && data.extractedImagesCount is number && data.extractedImagesCount >= 0 && data.extractedImagesCount <= 50
+        && data.importedBy is string && data.importedBy.size() > 0 && data.importedBy.size() <= 100
+        && data.importedByUid is string && data.importedByUid.size() > 0 && data.importedByUid.size() <= 128
+        && data.status in ['imported', 'duplicate_blocked', 'license_blocked', 'error']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    // Verified external article import history — staff read, append-only immutable audit log
+    match /import_logs/{logId} {
+      allow read: if isAdminOrBureaucrat();
+      allow create: if hasActiveTwoFactor()
+        && isAdminOrBureaucrat()
+        && isValidDocId(logId)
+        && isValidImportLog(request.resource.data)
+        && request.resource.data.importedByUid == request.auth.uid
+        && (
+          request.resource.data.status != 'imported'
+          || (
+            request.resource.data.humanReviewed == true
+            && request.resource.data.duplicateDetected == false
+            && request.resource.data.licenseStatus != 'incompatible_blocked'
+          )
+        );
+      allow update, delete: if false;
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;

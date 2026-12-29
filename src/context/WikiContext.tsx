@@ -165,7 +165,9 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
   const [currentSlug, setCurrentSlug] = useState<string>('Página_principal');
   const [activeTab, setActiveTab] = useState<'view' | 'edit' | 'history' | 'talk'>('view');
   const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [isCreateArticleModalOpen, setIsCreateArticleModalOpen] = useState<boolean>(false);
   const [existingPageSlugs, setExistingPageSlugs] = useState<Set<string>>(new Set());
   const [isRealtimeConnected, setIsRealtimeConnected] = useState<boolean>(false);

@@ -766,6 +766,8 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
             <img
               src={recompiledFileUrl || fileDoc.url}
               alt={fileDoc.title}
+              loading="lazy"
+              decoding="async"
               style={
                 filePreviewWidth
                   ? { width: `${filePreviewWidth}px`, maxWidth: '100%', height: 'auto' }
@@ -1134,7 +1136,7 @@ export const ArticleView: React.FC<ArticleViewProps> = ({
       ) : (
         <div
           id="mw-content-text"
-          className={`mw-body-content leading-relaxed text-gray-800 dark:text-gray-200 ${
+          className={`mw-body-content leading-relaxed text-gray-800 dark:text-gray-200 [content-visibility:auto] [contain-intrinsic-size:auto_600px] ${
             isCategoryNamespace ? '' : 'min-h-[300px]'
           }`}
           dangerouslySetInnerHTML={{ __html: parseResult.html }}

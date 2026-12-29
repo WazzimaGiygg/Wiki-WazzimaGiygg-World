@@ -1,31 +1,73 @@
-import React, { useState, useEffect } from 'react';
-import { List, Search, Plus, BookOpen, Tag, RefreshCw, HardDrive } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { List, Search, Plus, BookOpen, RefreshCw, HardDrive, AlertTriangle } from 'lucide-react';
+import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { useWiki } from '../context/WikiContext';
-import { WikiPage } from '../types/wiki';
-import { subscribeToAllPages } from '../services/wikiService';
+import { PageNamespace, WikiPage } from '../types/wiki';
+import { fetchPagesPage } from '../services/wikiService';
+import { useDebounce } from '../utils/useDebounce';
+import { classifyFirestoreError } from '../utils/firestoreQuotaMonitor';
 import { WikiFileBrowser } from './WikiFileBrowser';
+
+const PAGE_SIZE = 24;
 
 export const SpecialAllPages: React.FC = () => {
   const { navigateToPage, navigateToDiff } = useWiki();
   const [pages, setPages] = useState<WikiPage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [selectedNamespace, setSelectedNamespace] = useState<string>('all');
   const [filterText, setFilterText] = useState('');
+  const debouncedFilter = useDebounce(filterText, 250);
   const [newPageTitle, setNewPageTitle] = useState('');
   const [displayMode, setDisplayMode] = useState<'grid' | 'explorer'>('grid');
 
-  // REAL-TIME: Subscribe to all pages in Firestore
-  useEffect(() => {
+  const loadFirstPage = useCallback(async (ns: string) => {
     setLoading(true);
-    const unsubscribe = subscribeToAllPages(list => {
-      setPages(list);
+    setLoadError(null);
+    try {
+      const res = await fetchPagesPage({
+        namespaceFilter: ns === 'all' ? undefined : (ns as PageNamespace),
+        limitCount: PAGE_SIZE,
+      });
+      setPages(res.items);
+      setLastDoc(res.lastDoc);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(classifyFirestoreError(err).userMessage);
+    } finally {
       setLoading(false);
-    });
-
-    return () => {
-      unsubscribe();
-    };
+    }
   }, []);
+
+  useEffect(() => {
+    loadFirstPage(selectedNamespace);
+  }, [selectedNamespace, loadFirstPage]);
+
+  const handleLoadMore = async () => {
+    if (!hasMore || loadingMore || !lastDoc) return;
+    setLoadingMore(true);
+    setLoadError(null);
+    try {
+      const res = await fetchPagesPage({
+        namespaceFilter: selectedNamespace === 'all' ? undefined : (selectedNamespace as PageNamespace),
+        limitCount: PAGE_SIZE,
+        cursor: lastDoc,
+      });
+      setPages(prev => {
+        const seen = new Set(prev.map(p => p.slug));
+        return [...prev, ...res.items.filter(p => !seen.has(p.slug))];
+      });
+      setLastDoc(res.lastDoc);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(classifyFirestoreError(err).userMessage);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const namespaces = [
     { id: 'all', label: '(Todos os espaços nominais)' },
@@ -42,8 +84,8 @@ export const SpecialAllPages: React.FC = () => {
 
   const filtered = pages.filter(p => {
     if (selectedNamespace !== 'all' && p.namespace !== selectedNamespace) return false;
-    if (filterText.trim()) {
-      const q = filterText.toLowerCase();
+    if (debouncedFilter.trim()) {
+      const q = debouncedFilter.toLowerCase();
       return p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
     }
     return true;
@@ -65,18 +107,23 @@ export const SpecialAllPages: React.FC = () => {
             <span>Todas as páginas</span>
           </span>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-mono font-normal text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Sincronizado em tempo real
-            </span>
+            <button
+              type="button"
+              onClick={() => loadFirstPage(selectedNamespace)}
+              disabled={loading}
+              className="text-xs font-sans font-normal text-[#0645ad] dark:text-[#6ba4ff] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Atualizar</span>
+            </button>
             <span className="text-xs font-mono text-gray-500 font-normal">
-              {pages.length} páginas registradas
+              {pages.length} carregada(s){hasMore ? '+' : ''}
             </span>
           </div>
         </h1>
         <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
           <div className="text-[11px] text-gray-500 dark:text-gray-400">
-            Índice alfabético completo de todos os artigos do WikiWazzimaGiygg conectado reativamente ao Firestore.
+            Índice alfabético paginado sob demanda para otimizar leituras no Firebase Spark.
           </div>
           <div className="inline-flex rounded border border-gray-300 dark:border-gray-700 overflow-hidden text-xs">
             <button
@@ -173,16 +220,33 @@ export const SpecialAllPages: React.FC = () => {
         </form>
       </div>
 
+      {loadError && (
+        <div className="mb-4 p-3 rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-xs text-red-900 dark:text-red-200 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+            <span>{loadError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => loadFirstPage(selectedNamespace)}
+            className="underline cursor-pointer shrink-0"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="py-12 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
           <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
-          <span>Sincronizando índice de páginas do Firestore...</span>
+          <span>Carregando página do índice...</span>
         </div>
       ) : filtered.length === 0 ? (
         <div className="p-8 text-center text-xs text-gray-500">
           Nenhuma página encontrada com os filtros selecionados.
         </div>
       ) : (
+        <>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {filtered.map(page => (
             <div
@@ -233,6 +297,21 @@ export const SpecialAllPages: React.FC = () => {
             </div>
           ))}
         </div>
+
+        {hasMore && (
+          <div className="mt-5 text-center">
+            <button
+              type="button"
+              onClick={handleLoadMore}
+              disabled={loadingMore}
+              className="px-4 py-2 rounded border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-medium text-[#0645ad] dark:text-[#6ba4ff] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              {loadingMore && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+              <span>{loadingMore ? 'Carregando...' : 'Carregar mais páginas'}</span>
+            </button>
+          </div>
+        )}
+        </>
       )}
         </>
       )}
