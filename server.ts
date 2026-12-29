@@ -209,15 +209,6 @@ async function startServer() {
   ): Promise<{ uid: string; email?: string; name?: string; groups: string[]; isFounder: boolean } | null> => {
     try {
       const user = await verifyFirebaseIdToken(req.headers.authorization);
-      const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid, user.authTime);
-      if (!sessionCheck.verified) {
-        res.status(403).json({
-          error:
-            'Sessão de verificação em duas etapas (Google Autenticador) ausente ou expirada. Valide seu código 2FA para continuar.',
-        });
-        return null;
-      }
-
       const isFounder =
         user.emailVerified &&
         typeof user.email === 'string' &&
@@ -235,6 +226,20 @@ async function startServer() {
           error: 'Acesso negado: sua conta está suspensa ou bloqueada pela administração.',
         });
         return null;
+      }
+
+      const isStaffExempt =
+        isFounder || groups.includes('burocrata') || groups.includes('administrador');
+
+      if (!isStaffExempt) {
+        const sessionCheck = verifyTwoFactorSessionCookie(req.headers.cookie, user.uid, user.authTime);
+        if (!sessionCheck.verified) {
+          res.status(403).json({
+            error:
+              'Sessão de verificação em duas etapas (Google Autenticador) ausente ou expirada. Valide seu código 2FA para continuar.',
+          });
+          return null;
+        }
       }
 
       return {
@@ -864,9 +869,15 @@ async function startServer() {
         typeof user.email === 'string' &&
         user.email.toLowerCase() === FOUNDER_BUREAUCRAT_EMAIL;
       const groups = await readUserRoleGroupsOnServer(user.uid, req.headers.authorization);
+      const isBlocked = !isFounder && groups.includes('bloqueado');
+      const isStaffExempt =
+        isFounder ||
+        (!isBlocked && (groups.includes('burocrata') || groups.includes('administrador')));
       res.json({
         ...check,
-        isBlocked: !isFounder && groups.includes('bloqueado'),
+        verified: check.verified || isStaffExempt,
+        exemptStaff: isStaffExempt,
+        isBlocked,
         serverPersistenceAvailable: isServerAdminFirestoreConfigured(),
       });
     } catch (error: unknown) {

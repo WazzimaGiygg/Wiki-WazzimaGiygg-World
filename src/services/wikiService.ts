@@ -1809,6 +1809,17 @@ export function subscribeToUserRights(
   );
 }
 
+export async function getUserRightsOnce(uid: string): Promise<UserRightsRecord | null> {
+  try {
+    const snap = await getDoc(doc(db, USER_ROLES_COLLECTION, uid));
+    trackFirestoreRead(1);
+    return snap.exists() ? (snap.data() as UserRightsRecord) : null;
+  } catch (error) {
+    console.warn(`Could not fetch user rights once for ${uid}:`, error);
+    return null;
+  }
+}
+
 export function subscribeToAllUserRights(
   callback: (records: UserRightsRecord[]) => void
 ): Unsubscribe {

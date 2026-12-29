@@ -58,7 +58,10 @@ service cloud.firestore {
     }
 
     function hasActiveTwoFactor() {
-      return isVerifiedUser()
+      // Administradores e burocratas verificados e não bloqueados estão isentos de 2FA.
+      // Usuários comuns continuam exigindo registro 2FA ativo gerenciado pelo servidor.
+      return isAdminOrBureaucrat() || (
+        isVerifiedUser()
         && exists(/databases/$(database)/documents/user_two_factor/$(request.auth.uid))
         && get(/databases/$(database)/documents/user_two_factor/$(request.auth.uid)).data.enabled == true
         && (
@@ -70,7 +73,8 @@ service cloud.firestore {
             get(/databases/$(database)/documents/user_two_factor/$(request.auth.uid)).data.get('secret', '') is string
             && get(/databases/$(database)/documents/user_two_factor/$(request.auth.uid)).data.get('secret', '').size() >= 16
           )
-        );
+        )
+      );
     }
 
     function isValidDocId(id) {

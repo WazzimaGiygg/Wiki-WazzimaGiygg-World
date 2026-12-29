@@ -74,8 +74,9 @@ beforeEach(async () => {
   await testEnv.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
 
-    // Seed synthetic 2FA enrollment records (server-write only in real rules)
-    for (const uid of ['uid_alice', 'uid_bob', 'uid_blocked', 'uid_admin', 'uid_bureaucrat']) {
+    // Seed synthetic 2FA enrollment records (server-write only in real rules).
+    // uid_admin and uid_bureaucrat intentionally omit user_two_factor to verify staff 2FA exemption.
+    for (const uid of ['uid_alice', 'uid_bob', 'uid_blocked']) {
       await setDoc(doc(db, 'user_two_factor', uid), {
         uid,
         username: uid,

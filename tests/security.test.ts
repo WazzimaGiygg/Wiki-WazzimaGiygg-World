@@ -392,4 +392,21 @@ test('server.ts protege /api/search-grounding, /api/security/events e bloqueia e
   assert.match(serverSrc, /blocked_user_api_denied/);
 });
 
+test('2FA está desabilitado para administradores e burocratas não bloqueados, mantendo exigência para usuários comuns', () => {
+  const rules = fs.readFileSync(path.join(repoRoot, 'firestore.rules'), 'utf8');
+  const has2faFn = rules.match(/function hasActiveTwoFactor\(\)\s*\{([\s\S]*?)\n\s*\}/);
+  assert.ok(has2faFn, 'Função hasActiveTwoFactor ausente');
+  assert.match(has2faFn[1], /return isAdminOrBureaucrat\(\) \|\| \(/);
+  assert.match(has2faFn[1], /user_two_factor\/\$\(request\.auth\.uid\)/);
+
+  const serverSrc = fs.readFileSync(path.join(repoRoot, 'server.ts'), 'utf8');
+  assert.match(serverSrc, /const isStaffExempt =[\s\S]*?isFounder \|\| groups\.includes\('burocrata'\) \|\| groups\.includes\('administrador'\)/);
+  assert.match(serverSrc, /if \(!isStaffExempt\)[\s\S]*?verifyTwoFactorSessionCookie/);
+
+  const ctxSrc = fs.readFileSync(path.join(repoRoot, 'src/context/WikiContext.tsx'), 'utf8');
+  assert.match(ctxSrc, /getUserRightsOnce\(user\.uid\)/);
+  assert.match(ctxSrc, /const isStaffExempt =[\s\S]*?!isBlockedAccount && \(groups\.includes\('burocrata'\) \|\| groups\.includes\('administrador'\)\)/);
+  assert.match(ctxSrc, /if \(isStaffExempt\)[\s\S]*?setTwoFactorGate\('verified'\)/);
+});
+
 console.log(`\nTodos os ${passed} testes de segurança passaram com sucesso.`);

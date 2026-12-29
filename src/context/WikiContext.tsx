@@ -16,6 +16,7 @@ import {
   seedInitialPagesIfNeeded,
   ensureUserPagesExist,
   subscribeToUserRights,
+  getUserRightsOnce,
   subscribeToRecentChanges,
   DEFAULT_SUPER_ADMIN_EMAIL,
 } from '../services/wikiService';
@@ -318,6 +319,33 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
             throw new Error(
               'Seu e-mail da conta Google ainda não foi verificado. Verifique sua caixa de entrada antes de acessar.'
             );
+          }
+
+          const isFounder =
+            Boolean(user.email) &&
+            user.email!.toLowerCase() === DEFAULT_SUPER_ADMIN_EMAIL.toLowerCase();
+
+          if (isFounder) {
+            if (currentSeq !== checkSeq) return;
+            setTwoFactorRecord(null);
+            setTwoFactorGate('verified');
+            return;
+          }
+
+          const rights = await getUserRightsOnce(user.uid);
+          if (currentSeq !== checkSeq) return;
+          if (rights) {
+            setUserRights(rights);
+          }
+          const groups = rights?.groups || [];
+          const isBlockedAccount = groups.includes('bloqueado');
+          const isStaffExempt =
+            !isBlockedAccount && (groups.includes('burocrata') || groups.includes('administrador'));
+
+          if (isStaffExempt) {
+            setTwoFactorRecord(null);
+            setTwoFactorGate('verified');
+            return;
           }
 
           const existing2FA = await getUserTwoFactorRecord(user.uid);
