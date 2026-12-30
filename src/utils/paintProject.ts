@@ -57,6 +57,16 @@ export const JSON_IMAGE_CATEGORY_PRESETS = [
   'Arquitetura Brasileira JSON',
   'Ícones de Interface e UI JSON',
   'Esboços e Rascunhos JSON',
+  'Infográficos de Ciência de Dados JSON',
+  'Fluxogramas de Software e Cloud JSON',
+  'Diagramas de IA e Redes Neurais JSON',
+  'Tipografia e Letras JSON',
+  'Capas e Banners Wiki JSON',
+  'Selos e Badges de Sistema JSON',
+  'Diagramas de Arquitetura Web JSON',
+  'Ilustrações Educacionais JSON',
+  'Mapas Conceituais JSON',
+  'Cronologias e Linhas do Tempo JSON',
 ] as const;
 
 export type JsonImageCategoryPreset = (typeof JSON_IMAGE_CATEGORY_PRESETS)[number];
