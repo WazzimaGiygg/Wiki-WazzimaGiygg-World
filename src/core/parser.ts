@@ -12,6 +12,12 @@ import {
   renderYouTubeTemplateHtml,
 } from '../utils/youtube';
 import { renderPossibleSpamTemplateHtml } from '../utils/spamAlert';
+import {
+  DEFAULT_INFOBOX_THEME,
+  INFOBOX_REGISTRY_LABELS,
+  normalizeInfoboxKey,
+  resolveInfoboxType,
+} from './infoboxTypes';
 
 import { extractRedirectTarget, ParsedRedirect } from '../utils/wikitextHelpers';
 
@@ -317,10 +323,13 @@ export function parseWikitext(
     );
   }
 
-  // 6. Process Infoboxes: {{Infobox ... | key = val }} and {{Infobox_generico ...}}
+  // 6. Process Infoboxes: {{Infobox ...}}, {{Infobox_...}}, {{Infobox_generico ...}}, and built-in fallback {{Info/...}}
   if (isExtActive('scribunto')) {
-    text = text.replace(/\{\{Infobox(?:_generico|_genérico)?([\s\S]*?)\}\}/gi, (_, boxContent) => {
-      return parseInfobox(boxContent);
+    text = replaceInfoboxBlocks(text, rawInner => {
+      const renderedHtml = parseInfobox(rawInner, existingPages, inlineCodeBlocks, nowikiBlocks);
+      const placeholder = `__CODE_BLOCK_${codeBlocks.length}__`;
+      codeBlocks.push(renderedHtml);
+      return `\n\n${placeholder}\n\n`;
     });
   }
 
@@ -1069,8 +1078,8 @@ function expandTemplatesAndFunctions(input: string, ctx: ExpansionContext): stri
         const inner = input.slice(i + 2, j - 2);
         const trimmedInner = inner.trim();
 
-        // Keep Infobox and reflist intact for their dedicated post-steps, expanding inner templates inside Infobox
-        if (/^infobox(?:_generico|_genérico)?\b/i.test(trimmedInner)) {
+        // Keep Infobox (including {{Infobox_tipo}} / {{Infobox tipo}}) and reflist intact for their dedicated post-steps
+        if (/^infobox(?:[\s_:]|$)/i.test(trimmedInner)) {
           const expandedInfoboxInner = expandTemplatesAndFunctions(inner, {
             ...ctx,
             depth: ctx.depth + 1,
@@ -1201,6 +1210,16 @@ function expandTemplatesAndFunctions(input: string, ctx: ExpansionContext): stri
               .map(arg => expandTemplatesAndFunctions(arg, { ...ctx, depth: ctx.depth + 1 }))
               .join('|');
             out += `{{Aviso|${expandedRest}}}`;
+            i = j;
+            continue;
+          }
+
+          // 4b. Built-in fallback for {{Info/...}} if the template isn't seeded/cached yet
+          if (/^info\/.+/i.test(expandedHead)) {
+            const expandedRest = restParts
+              .map(arg => expandTemplatesAndFunctions(arg, { ...ctx, depth: ctx.depth + 1 }))
+              .join('|');
+            out += `{{${expandedHead}${expandedRest ? `|${expandedRest}` : ''}}}`;
             i = j;
             continue;
           }
@@ -2240,28 +2259,165 @@ const INFOBOX_LABEL_MAP: Record<string, string> = {
   foco: 'Foco / Estilo',
   ancestralidade: 'Ancestralidade',
   descendentes: 'Descendentes',
+  // Aliases aligned with toolbar snippets and common Wikipedia PT variants
+  'nascimento data': 'Nascimento',
+  'nascimento local': 'Local de nascimento',
+  'falecimento data': 'Falecimento',
+  'falecimento local': 'Local de falecimento',
+  'lingua oficial': 'Idioma oficial',
+  'area total': 'Área total',
+  desenvolvedora: 'Desenvolvedora',
+  plataformas: 'Plataformas',
+  'obras principais': 'Obras principais',
+  rfc: 'RFC / Padrão',
+  iupac: 'Nomenclatura IUPAC',
+  exibicao: 'Período de exibição',
+  estilo: 'Estilo',
+  doenca: 'Doença associada',
+  'mapa legenda': 'Legenda do mapa',
+  brasao: 'Brasão',
+  mapa: 'Mapa',
 };
 
-function formatInfoboxValue(value: string): string {
+const NORMALIZED_INFOBOX_LABEL_MAP: Record<string, string> = (() => {
+  const merged: Record<string, string> = { ...INFOBOX_REGISTRY_LABELS };
+  for (const [k, v] of Object.entries(INFOBOX_LABEL_MAP)) {
+    merged[normalizeInfoboxKey(k)] = v;
+  }
+  return merged;
+})();
+
+function getInfoboxFieldLabel(rawKey: string): string {
+  const norm = normalizeInfoboxKey(rawKey);
+  if (NORMALIZED_INFOBOX_LABEL_MAP[norm]) {
+    return NORMALIZED_INFOBOX_LABEL_MAP[norm];
+  }
+  const cleaned = rawKey.trim().replace(/_/g, ' ');
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : rawKey;
+}
+
+/**
+ * Brace-depth-aware scanner matching {{Infobox ...}}, {{Infobox_...}},
+ * {{Infobox_generico ...}}, and fallback {{Info/...}} blocks without truncating
+ * on nested templates inside field values.
+ */
+function replaceInfoboxBlocks(
+  input: string,
+  renderFn: (innerContent: string) => string
+): string {
+  let out = '';
+  let i = 0;
+
+  while (i < input.length) {
+    if (input[i] === '{' && input[i + 1] === '{') {
+      let depth = 2;
+      let j = i + 2;
+      while (j < input.length && depth > 0) {
+        if (input[j] === '{') depth++;
+        else if (input[j] === '}') depth--;
+        j++;
+      }
+
+      if (depth === 0) {
+        const inner = input.slice(i + 2, j - 2);
+        const trimmedStart = inner.trimStart();
+        const infoboxMatch = trimmedStart.match(/^infobox(?:_generico|_genérico)?(?=$|[\s_:|])/i);
+        const infoSlashMatch = trimmedStart.match(/^info\/[^\s|]+/i);
+
+        if (infoboxMatch) {
+          const rest = trimmedStart.slice(infoboxMatch[0].length);
+          out += renderFn(rest);
+          i = j;
+          continue;
+        }
+        if (infoSlashMatch) {
+          out += renderFn(trimmedStart);
+          i = j;
+          continue;
+        }
+      }
+    }
+    out += input[i];
+    i++;
+  }
+
+  return out;
+}
+
+function linkifyBareUrls(html: string): string {
+  // Split into HTML tags vs text nodes so we never touch URLs already inside href/src/<a> tags
+  const tokens = html.split(/(<[^>]+>)/g);
+  let insideAnchor = false;
+  return tokens
+    .map(tok => {
+      if (tok.startsWith('<')) {
+        if (/^<a\b/i.test(tok)) insideAnchor = true;
+        else if (/^<\/a>/i.test(tok)) insideAnchor = false;
+        return tok;
+      }
+      if (insideAnchor) return tok;
+      return tok.replace(/(https?:\/\/[^\s<>"'()]+[^\s<>"'().,;:!?])/gi, match => {
+        return `<a href="${match}" target="_blank" rel="noopener noreferrer" class="mw-external-link text-[#3366cc] dark:text-[#729fcf] hover:underline break-all inline-flex items-center gap-0.5"><span>${match}</span><span class="text-[10px] opacity-70">↗</span></a>`;
+      });
+    })
+    .join('');
+}
+
+function formatInfoboxValue(
+  value: string,
+  existingPages: Set<string>,
+  inlineCodeBlocks: string[] = [],
+  nowikiBlocks: string[] = []
+): string {
   const trimmed = value.trim();
-  if (/^https?:\/\/[^\s<>]+$/i.test(trimmed)) {
+  if (!trimmed) return '';
+
+  // Pure URL
+  if (/^https?:\/\/[^\s<>"]+$/i.test(trimmed)) {
     const safeUrl = escapeHtml(trimmed);
     return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="mw-external-link text-[#3366cc] dark:text-[#729fcf] hover:underline break-all inline-flex items-center justify-end gap-0.5"><span>${safeUrl}</span><span class="text-[10px] opacity-70">↗</span></a>`;
   }
+
+  // Pure e-mail
   if (/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/i.test(trimmed)) {
     const safeEmail = escapeHtml(trimmed);
     return `<a href="mailto:${safeEmail}" class="text-[#3366cc] dark:text-[#729fcf] hover:underline break-all">${safeEmail}</a>`;
   }
-  if (/\[\[[^\]]+\]\]/.test(trimmed) || /__INLINE_CODE_\d+__/.test(trimmed)) {
-    return trimmed
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-  }
-  return escapeHtml(trimmed);
+
+  // Preserve safe <br> / <br/> and actual line breaks while escaping all raw HTML
+  const BR_TOKEN = '@@WWG_INFOBOX_BR@@';
+  const withBrTokens = trimmed.replace(/<br\s*\/?>/gi, BR_TOKEN).replace(/\r?\n/g, BR_TOKEN);
+
+  // Escape &, <, >, " while preserving apostrophes so '''negrito''' and ''itálico'' work cleanly
+  let safe = withBrTokens
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  // Restore inline wikitext formatting (wikilinks, bold, italic) safely on escaped text
+  safe = parseInlineWikitext(safe, existingPages);
+
+  // Linkify bare http(s) URLs that are mixed with prose
+  safe = linkifyBareUrls(safe);
+
+  // Restore inline code and nowiki blocks inside the protected infobox HTML
+  inlineCodeBlocks.forEach((codeHtml, index) => {
+    safe = safe.replaceAll(`__INLINE_CODE_${index}__`, codeHtml);
+  });
+  nowikiBlocks.forEach((literalHtml, index) => {
+    safe = safe.replaceAll(`__NOWIKI_BLOCK_${index}__`, literalHtml);
+  });
+
+  // Convert line-break tokens back to safe <br />
+  safe = safe.replaceAll(BR_TOKEN, '<br />');
+
+  return safe;
 }
 
 function resolveInfoboxImage(rawValue: string): string {
   const cleaned = rawValue.replace(/^\[\[/, '').replace(/\]\]$/, '').split('|')[0].trim();
+  if (!cleaned) return '';
   const mediaMatch = cleaned.match(/^(?:Ficheiro|File|Imagem|Image):(.*)$/i);
   if (mediaMatch) {
     const fileName = mediaMatch[1].trim().replace(/\s+/g, '_');
@@ -2272,83 +2428,150 @@ function resolveInfoboxImage(rawValue: string): string {
   return sanitizeMediaUrl(cleaned);
 }
 
-function parseInfobox(content: string): string {
-  const lines = content.split('\n');
-  const firstLine = (lines[0] || '').trim().toLowerCase();
-  const isUserInfobox =
-    firstLine.includes('usuário') || firstLine.includes('usuario') || firstLine.includes('user');
+type InfoboxRow =
+  | { kind: 'field'; label: string; value: string }
+  | { kind: 'section'; label: string };
 
-  let title = isUserInfobox ? 'Perfil de Usuário' : 'Informações';
+const PRIMARY_IMAGE_KEYS = new Set([
+  'logo',
+  'logotipo',
+  'imagem',
+  'foto',
+  'avatar',
+  'bandeira',
+  'capa',
+  'poster',
+  'escudo',
+  'emblema',
+  'insignia',
+]);
+
+const SECONDARY_IMAGE_KEYS = new Set(['brasao', 'mapa', 'imagem2', 'imagem 2']);
+
+function parseInfobox(
+  content: string,
+  existingPages: Set<string> = new Set(),
+  inlineCodeBlocks: string[] = [],
+  nowikiBlocks: string[] = []
+): string {
+  // Separate header type (before first top-level pipe or newline) from parameters
+  const firstPipeIdx = content.indexOf('|');
+  const firstNewlineIdx = content.indexOf('\n');
+  let headerEnd = content.length;
+  if (firstPipeIdx >= 0 && firstNewlineIdx >= 0) {
+    headerEnd = Math.min(firstPipeIdx, firstNewlineIdx);
+  } else if (firstPipeIdx >= 0) {
+    headerEnd = firstPipeIdx;
+  } else if (firstNewlineIdx >= 0) {
+    headerEnd = firstNewlineIdx;
+  }
+
+  const rawHeader = content.slice(0, headerEnd).trim();
+  const paramsRaw = content.slice(headerEnd);
+  const typeDef = resolveInfoboxType(rawHeader);
+  const theme = typeDef?.theme || DEFAULT_INFOBOX_THEME;
+  const isCircularImage = Boolean(typeDef?.isCircularImage);
+
+  let title = typeDef?.defaultTitle || 'Informações';
   let subtitle = '';
+  let lemaFallback = '';
   let imageSrc = '';
   let imageCaption = '';
-  const fields: { key: string; value: string }[] = [];
+  let secondaryImageSrc = '';
+  let secondaryImageCaption = '';
+  const rows: InfoboxRow[] = [];
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('|')) {
-      const parts = trimmed.substring(1).split('=');
-      if (parts.length >= 2) {
-        const key = parts[0].trim().replace(/_/g, ' ');
-        const value = parts.slice(1).join('=').trim();
-        const lowerKey = key.toLowerCase();
+  // Split parameters on top-level pipes so [[Página|Rótulo]] and nested {{...}} never break parsing
+  const segments = splitTopLevel(paramsRaw, '|');
+  for (const seg of segments) {
+    const trimmed = seg.trim();
+    if (!trimmed) continue;
 
-        if (!value) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx < 0) continue;
 
-        if (lowerKey === 'nome' || lowerKey === 'título' || lowerKey === 'titulo') {
-          title = value;
-        } else if (lowerKey === 'subtítulo' || lowerKey === 'subtitulo' || lowerKey === 'tipo infobox') {
-          if (!subtitle || lowerKey !== 'tipo infobox') {
-            subtitle = value;
-          }
-        } else if (
-          lowerKey === 'logo' ||
-          lowerKey === 'logotipo' ||
-          lowerKey === 'imagem' ||
-          lowerKey === 'foto' ||
-          lowerKey === 'avatar'
-        ) {
-          imageSrc = resolveInfoboxImage(value);
-        } else if (lowerKey === 'legenda' || lowerKey === 'legenda imagem') {
-          imageCaption = value;
-        } else {
-          const displayKey =
-            INFOBOX_LABEL_MAP[lowerKey] || key.charAt(0).toUpperCase() + key.slice(1);
-          fields.push({ key: displayKey, value });
-        }
+    const rawKey = trimmed.slice(0, eqIdx).trim();
+    const rawValue = trimmed.slice(eqIdx + 1).trim();
+    if (!rawKey || !rawValue) continue;
+
+    const normKey = normalizeInfoboxKey(rawKey);
+
+    if (normKey === 'nome' || normKey === 'titulo') {
+      title = rawValue;
+    } else if (normKey === 'subtitulo') {
+      subtitle = rawValue;
+    } else if (normKey === 'tipo infobox') {
+      if (!subtitle) subtitle = rawValue;
+    } else if (normKey === 'lema') {
+      lemaFallback = rawValue;
+      // Also include motto as a labeled field for countries/universities when subtitle is set separately
+      if (typeDef?.id !== 'pais') {
+        rows.push({ kind: 'field', label: getInfoboxFieldLabel(rawKey), value: rawValue });
       }
+    } else if (PRIMARY_IMAGE_KEYS.has(normKey)) {
+      const resolved = resolveInfoboxImage(rawValue);
+      if (resolved) imageSrc = resolved;
+    } else if (SECONDARY_IMAGE_KEYS.has(normKey)) {
+      const resolved = resolveInfoboxImage(rawValue);
+      if (resolved) {
+        if (!imageSrc) imageSrc = resolved;
+        else secondaryImageSrc = resolved;
+      }
+    } else if (normKey === 'legenda' || normKey === 'legenda imagem') {
+      imageCaption = rawValue;
+    } else if (normKey === 'legenda mapa' || normKey === 'legenda brasao' || normKey === 'mapa legenda') {
+      secondaryImageCaption = rawValue;
+    } else if (normKey === 'secao' || normKey === 'cabecalho' || normKey === 'header') {
+      rows.push({ kind: 'section', label: rawValue });
+    } else {
+      rows.push({ kind: 'field', label: getInfoboxFieldLabel(rawKey), value: rawValue });
     }
   }
 
-  let html = `
-    <div class="infobox float-none md:float-right md:ml-6 mb-4 w-full md:w-80 rounded border border-[#a2a9b1] dark:border-gray-700 bg-[#f8f9fa] dark:bg-gray-800 p-3 shadow-xs text-xs">
-      <div class="${isUserInfobox ? 'bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800' : 'bg-[#eaecf0] dark:bg-gray-700'} p-2 font-serif font-bold text-center text-sm text-gray-900 dark:text-gray-100 rounded-t mb-2">
-        <div>${escapeHtml(title)}</div>
-        ${subtitle ? `<div class="text-[11px] font-sans font-normal text-gray-600 dark:text-gray-300 mt-0.5">${escapeHtml(subtitle)}</div>` : ''}
-      </div>
-      ${imageSrc ? `
-        <div class="my-2 p-2 bg-white dark:bg-black rounded border border-gray-200 dark:border-gray-700 flex flex-col items-center">
-          <img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="${isUserInfobox ? 'w-24 h-24 rounded-full object-cover border border-gray-200 dark:border-gray-700' : 'max-h-28 object-contain'}" />
-          ${imageCaption ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5 text-center">${escapeHtml(imageCaption)}</div>` : ''}
-        </div>
-      ` : ''}
-      <div class="divide-y divide-gray-200 dark:divide-gray-700">
-  `;
-
-  for (const field of fields) {
-    html += `
-      <div class="py-1.5 flex justify-between gap-2">
-        <span class="font-semibold text-gray-600 dark:text-gray-400 w-2/5 break-words">${escapeHtml(field.key)}</span>
-        <span class="text-gray-900 dark:text-gray-100 w-3/5 text-right break-words">${formatInfoboxValue(field.value)}</span>
-      </div>
-    `;
+  if (!subtitle && lemaFallback) {
+    subtitle = lemaFallback;
   }
 
-  html += `
-      </div>
-    </div>
-  `;
+  const badgeHtml = typeDef?.badgeLabel
+    ? `<div class="mb-1 flex justify-center"><span class="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-sans font-semibold uppercase tracking-wider ${theme.badgeClass}">${escapeHtml(typeDef.badgeLabel)}</span></div>`
+    : '';
 
+  const formattedSubtitle = subtitle
+    ? formatInfoboxValue(subtitle, existingPages, inlineCodeBlocks, nowikiBlocks)
+    : '';
+  const formattedCaption = imageCaption
+    ? formatInfoboxValue(imageCaption, existingPages, inlineCodeBlocks, nowikiBlocks)
+    : '';
+  const formattedSecondaryCaption = secondaryImageCaption
+    ? formatInfoboxValue(secondaryImageCaption, existingPages, inlineCodeBlocks, nowikiBlocks)
+    : '';
+
+  const dataTypeAttr = typeDef ? ` data-infobox-type="${escapeHtml(typeDef.id)}"` : '';
+
+  let html = `<aside class="infobox float-none md:float-right md:ml-6 mb-4 w-full md:w-80 rounded border border-[#a2a9b1] dark:border-gray-700 ${theme.accentBorder} bg-[#f8f9fa] dark:bg-gray-800 p-3 shadow-xs text-xs"${dataTypeAttr} aria-label="${escapeHtml(title)}">`;
+  html += `<div class="${theme.headerBg} ${theme.headerBorder} ${theme.headerText} p-2 font-serif font-bold text-center text-sm rounded-t mb-2">${badgeHtml}<div class="leading-snug">${escapeHtml(title)}</div>${formattedSubtitle ? `<div class="text-[11px] font-sans font-normal opacity-80 mt-0.5 leading-snug">${formattedSubtitle}</div>` : ''}</div>`;
+
+  if (imageSrc) {
+    html += `<div class="my-2 p-2 bg-white dark:bg-black/60 rounded border border-gray-200 dark:border-gray-700 flex flex-col items-center"><img src="${escapeHtml(imageSrc)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="${isCircularImage ? 'w-24 h-24 rounded-full object-cover border border-gray-200 dark:border-gray-700' : 'max-h-36 max-w-full object-contain rounded-xs'}" />${formattedCaption ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5 text-center leading-snug">${formattedCaption}</div>` : ''}</div>`;
+  }
+
+  if (secondaryImageSrc) {
+    html += `<div class="my-2 p-2 bg-white dark:bg-black/60 rounded border border-gray-200 dark:border-gray-700 flex flex-col items-center"><img src="${escapeHtml(secondaryImageSrc)}" alt="${escapeHtml(title)} — imagem complementar" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="max-h-28 max-w-full object-contain rounded-xs" />${formattedSecondaryCaption ? `<div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5 text-center leading-snug">${formattedSecondaryCaption}</div>` : ''}</div>`;
+  }
+
+  if (rows.length > 0) {
+    html += `<div class="divide-y divide-gray-200 dark:divide-gray-700">`;
+    for (const row of rows) {
+      if (row.kind === 'section') {
+        html += `<div class="py-1 px-1.5 mt-1 text-[10.5px] font-sans font-bold uppercase tracking-wider text-center rounded ${theme.headerBg} ${theme.headerText}">${escapeHtml(row.label)}</div>`;
+      } else {
+        html += `<div class="py-1.5 flex justify-between gap-2"><span class="font-semibold text-gray-600 dark:text-gray-400 w-2/5 break-words leading-snug">${escapeHtml(row.label)}</span><span class="text-gray-900 dark:text-gray-100 w-3/5 text-right break-words leading-snug">${formatInfoboxValue(row.value, existingPages, inlineCodeBlocks, nowikiBlocks)}</span></div>`;
+      }
+    }
+    html += `</div>`;
+  }
+
+  html += `</aside>`;
   return html;
 }
 
