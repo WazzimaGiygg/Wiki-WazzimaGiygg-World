@@ -28,9 +28,13 @@ import {
   Bell,
   FolderLock,
   HardDrive,
+  ScrollText,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { CategoryExplorer } from './CategoryExplorer';
+import { UpdateIdBadge } from './UpdateIdBadge';
+import { UpdatePdfLinkButton } from './UpdatePdfViewerModal';
+import { BACKGROUND_LOG_UPDATE_ID, getUpdatePdfForId } from '../core/version';
 
 export interface SpecialPagesHubProps {
   initialView?: 'all' | 'pages' | 'categories';
@@ -274,6 +278,14 @@ const SPECIAL_PAGES_DIRECTORY: SpecialPageEntry[] = [
     group: 'system',
     icon: Database,
   },
+  {
+    slug: 'Especial:Log_de_Fundo',
+    title: 'Log de fundo (Sessão & TXT)',
+    description: 'Registro completo de ações, navegações, console, erros e eventos de rede da sessão, com visualização expansível e download em .txt.',
+    group: 'system',
+    updateId: BACKGROUND_LOG_UPDATE_ID,
+    icon: ScrollText,
+  },
 ];
 
 const GROUP_LABELS: Record<SpecialPageEntry['group'], string> = {
@@ -416,23 +428,35 @@ export const SpecialPagesHub: React.FC<SpecialPagesHubProps> = ({
                     {group.items.map(item => {
                       const Icon = item.icon;
                       const enabled = !item.extensionId || isExtensionActive(item.extensionId);
+                      const pdfSource = getUpdatePdfForId(item.updateId);
                       return (
-                        <button
+                        <div
                           key={item.slug}
-                          type="button"
+                          role="link"
+                          tabIndex={0}
                           onClick={() => navigateToPage(item.slug)}
-                          className={`p-3 rounded border text-left transition-colors flex flex-col justify-between gap-2 cursor-pointer ${
+                          onKeyDown={e => {
+                            if (e.target !== e.currentTarget) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              navigateToPage(item.slug);
+                            }
+                          }}
+                          className={`p-3 rounded border text-left transition-colors flex flex-col justify-between gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3366cc] ${
                             enabled
                               ? 'border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1a1f2c] hover:border-[#3366cc] dark:hover:border-blue-500 hover:bg-[#f8f9fa] dark:hover:bg-gray-900/70'
                               : 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/40 opacity-70 hover:opacity-100'
                           }`}
                         >
                           <div className="space-y-1">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
                               <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0645ad] dark:text-[#6ba4ff]">
                                 <Icon className="w-4 h-4 shrink-0" />
                                 <span>{item.title}</span>
                               </span>
+                              {item.updateId && (
+                                <UpdateIdBadge id={item.updateId} tone="teal" hidePdfLink />
+                              )}
                             </div>
                             <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">
                               {item.description}
@@ -441,15 +465,19 @@ export const SpecialPagesHub: React.FC<SpecialPagesHubProps> = ({
                           <div className="text-[11px] font-mono text-gray-500 dark:text-gray-400 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
                             <span className="truncate">{item.slug}</span>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              {item.updateId && (
-                                <span className="px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold">
-                                  {item.updateId}
-                                </span>
+                              {pdfSource && item.updateId && (
+                                <UpdatePdfLinkButton
+                                  pdfUrl={pdfSource.url}
+                                  label="PDF"
+                                  title={pdfSource.label}
+                                  updateId={item.updateId}
+                                  compact
+                                />
                               )}
                               {!enabled && <span className="text-amber-700 dark:text-amber-400">Desativada</span>}
                             </div>
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>

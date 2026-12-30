@@ -8,6 +8,8 @@
  * - 20,000 document deletes / day
  */
 
+import { logBackgroundEvent } from './backgroundLogger';
+
 export const SPARK_DAILY_LIMITS = {
   reads: 50_000,
   writes: 20_000,
@@ -315,6 +317,19 @@ export function recordFirestoreError(err: unknown): ClassifiedFirestoreError {
     schedulePersist();
     notifySubscribers();
   }
+  logBackgroundEvent(
+    'firestore',
+    `Erro Firestore (${classified.category}): ${classified.code}`,
+    {
+      category: classified.category,
+      code: classified.code,
+      retryable: classified.retryable,
+      userMessage: classified.userMessage,
+    },
+    classified.category === 'permission_denied' || classified.category === 'quota_exceeded'
+      ? 'error'
+      : 'warn'
+  );
   return classified;
 }
 

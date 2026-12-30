@@ -56,6 +56,7 @@ import { slugify } from '../core/parser';
 import { INITIAL_PAGES } from '../core/defaultPages';
 import { setCachedTemplates } from '../core/templateRegistry';
 import { LEGAL_COMPLIANCE_INFO, hasPreferenceStorageConsent } from '../core/compliance';
+import { logBackgroundEvent } from '../utils/backgroundLogger';
 
 export interface DiffTarget {
   slug: string;
@@ -649,6 +650,11 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
 
   const navigateToDiff = useCallback((target: string, diffRevId: string, oldRevId?: string) => {
     const slug = slugify(target);
+    logBackgroundEvent('navegacao', `Comparando revisão em ${slug}`, {
+      slug,
+      diffRevId,
+      oldRevId: oldRevId || null,
+    });
     setDiffTarget({ slug, diffRevId, oldRevId });
     setCurrentSlug(slug);
     setActiveTab('history');
@@ -682,6 +688,7 @@ export function WikiProvider({ children }: { children: React.ReactNode }) {
     }
 
     const slug = slugify(target);
+    logBackgroundEvent('navegacao', `Navegou para ${slug} (${tab})`, { slug, tab });
     setDiffTarget(null);
     setCurrentSlug(slug);
     setActiveTab(tab);

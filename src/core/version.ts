@@ -11,6 +11,13 @@ export interface WikiUpdateChangelogItem {
   status: 'implementado';
 }
 
+export const UPDATE_PDF_2026_12_30 =
+  '/assets/aistudio/relatorio-updates-2026-12-30wikiwazzimagiygg_fd857087.pdf';
+export const BACKGROUND_LOG_UPDATE_ID = 'WZW.1E.C.1314.7EA';
+export const BACKGROUND_LOG_DOWNLOAD_UPDATE_ID = 'WZW.1E.C.131437.7EA';
+export const RESOURCE_UPDATE_ID_DISPLAY_UPDATE_ID = 'WZW.1E.C.131444.7EA';
+export const UPDATE_PDF_VIEWER_UPDATE_ID = 'WZW.1E.C.131452.7EA';
+
 export interface WzwSystemUpdateItem {
   code: string;
   project: string;
@@ -18,6 +25,7 @@ export interface WzwSystemUpdateItem {
   category: string;
   status: string;
   registeredAt: string;
+  pdfUrl?: string;
 }
 
 export interface UpdateFeatureSpec {
@@ -29,7 +37,48 @@ export interface UpdateFeatureSpec {
   routeLabel?: string;
   specification: string;
   extensionId?: string;
+  pdfUrl?: string;
 }
+
+export const WZW_1E_C_UPDATES: WzwSystemUpdateItem[] = [
+  {
+    code: 'WZW.1E.C.131452.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Exibir o PDF do update no link dos updates relacionados ao PDF no qual deu origem ao UPDATE',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '30/12/2026, 13:15',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
+  {
+    code: 'WZW.1E.C.131444.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Exibir os recursos com o ID Update também',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '30/12/2026, 13:14',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
+  {
+    code: 'WZW.1E.C.131437.7EA',
+    project: 'WikiWazzimaGiygg',
+    title: 'Implementação de download de log de fundo por txt',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '30/12/2026, 13:14',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
+  {
+    code: 'WZW.1E.C.1314.7EA',
+    project: 'WikiWazzimaGiygg',
+    title:
+      'Implementar log de fundo que registra durante o tempo de uso, todas as ações, registros e informações possíveis, onde o usuário pode abrir o log para ver as informações por completo',
+    category: 'Sistema',
+    status: 'Publicado',
+    registeredAt: '30/12/2026, 13:14',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
+];
 
 export const WZW_18_C_UPDATES: WzwSystemUpdateItem[] = [
   {
@@ -106,6 +155,50 @@ export const WZW_15_C_UPDATES: WzwSystemUpdateItem[] = [
 ];
 
 export const UPDATE_FEATURE_SPECS: UpdateFeatureSpec[] = [
+  {
+    updateId: 'WZW.1E.C.131452.7EA',
+    date: '30/12/2026',
+    featureName: 'Visualizador de PDF nos Links de Updates',
+    kind: 'Interface / Versão',
+    routeSlug: 'Especial:Versão',
+    routeLabel: 'Especial:Versão',
+    specification:
+      'Exibe link e visualizador modal embutido (com download direto) para o PDF original que deu origem aos updates registrados em Especial:Versão, Especial:Páginas_especiais e badges de ID Update.',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
+  {
+    updateId: 'WZW.1E.C.131444.7EA',
+    date: '30/12/2026',
+    featureName: 'Exibição de ID Update junto aos Recursos',
+    kind: 'Interface / Versão',
+    routeSlug: 'Especial:Versão',
+    routeLabel: 'Especial:Versão',
+    specification:
+      'Exibe o selo de ID Update diretamente ao lado dos nomes dos recursos implementados, extensões registradas e páginas especiais.',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
+  {
+    updateId: 'WZW.1E.C.131437.7EA',
+    date: '30/12/2026',
+    featureName: 'Download do Log de Fundo em TXT',
+    kind: 'Governança / Sistema',
+    routeSlug: 'Especial:Log_de_Fundo',
+    routeLabel: 'Especial:Log_de_Fundo',
+    specification:
+      'Permite exportar o log completo (ou filtrado) da sessão em arquivo .txt estruturado, com cabeçalho de diagnóstico, contagem por nível e redação automática de segredos.',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
+  {
+    updateId: 'WZW.1E.C.1314.7EA',
+    date: '30/12/2026',
+    featureName: 'Log de Fundo da Sessão (Ações e Registros)',
+    kind: 'Governança / Sistema',
+    routeSlug: 'Especial:Log_de_Fundo',
+    routeLabel: 'Especial:Log_de_Fundo',
+    specification:
+      'Registra em segundo plano (memória + sessionStorage limitado, zero escritas no Firestore) navegações, cliques de interface, console, erros de execução, transições online/offline, eventos de rede/Firestore e detalhes expansíveis em página e modal próprios.',
+    pdfUrl: UPDATE_PDF_2026_12_30,
+  },
   {
     updateId: 'WZW.18.C.123750.7EA',
     date: '24/12/2026',
@@ -453,3 +546,37 @@ export const WIKI_VERSION_INFO = {
   engine: 'WikiWazzimaGiygg TS (MediaWiki + Firebase Firestore)',
   license: 'GPL-2.0-or-later',
 } as const;
+
+export const UPDATE_PDF_SOURCES: Readonly<Record<string, { url: string; label: string }>> = {
+  'WZW.1E.C.131452.7EA': {
+    url: UPDATE_PDF_2026_12_30,
+    label: 'Central de Updates — 30/12/2026 (WZW.1E.C)',
+  },
+  'WZW.1E.C.131444.7EA': {
+    url: UPDATE_PDF_2026_12_30,
+    label: 'Central de Updates — 30/12/2026 (WZW.1E.C)',
+  },
+  'WZW.1E.C.131437.7EA': {
+    url: UPDATE_PDF_2026_12_30,
+    label: 'Central de Updates — 30/12/2026 (WZW.1E.C)',
+  },
+  'WZW.1E.C.1314.7EA': {
+    url: UPDATE_PDF_2026_12_30,
+    label: 'Central de Updates — 30/12/2026 (WZW.1E.C)',
+  },
+};
+
+export function getUpdatePdfForId(updateId?: string): { url: string; label: string } | null {
+  if (!updateId) return null;
+  return UPDATE_PDF_SOURCES[updateId] || null;
+}
+
+export function getUpdateIdsForExtension(extensionId: string, explicitIds?: string[]): string[] {
+  const result = new Set<string>(explicitIds || []);
+  for (const spec of UPDATE_FEATURE_SPECS) {
+    if (spec.extensionId === extensionId) {
+      result.add(spec.updateId);
+    }
+  }
+  return Array.from(result);
+}

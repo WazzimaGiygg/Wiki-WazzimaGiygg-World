@@ -7,9 +7,10 @@ import { FooterBadges } from './FooterBadges';
 
 interface FooterProps {
   onOpenSettings: () => void;
+  onOpenBackgroundLog?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onOpenSettings }) => {
+export const Footer: React.FC<FooterProps> = ({ onOpenSettings, onOpenBackgroundLog }) => {
   const { skin, setSkin, settings, navigateToPage, isBureaucrat, isAdmin, isExtensionActive } = useWiki();
 
   const extLgpd = isExtensionActive('lgpd-privacy-suite');
@@ -83,6 +84,19 @@ export const Footer: React.FC<FooterProps> = ({ onOpenSettings }) => {
               {link.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenBackgroundLog) {
+                onOpenBackgroundLog();
+              } else {
+                navigateToPage('Especial:Log_de_Fundo');
+              }
+            }}
+            className="text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer transition-colors font-medium"
+          >
+            Log de fundo (.txt)
+          </button>
         </nav>
 
         {/* Official Wikimedia-style Display Mode / Skin Selector Bar */}

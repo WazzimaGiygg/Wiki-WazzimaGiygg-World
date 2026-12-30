@@ -7,6 +7,8 @@ import { WikiExtensionDoc } from '../extensions/types';
 import {
   WIKI_SITE_VERSION,
   WIKI_VERSION_INFO,
+  UPDATE_PDF_2026_12_30,
+  WZW_1E_C_UPDATES,
   WZW_18_C_UPDATES,
   WZW_15_C_UPDATES,
   UPDATE_FEATURE_SPECS,
@@ -15,7 +17,10 @@ import {
   WZW_C_C_UPDATES,
   WZM19_UPDATES,
   WC507_UPDATES,
+  getUpdateIdsForExtension,
 } from '../core/version';
+import { UpdateIdBadge } from './UpdateIdBadge';
+import { UpdatePdfLinkButton } from './UpdatePdfViewerModal';
 
 export const SpecialVersion: React.FC = () => {
   const { navigateToPage } = useWiki();
@@ -24,7 +29,6 @@ export const SpecialVersion: React.FC = () => {
   const [extensions, setExtensions] = useState<WikiExtensionDoc[]>([]);
   const [loadingCommits, setLoadingCommits] = useState(true);
   const [copiedVersion, setCopiedVersion] = useState(false);
-  const [copiedUpdateId, setCopiedUpdateId] = useState<string | null>(null);
   const [specSearch, setSpecSearch] = useState('');
   const [specKindFilter, setSpecKindFilter] = useState<string>('all');
 
@@ -56,40 +60,8 @@ export const SpecialVersion: React.FC = () => {
     }
   };
 
-  const handleCopyUpdateId = (code: string) => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(code).then(() => {
-        setCopiedUpdateId(code);
-        setTimeout(() => setCopiedUpdateId(prev => (prev === code ? null : prev)), 1800);
-      });
-    }
-  };
-
   const renderUpdateIdBadge = (code: string, tone: 'teal' | 'blue' = 'teal') => (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      <span
-        className={`font-mono font-bold ${
-          tone === 'teal'
-            ? 'text-[#0f766e] dark:text-emerald-400'
-            : 'text-[#0645ad] dark:text-[#6ba4ff]'
-        }`}
-      >
-        {code}
-      </span>
-      <button
-        type="button"
-        onClick={() => handleCopyUpdateId(code)}
-        title={`Copiar ID ${code}`}
-        aria-label={`Copiar ID ${code}`}
-        className="p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-pointer"
-      >
-        {copiedUpdateId === code ? (
-          <Check className="w-3 h-3 text-emerald-600" />
-        ) : (
-          <Copy className="w-3 h-3" />
-        )}
-      </button>
-    </span>
+    <UpdateIdBadge id={code} tone={tone} />
   );
 
   useEffect(() => {
@@ -165,6 +137,72 @@ export const SpecialVersion: React.FC = () => {
               <div className="font-mono font-bold text-[#0645ad] dark:text-[#6ba4ff]">{'{{VERSÃO}}'}</div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* WZW.1E.C System Updates — 30/12/2026 */}
+      <div className="mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 mb-2 border-b border-gray-200 dark:border-gray-800">
+          <h2 className="font-serif font-bold text-sm text-gray-900 dark:text-gray-100">
+            Central de Updates — WikiWazzimaGiygg (30/12/2026)
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              {WZW_1E_C_UPDATES.length} registro(s) publicados · Série WZW.1E.C
+            </span>
+            <UpdatePdfLinkButton
+              pdfUrl={UPDATE_PDF_2026_12_30}
+              label="Abrir PDF de origem (30/12/2026)"
+              title="Central de Updates — Relatório de Atualizações (30/12/2026)"
+              compact
+            />
+          </div>
+        </div>
+        <div className="overflow-x-auto border border-[#a2a9b1] dark:border-gray-700 rounded bg-[#f8f9fa] dark:bg-gray-900 text-xs">
+          <table className="wikitable w-full text-left">
+            <thead>
+              <tr className="bg-[#eaecf0] dark:bg-gray-800 border-b border-[#a2a9b1] dark:border-gray-700">
+                <th className="p-2 font-semibold w-52">ID Update</th>
+                <th className="p-2 font-semibold w-36">Projeto / Aba</th>
+                <th className="p-2 font-semibold">Descrição</th>
+                <th className="p-2 font-semibold w-24">Categoria</th>
+                <th className="p-2 font-semibold w-28">Status</th>
+                <th className="p-2 font-semibold w-36">Registrado em</th>
+                <th className="p-2 font-semibold w-24">PDF</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              {WZW_1E_C_UPDATES.map(item => (
+                <tr key={item.code}>
+                  <td className="p-2 whitespace-nowrap">{renderUpdateIdBadge(item.code, 'teal')}</td>
+                  <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">
+                    {item.project}
+                  </td>
+                  <td className="p-2 text-gray-800 dark:text-gray-200">{item.title}</td>
+                  <td className="p-2 text-gray-700 dark:text-gray-300">{item.category}</td>
+                  <td className="p-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold text-[10px] uppercase">
+                      {item.status}
+                    </span>
+                  </td>
+                  <td className="p-2 font-mono text-[11px] text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                    {item.registeredAt}
+                  </td>
+                  <td className="p-2 whitespace-nowrap">
+                    {item.pdfUrl && (
+                      <UpdatePdfLinkButton
+                        pdfUrl={item.pdfUrl}
+                        label="PDF"
+                        title={`Central de Updates — 30/12/2026 (${item.code})`}
+                        updateId={item.code}
+                        compact
+                      />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -322,7 +360,10 @@ export const SpecialVersion: React.FC = () => {
                       <div className="text-[10px] font-mono text-gray-500 mt-0.5">{spec.date}</div>
                     </td>
                     <td className="p-2 font-semibold text-gray-900 dark:text-gray-100 align-top">
-                      {spec.featureName}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{spec.featureName}</span>
+                        <UpdateIdBadge id={spec.updateId} tone="blue" hidePdfLink />
+                      </div>
                       {spec.extensionId && (
                         <div className="font-mono text-[10px] text-gray-500 font-normal mt-0.5">
                           ext: {spec.extensionId}
@@ -337,7 +378,7 @@ export const SpecialVersion: React.FC = () => {
                     <td className="p-2 text-gray-700 dark:text-gray-300 leading-relaxed align-top">
                       {spec.specification}
                     </td>
-                    <td className="p-2 align-top whitespace-nowrap">
+                    <td className="p-2 align-top whitespace-nowrap space-y-1">
                       {spec.routeSlug ? (
                         <button
                           type="button"
@@ -348,7 +389,18 @@ export const SpecialVersion: React.FC = () => {
                           <ArrowRight className="w-3 h-3" />
                         </button>
                       ) : (
-                        <span className="text-gray-400 text-[11px]">Núcleo / Auth</span>
+                        <span className="text-gray-400 text-[11px] block">Núcleo / Auth</span>
+                      )}
+                      {spec.pdfUrl && (
+                        <div>
+                          <UpdatePdfLinkButton
+                            pdfUrl={spec.pdfUrl}
+                            label="PDF do Update"
+                            title={`Central de Updates — ${spec.date} (${spec.updateId})`}
+                            updateId={spec.updateId}
+                            compact
+                          />
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -653,16 +705,23 @@ export const SpecialVersion: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                {extensions.map(ext => (
+                {extensions.map(ext => {
+                  const extUpdateIds = getUpdateIdsForExtension(ext.id);
+                  return (
                   <tr key={ext.id}>
                     <td className="p-2 font-medium text-blue-600">
-                      <button
-                        type="button"
-                        onClick={() => navigateToPage('Especial:Extensões')}
-                        className="hover:underline text-left cursor-pointer"
-                      >
-                        {ext.name}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => navigateToPage('Especial:Extensões')}
+                          className="hover:underline text-left cursor-pointer"
+                        >
+                          {ext.name}
+                        </button>
+                        {extUpdateIds.map(uid => (
+                          <UpdateIdBadge key={uid} id={uid} tone="teal" />
+                        ))}
+                      </div>
                     </td>
                     <td className="p-2 font-mono text-[11px] text-gray-600 dark:text-gray-400">
                       v{ext.version}
@@ -685,7 +744,8 @@ export const SpecialVersion: React.FC = () => {
                       {ext.description}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

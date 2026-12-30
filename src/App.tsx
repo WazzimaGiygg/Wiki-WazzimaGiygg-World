@@ -64,6 +64,8 @@ const CategoryExplorer = lazy(() => import('./components/CategoryExplorer').then
 const WikiFileBrowser = lazy(() => import('./components/WikiFileBrowser').then(m => ({ default: m.WikiFileBrowser })));
 const SpecialUserNotifications = lazy(() => import('./components/SpecialUserNotifications').then(m => ({ default: m.SpecialUserNotifications })));
 const TemplateDirectory = lazy(() => import('./components/TemplateDirectory').then(m => ({ default: m.TemplateDirectory })));
+const SpecialBackgroundLog = lazy(() => import('./components/SpecialBackgroundLog').then(m => ({ default: m.SpecialBackgroundLog })));
+const BackgroundLogModal = lazy(() => import('./components/SpecialBackgroundLog').then(m => ({ default: m.BackgroundLogModal })));
 
 // Lazy-loaded modals
 const LocalSettingsModal = lazy(() => import('./components/LocalSettingsModal').then(m => ({ default: m.LocalSettingsModal })));
@@ -101,6 +103,7 @@ function WikiMain() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [bgLogOpen, setBgLogOpen] = useState(false);
   const [a11yAnnouncement, setA11yAnnouncement] = useState<string>('');
   const [editSection, setEditSection] = useState<number | undefined>(undefined);
   const [copiedAuthDomain, setCopiedAuthDomain] = useState(false);
@@ -138,6 +141,7 @@ function WikiMain() {
       if (e.key === 'Escape') {
         if (historyOpen) setHistoryOpen(false);
         if (shortcutsOpen) setShortcutsOpen(false);
+        if (bgLogOpen) setBgLogOpen(false);
         return;
       }
 
@@ -180,7 +184,7 @@ function WikiMain() {
 
     window.addEventListener('keydown', onGlobalKey);
     return () => window.removeEventListener('keydown', onGlobalKey);
-  }, [skin, setSkin, setSidebarOpen, navigateToPage, setActiveTab, currentSlug, historyOpen, shortcutsOpen, announce]);
+  }, [skin, setSkin, setSidebarOpen, navigateToPage, setActiveTab, currentSlug, historyOpen, shortcutsOpen, bgLogOpen, announce]);
 
   // REAL-TIME: Subscribe to current page changes via onSnapshot
   useEffect(() => {
@@ -356,6 +360,14 @@ function WikiMain() {
     }
     if (currentSlug === 'Especial:Versão' || currentSlug === 'Special:Version') {
       return <SpecialVersion />;
+    }
+    if (
+      currentSlug === 'Especial:Log_de_Fundo' ||
+      currentSlug === 'Especial:Log_de_fundo' ||
+      currentSlug === 'Especial:Log' ||
+      currentSlug === 'Special:BackgroundLog'
+    ) {
+      return <SpecialBackgroundLog />;
     }
     if (
       currentSlug === 'Especial:GitHubSync' ||
@@ -699,6 +711,7 @@ function WikiMain() {
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHistory={() => setHistoryOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenBackgroundLog={() => setBgLogOpen(true)}
       />
 
       <div className="wiki-layout-body flex-1 flex max-w-7xl w-full mx-auto relative">
@@ -783,7 +796,10 @@ function WikiMain() {
         </main>
       </div>
 
-      <Footer onOpenSettings={() => setSettingsOpen(true)} />
+      <Footer
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenBackgroundLog={() => setBgLogOpen(true)}
+      />
       <Suspense fallback={null}>
         {settingsOpen && (
           <LocalSettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
@@ -806,6 +822,12 @@ function WikiMain() {
           <KeyboardShortcutsModal
             isOpen={shortcutsOpen}
             onClose={() => setShortcutsOpen(false)}
+          />
+        )}
+        {bgLogOpen && (
+          <BackgroundLogModal
+            isOpen={bgLogOpen}
+            onClose={() => setBgLogOpen(false)}
           />
         )}
         <TwoFactorAuthModal />

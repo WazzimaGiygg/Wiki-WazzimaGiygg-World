@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { parseWikitext } from '../core/parser';
+import { getUpdateIdsForExtension } from '../core/version';
+import { UpdateIdBadge } from './UpdateIdBadge';
 import {
   subscribeToExtensions,
   syncCodebaseExtensionsToFirestore,
@@ -691,6 +693,9 @@ export const SpecialExtensions: React.FC = () => {
                       <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
                         v{ext.version}
                       </span>
+                      {getUpdateIdsForExtension(ext.id).map(uid => (
+                        <UpdateIdBadge key={uid} id={uid} tone="teal" />
+                      ))}
 
                       {/* Origin Badge */}
                       {ext.installedVia === 'code' ? (

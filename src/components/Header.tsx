@@ -26,6 +26,7 @@ import {
   KeyRound,
   History,
   Keyboard,
+  ScrollText,
 } from 'lucide-react';
 import { useWiki } from '../context/WikiContext';
 import { getCachedRecentPages, searchWikiPages } from '../services/wikiService';
@@ -40,12 +41,14 @@ interface HeaderProps {
   onOpenSettings: () => void;
   onOpenHistory?: () => void;
   onOpenShortcuts?: () => void;
+  onOpenBackgroundLog?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenHistory,
   onOpenShortcuts,
+  onOpenBackgroundLog,
 }) => {
   const {
     currentUser,
@@ -965,6 +968,26 @@ export const Header: React.FC<HeaderProps> = ({
                     </span>
                     <span className="text-[10px] text-purple-500 font-mono">
                       {isBureaucrat ? 'Burocrata' : isAdmin ? 'Sysop' : 'Admin'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenBackgroundLog) {
+                        onOpenBackgroundLog();
+                      } else {
+                        navigateToPage('Especial:Log_de_Fundo');
+                      }
+                      setShowUserMenu(false);
+                    }}
+                    className="text-left py-1 text-emerald-700 dark:text-emerald-400 hover:underline flex items-center justify-between pt-1 border-t border-gray-100 dark:border-gray-800 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                      <span>Log de fundo (.txt)</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                      Sessão
                     </span>
                   </button>
                   <button
