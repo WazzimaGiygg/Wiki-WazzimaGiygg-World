@@ -124,4 +124,62 @@ describe('Expansão de categorias e subcategorias (públicas e administrativas)'
       expect(def?.adminOnly).toBeFalsy();
     }
   });
+
+  it('valida a expansão V2 (públicas, administrativas e 12 novos presets JSON)', () => {
+    expect(DEFAULT_CATEGORY_DEFINITIONS.length).toBeGreaterThanOrEqual(1180);
+    expect(DEFAULT_CATEGORY_DEFINITIONS.filter(d => d.adminOnly).length).toBeGreaterThanOrEqual(220);
+
+    const v2Admin = [
+      'Segurança de Autenticação e 2FA (Admin)',
+      'Exceções de 2FA para Staff (Burocratas)',
+      'Governança de Infoboxes e Predefinições (Admin)',
+      'Moderação de Acessibilidade e UX (Admin)',
+      'Conformidade Legal e Privacidade (Burocratas)',
+      'Operações Firebase Spark e Quotas (Burocratas)',
+      'Ciclo de Vida e Arquivo Administrativo (Admin)',
+    ];
+    for (const name of v2Admin) {
+      expect(isAdminOnlyCategory(name)).toBe(true);
+    }
+
+    const v2Public = [
+      'Engenharia de Software Moderna',
+      'Acessibilidade Digital (WCAG)',
+      'Bioinformática',
+      'Exoplanetas',
+      'Biomas Brasileiros',
+      'Direito Digital e LGPD',
+      'Criptoativos e Blockchain',
+      'Predefinições de Infobox por Domínio',
+      'Infoboxes de Tecnologia e Software',
+      'Jogos Independentes (Indie)',
+      'Mobilidade Urbana e Metrôs',
+    ];
+    for (const name of v2Public) {
+      expect(isAdminOnlyCategory(name)).toBe(false);
+    }
+
+    const knownNames = new Set(DEFAULT_CATEGORY_DEFINITIONS.map(d => d.name));
+    const v2JsonPresets = [
+      'Infoboxes e Miniaturas JSON',
+      'Mapas de Biomas Brasileiros JSON',
+      'Diagramas de Banco de Dados JSON',
+      'Arquitetura de Microsserviços JSON',
+      'Cadeias Moleculares e Química JSON',
+      'Esquemas de Energia Renovável JSON',
+      'Plantas de Estádios e Arenas JSON',
+      'Rotas de Metrô e Mobilidade JSON',
+      'Constelações e Exoplanetas JSON',
+      'Personagens e Pixel Art JSON',
+      'Gráficos Econômicos e Financeiros JSON',
+      'Interfaces Acessíveis e Wireframes JSON',
+    ];
+    for (const preset of v2JsonPresets) {
+      expect(JSON_IMAGE_CATEGORY_PRESETS).toContain(preset);
+      expect(knownNames.has(preset)).toBe(true);
+      const def = DEFAULT_CATEGORY_DEFINITIONS.find(d => d.name === preset);
+      expect(def?.parentCategories).toContain('Imagens JSON do Editor');
+      expect(def?.adminOnly).toBeFalsy();
+    }
+  });
 });

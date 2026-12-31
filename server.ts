@@ -54,6 +54,10 @@ import {
   runWikiAiAssistant,
   validateAiAssistantRequest,
 } from './server/wikiAiAssistant';
+import {
+  createHelmetMiddleware,
+  createAdditionalSecurityHeadersMiddleware,
+} from './server/securityHeaders';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -101,32 +105,8 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(express.json({ limit: '512kb' }));
-  app.use((_req, res, next) => {
-    const allowedFrameAncestors = [
-      "'self'",
-      'https://aistudio.google.com',
-      'https://*.aistudio.google.com',
-      'https://makersuite.google.com',
-      'https://*.googleusercontent.com',
-      'https://*.usercontent.goog',
-      'https://*.run.app',
-      'https://*.web.app',
-      'https://*.firebaseapp.com',
-    ].join(' ');
-
-    res.setHeader(
-      'Content-Security-Policy',
-      `frame-ancestors ${allowedFrameAncestors}; object-src 'none'; base-uri 'self'; form-action 'self'`
-    );
-    res.setHeader('X-Wiki-Version', WIKI_SITE_VERSION);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-    res.setHeader('Cross-Origin-Opener-Policy', 'unsafe-none');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
-    res.setHeader('X-Privacy-Compliance', 'LGPD-13709-2018; MarcoCivil-12965-2014');
-    next();
-  });
+  app.use(createHelmetMiddleware(isProduction));
+  app.use(createAdditionalSecurityHeadersMiddleware(WIKI_SITE_VERSION));
 
   // ========================================================================
   // BOUNDED SLIDING-WINDOW API RATE LIMITER & VERIFIED AUTH MIDDLEWARE

@@ -126,9 +126,10 @@ test('Envelope AES-256-GCM cifra/decifra e rejeita adulteração ou troca de UID
   assert.throws(() => decryptTotpSecret(envelope, 'uid_attacker'));
 
   const parts = envelope.split('.');
-  const lastChar = parts[3].slice(-1);
-  const flipped = lastChar === 'A' ? 'B' : 'A';
-  const tampered = `${parts[0]}.${parts[1]}.${parts[2]}.${parts[3].slice(0, -1)}${flipped}`;
+  const tamperedTag = Buffer.from(parts[3], 'base64url');
+  assert.ok(tamperedTag.length > 0, 'auth tag deve conter bytes');
+  tamperedTag[0] ^= 0xff;
+  const tampered = `${parts[0]}.${parts[1]}.${parts[2]}.${tamperedTag.toString('base64url')}`;
   assert.throws(() => decryptTotpSecret(tampered, 'uid_owner'));
 });
 

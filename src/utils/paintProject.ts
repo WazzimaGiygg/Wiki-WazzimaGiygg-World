@@ -67,6 +67,18 @@ export const JSON_IMAGE_CATEGORY_PRESETS = [
   'Ilustrações Educacionais JSON',
   'Mapas Conceituais JSON',
   'Cronologias e Linhas do Tempo JSON',
+  'Infoboxes e Miniaturas JSON',
+  'Mapas de Biomas Brasileiros JSON',
+  'Diagramas de Banco de Dados JSON',
+  'Arquitetura de Microsserviços JSON',
+  'Cadeias Moleculares e Química JSON',
+  'Esquemas de Energia Renovável JSON',
+  'Plantas de Estádios e Arenas JSON',
+  'Rotas de Metrô e Mobilidade JSON',
+  'Constelações e Exoplanetas JSON',
+  'Personagens e Pixel Art JSON',
+  'Gráficos Econômicos e Financeiros JSON',
+  'Interfaces Acessíveis e Wireframes JSON',
 ] as const;
 
 export type JsonImageCategoryPreset = (typeof JSON_IMAGE_CATEGORY_PRESETS)[number];
